@@ -1,0 +1,35 @@
+[
+  {
+    "word": "achieve",
+    "ipa": "/əˈtʃiːv/",
+    "pos": "v.",
+    "meaning": "达到；完成；实现",
+    "example_en": "With steady daily practice, you can achieve your high school entrance goal.",
+    "example_zh": "通过每天稳步练习，你就能实现中考目标。",
+    "collocation": "achieve one's goal / achieve success",
+    "ielts_synonyms": ["accomplish", "attain", "fulfill"],
+    "stage": "zhongkao"
+  },
+  {
+    "word": "communicate",
+    "ipa": "/kəˈmjuːnɪkeɪt/",
+    "pos": "v.",
+    "meaning": "交流；沟通；传达",
+    "example_en": "Learning English helps us communicate clearly with people around the world.",
+    "example_zh": "学英语能帮助我们与世界各地的人清晰沟通。",
+    "collocation": "communicate with sb. / communicate effectively",
+    "ielts_synonyms": ["interact", "convey", "exchange ideas"],
+    "stage": "zhongkao"
+  },
+  {
+    "word": "beneficial",
+    "ipa": "/ˌbenɪˈfɪʃl/",
+    "pos": "adj.",
+    "meaning": "有益的；有利的",
+    "example_en": "Reading aloud for ten minutes every morning is beneficial to your pronunciation.",
+    "example_zh": "每天早上大声朗读十分钟对你的发音很有益。",
+    "collocation": "be beneficial to",
+    "ielts_synonyms": ["advantageous", "rewarding", "constructive"],
+    "stage": "ielts"
+  }
+]

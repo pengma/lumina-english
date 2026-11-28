@@ -1,0 +1,656 @@
+[
+  {
+    "title": "Urban Pocket Parks: Small Green Spaces Making a Big Difference",
+    "kicker": "初中阅读 · 城市与生活",
+    "stage": "zhongkao",
+    "word_count": 215,
+    "estimated_minutes": 8,
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "In many crowded cities, finding enough land to build a large public park is nearly impossible. To solve this problem, urban planners have started to transform small, vacant lots between buildings into \"pocket parks.\" Though usually smaller than a quarter of a football field, these mini green spaces provide trees, benches, and quiet corners for busy residents.",
+        "evidence_spans": [
+          {
+            "id": "ev-1",
+            "text": "Though usually smaller than a quarter of a football field, these mini green spaces provide trees, benches, and quiet corners for busy residents."
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "text": "Research shows that spending even fifteen minutes in a pocket park can greatly improve mental health. Office workers who eat lunch under green trees report lower stress levels than those who stay indoors. In addition, these parks help reduce urban heat during hot summers and absorb rainwater after heavy storms, making neighborhoods safer and cooler.",
+        "evidence_spans": [
+          {
+            "id": "ev-2",
+            "text": "Office workers who eat lunch under green trees report lower stress levels than those who stay indoors."
+          }
+        ]
+      },
+      {
+        "id": "p3",
+        "text": "Perhaps the greatest value of pocket parks is how they bring people together. Because they are easily accessible on foot, children, elderly neighbors, and young professionals naturally meet and chat there. By turning forgotten corners into welcoming spaces, pocket parks prove that a healthier, friendlier city does not always require huge projects.",
+        "evidence_spans": [
+          {
+            "id": "ev-3",
+            "text": "By turning forgotten corners into welcoming spaces, pocket parks prove that a healthier, friendlier city does not always require huge projects."
+          }
+        ]
+      }
+    ],
+    "dictionary": {
+      "transform": { "ipa": "/trænsˈfɔːrm/", "meaning": "v. 使彻底改变；改造" },
+      "vacant": { "ipa": "/ˈveɪkənt/", "meaning": "adj. 空置的；未被占用的" },
+      "mental": { "ipa": "/ˈmentl/", "meaning": "adj. 心理的；精神的" },
+      "reduce": { "ipa": "/rɪˈduːs/", "meaning": "v. 减少；降低" },
+      "accessible": { "ipa": "/əkˈsesəbl/", "meaning": "adj. 容易到达的；可进入的" }
+    },
+    "grammar_notes": [
+      {
+        "sentence": "Office workers who eat lunch under green trees report lower stress levels than those who stay indoors.",
+        "note": "who 引导限制性定语从句，修饰主语 Office workers。"
+      }
+    ],
+    "questions": [
+      {
+        "sort_order": 1,
+        "question_type": "细节理解题",
+        "prompt": "1. What is a typical feature of a pocket park according to Paragraph 1?",
+        "options": [
+          "It is usually built outside crowded cities.",
+          "It is smaller than a quarter of a football field.",
+          "It requires a huge piece of open land.",
+          "It is only open to office workers."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-1",
+        "explanation": "第一段末句提到：smaller than a quarter of a football field，即小于四分之一个足球场。"
+      },
+      {
+        "sort_order": 2,
+        "question_type": "推理判断题",
+        "prompt": "2. How do pocket parks benefit office workers during lunchtime?",
+        "options": [
+          "By offering free meals and drinks.",
+          "By helping them feel less stressed.",
+          "By providing indoor meeting rooms.",
+          "By shortening their travel time to work."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-2",
+        "explanation": "第二段指出在树荫下吃午饭的上班族压力更低（lower stress levels）。"
+      },
+      {
+        "sort_order": 3,
+        "question_type": "主旨大意题",
+        "prompt": "3. What is the main message in the last paragraph?",
+        "options": [
+          "Big urban projects are always a waste of money.",
+          "Only elderly people enjoy visiting neighborhood parks.",
+          "Small, accessible green spaces can make cities healthier and friendlier.",
+          "Cities should replace all buildings with football fields."
+        ],
+        "correct_index": 2,
+        "evidence_id": "ev-3",
+        "explanation": "尾段强调小而友好的绿色空间同样能让城市更健康、更温暖。"
+      }
+    ]
+  },
+  {
+    "title": "Why Libraries Still Matter in a Digital Age",
+    "kicker": "初中阅读 · 文化与教育",
+    "stage": "zhongkao",
+    "word_count": 195,
+    "estimated_minutes": 7,
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Even though smartphones let us search for information in seconds, public libraries remain popular in many cities. Besides lending paper books, modern libraries offer quiet study rooms, free workshops, and high-speed internet for students.",
+        "evidence_spans": [
+          {
+            "id": "ev-1",
+            "text": "Besides lending paper books, modern libraries offer quiet study rooms, free workshops, and high-speed internet for students."
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "text": "For teenagers preparing for exams, a library provides a distraction-free environment where it is much easier to concentrate than at home. Librarians also guide young readers to reliable sources instead of unverified online rumors.",
+        "evidence_spans": [
+          {
+            "id": "ev-2",
+            "text": "a library provides a distraction-free environment where it is much easier to concentrate than at home."
+          }
+        ]
+      }
+    ],
+    "dictionary": {
+      "reliable": { "ipa": "/rɪˈlaɪəbl/", "meaning": "adj. 可靠的；可信赖的" },
+      "concentrate": { "ipa": "/ˈkɑːnsntreɪt/", "meaning": "v. 集中注意力" }
+    },
+    "grammar_notes": [
+      {
+        "sentence": "a distraction-free environment where it is much easier to concentrate than at home",
+        "note": "where 引导定语从句，修饰先行词 environment。"
+      }
+    ],
+    "questions": [
+      {
+        "sort_order": 1,
+        "question_type": "细节理解题",
+        "prompt": "1. What can students find in modern libraries besides paper books?",
+        "options": [
+          "Free smartphones and tablets.",
+          "Quiet study rooms and free workshops.",
+          "Paid exam training courses.",
+          "Private bedrooms for resting."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-1",
+        "explanation": "第一段第二句明确提到现代图书馆提供安静的自习室和免费工作坊。"
+      },
+      {
+        "sort_order": 2,
+        "question_type": "推理判断题",
+        "prompt": "2. Why do teenagers prefer studying in a library before exams?",
+        "options": [
+          "Because there are fewer distractions to break their focus.",
+          "Because they are not allowed to use books at home.",
+          "Because librarians write their homework for them.",
+          "Because libraries are open only to teenagers."
+        ],
+        "correct_index": 0,
+        "evidence_id": "ev-2",
+        "explanation": "第二段指出图书馆提供无干扰环境，比在家更容易集中注意力。"
+      }
+    ]
+  },
+  {
+    "title": "A School Repair Club That Gives Old Things a Second Life",
+    "kicker": "初中阅读 · 校园与环保",
+    "stage": "zhongkao",
+    "word_count": 205,
+    "estimated_minutes": 7,
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Every Wednesday afternoon, Room 204 at Sunshine Middle School turns into a lively repair workshop. Students bring broken pencil sharpeners, loose backpack zippers, and silent alarm clocks instead of throwing them away. Under the guidance of two physics teachers, club members learn how to fix everyday objects step by step.",
+        "evidence_spans": [
+          {
+            "id": "ev-1",
+            "text": "Under the guidance of two physics teachers, club members learn how to fix everyday objects step by step."
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "text": "The idea started last autumn when eighth-grader Lin Tao noticed dozens of slightly damaged umbrellas left behind after a rainy week. Rather than buying new ones, he suggested organizing a repair group. Since then, the club has saved more than three hundred items from ending up in trash bins.",
+        "evidence_spans": [
+          {
+            "id": "ev-2",
+            "text": "Since then, the club has saved more than three hundred items from ending up in trash bins."
+          }
+        ]
+      }
+    ],
+    "dictionary": {
+      "guidance": { "ipa": "/ˈɡaɪdns/", "meaning": "n. 指导；引导" },
+      "damaged": { "ipa": "/ˈdæmɪdʒd/", "meaning": "adj. 受损的；损坏的" },
+      "suggest": { "ipa": "/səˈdʒest/", "meaning": "v. 建议；提议" }
+    },
+    "grammar_notes": [
+      {
+        "sentence": "when eighth-grader Lin Tao noticed dozens of slightly damaged umbrellas left behind",
+        "note": "left behind 为过去分词短语作后置定语，修饰 umbrellas。"
+      }
+    ],
+    "questions": [
+      {
+        "sort_order": 1,
+        "question_type": "细节理解题",
+        "prompt": "1. Who guides the students at the repair workshop?",
+        "options": [
+          "Local shop owners.",
+          "Two physics teachers.",
+          "Parents from the community.",
+          "High school volunteers."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-1",
+        "explanation": "第一段末句明确提到在两位物理老师（two physics teachers）的指导下修理物品。"
+      },
+      {
+        "sort_order": 2,
+        "question_type": "细节理解题",
+        "prompt": "2. How many items has the club saved from trash bins so far?",
+        "options": [
+          "About fifty.",
+          "Nearly one hundred.",
+          "Over three hundred.",
+          "Less than two dozen."
+        ],
+        "correct_index": 2,
+        "evidence_id": "ev-2",
+        "explanation": "第二段末句提到社团已经挽救了超过三百件（more than three hundred）物品。"
+      }
+    ]
+  },
+  {
+    "title": "Why Morning Sunlight Helps Teenagers Sleep Better",
+    "kicker": "初中阅读 · 科学健康",
+    "stage": "zhongkao",
+    "word_count": 190,
+    "estimated_minutes": 6,
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Many middle school students feel sleepy during their first morning class, even when they go to bed early. Sleep scientists explain that our internal body clock needs natural light to reset itself every day.",
+        "evidence_spans": [
+          {
+            "id": "ev-1",
+            "text": "our internal body clock needs natural light to reset itself every day."
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "text": "Spending just ten minutes outdoors after waking up sends a clear signal to the brain to stop producing sleep hormones. At the same time, dimming phone screens one hour before bedtime helps teenagers fall asleep faster and wake up refreshed.",
+        "evidence_spans": [
+          {
+            "id": "ev-2",
+            "text": "dimming phone screens one hour before bedtime helps teenagers fall asleep faster and wake up refreshed."
+          }
+        ]
+      }
+    ],
+    "dictionary": {
+      "internal": { "ipa": "/ɪnˈtɜːrnl/", "meaning": "adj. 内部的；体内的" },
+      "signal": { "ipa": "/ˈsɪɡnəl/", "meaning": "n. 信号；暗号" },
+      "refreshed": { "ipa": "/rɪˈfreʃt/", "meaning": "adj. 精力恢复的；神清气爽的" }
+    },
+    "grammar_notes": [
+      {
+        "sentence": "dimming phone screens one hour before bedtime helps teenagers fall asleep faster",
+        "note": "dimming phone screens 为动名词短语作主语，谓语动词用单数 helps。"
+      }
+    ],
+    "questions": [
+      {
+        "sort_order": 1,
+        "question_type": "细节理解题",
+        "prompt": "1. What does our internal body clock need every day to reset?",
+        "options": [
+          "Extra coffee.",
+          "Natural light.",
+          "Loud alarm bells.",
+          "Long afternoon naps."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-1",
+        "explanation": "第一段指出人体生物钟每天需要自然光（natural light）来重置。"
+      },
+      {
+        "sort_order": 2,
+        "question_type": "细节理解题",
+        "prompt": "2. What is recommended one hour before bedtime?",
+        "options": [
+          "Doing heavy exercise.",
+          "Drinking cold water.",
+          "Dimming phone screens.",
+          "Watching bright videos."
+        ],
+        "correct_index": 2,
+        "evidence_id": "ev-2",
+        "explanation": "第二段提到睡前一小时调暗手机屏幕（dimming phone screens）有助于更快入睡。"
+      }
+    ]
+  },
+  {
+    "title": "The Hidden Power of Handwritten Notes",
+    "kicker": "高中阅读 · 学习科学与认知",
+    "stage": "gaokao",
+    "word_count": 230,
+    "estimated_minutes": 8,
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "With laptops and tablets dominating modern classrooms, typing lecture notes has become second nature to many high school students. However, cognitive psychologists have discovered that speed is not always an advantage when it comes to deep learning.",
+        "evidence_spans": [
+          {
+            "id": "ev-1",
+            "text": "speed is not always an advantage when it comes to deep learning."
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "text": "Because handwriting is slower than typing, students cannot copy every single word a teacher says. Instead, their brains must actively filter key concepts, summarize arguments, and rephrase ideas in their own words. This mental processing builds stronger memory pathways and improves performance on conceptual exam questions.",
+        "evidence_spans": [
+          {
+            "id": "ev-2",
+            "text": "their brains must actively filter key concepts, summarize arguments, and rephrase ideas in their own words."
+          }
+        ]
+      }
+    ],
+    "dictionary": {
+      "dominate": { "ipa": "/ˈdɑːmɪneɪt/", "meaning": "v. 占主导地位；支配" },
+      "cognitive": { "ipa": "/ˈkɑːɡnətɪv/", "meaning": "adj. 认知的" },
+      "rephrase": { "ipa": "/ˌriːˈfreɪz/", "meaning": "v. 重新表述；改写" }
+    },
+    "grammar_notes": [
+      {
+        "sentence": "speed is not always an advantage when it comes to deep learning",
+        "note": "when it comes to + 名词/动名词，意为“当谈到……时”。"
+      }
+    ],
+    "questions": [
+      {
+        "sort_order": 1,
+        "question_type": "细节理解题",
+        "prompt": "1. Why can't students copy every word when taking handwritten notes?",
+        "options": [
+          "Teachers speak too softly.",
+          "Handwriting is slower than typing.",
+          "Paper notebooks are too small.",
+          "Psychologists forbid copying."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-2",
+        "explanation": "第二段首句指出手写比打字慢，迫使大脑主动筛选和总结核心概念。"
+      },
+      {
+        "sort_order": 2,
+        "question_type": "推理判断题",
+        "prompt": "2. What makes handwritten notes better for conceptual questions?",
+        "options": [
+          "They look neater than typed documents.",
+          "They require active summarizing and rephrasing.",
+          "They allow students to record full audio.",
+          "They save battery on classroom devices."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-2",
+        "explanation": "手写时大脑必须筛选、归纳并用自己的话转述，从而建立更强的记忆通路。"
+      }
+    ]
+  },
+  {
+    "title": "Vertical Farming: Growing Food Inside Skyscrapers",
+    "kicker": "高中阅读 · 科技与可持续发展",
+    "stage": "gaokao",
+    "word_count": 225,
+    "estimated_minutes": 8,
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "As global urban populations expand, transporting fresh vegetables hundreds of kilometers from rural farms consumes massive fuel and causes food waste. Vertical farming addresses this challenge by growing crops in stacked indoor layers under controlled LED lighting.",
+        "evidence_spans": [
+          {
+            "id": "ev-1",
+            "text": "Vertical farming addresses this challenge by growing crops in stacked indoor layers under controlled LED lighting."
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "text": "Using hydroponic systems that circulate nutrient-rich water, vertical farms use up to 95 percent less water than traditional open-field agriculture. Although electricity costs for lighting remain high, locating farms inside cities cuts transport distances dramatically and guarantees year-round harvests regardless of storms or droughts.",
+        "evidence_spans": [
+          {
+            "id": "ev-2",
+            "text": "vertical farms use up to 95 percent less water than traditional open-field agriculture."
+          }
+        ]
+      }
+    ],
+    "dictionary": {
+      "stacked": { "ipa": "/stækt/", "meaning": "adj. 堆叠的；分层的" },
+      "circulate": { "ipa": "/ˈsɜːrkjəleɪt/", "meaning": "v. 循环；流通" },
+      "dramatically": { "ipa": "/drəˈmætɪkli/", "meaning": "adv. 显著地；大幅度地" }
+    },
+    "grammar_notes": [
+      {
+        "sentence": "Using hydroponic systems that circulate nutrient-rich water, vertical farms use up to 95 percent less water",
+        "note": "Using... 为现在分词短语作方式状语，其中包含 that 引导的定语从句。"
+      }
+    ],
+    "questions": [
+      {
+        "sort_order": 1,
+        "question_type": "细节理解题",
+        "prompt": "1. How much less water do vertical farms use compared with open-field farming?",
+        "options": [
+          "About 25 percent.",
+          "Up to 50 percent.",
+          "Up to 95 percent.",
+          "Almost 10 percent."
+        ],
+        "correct_index": 2,
+        "evidence_id": "ev-2",
+        "explanation": "第二段明确给出数据：up to 95 percent less water。"
+      },
+      {
+        "sort_order": 2,
+        "question_type": "推理判断题",
+        "prompt": "2. What is still a major cost challenge for vertical farming?",
+        "options": [
+          "Lack of urban customers.",
+          "High electricity expenses for LED lighting.",
+          "Heavy rainfall inside buildings.",
+          "Shortage of shipping trucks."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-2",
+        "explanation": "第二段提到 Although electricity costs for lighting remain high。"
+      }
+    ]
+  },
+  {
+    "title": "Why Silence Matters in an Always-On World",
+    "kicker": "高中阅读 · 心理与生活哲学",
+    "stage": "gaokao",
+    "word_count": 210,
+    "estimated_minutes": 7,
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "From morning subway announcements to late-night notification chimes, modern life rarely gives our ears a break. Even when we believe we are ignoring background noise, the human auditory system continues to process sounds, quietly draining mental energy.",
+        "evidence_spans": [
+          {
+            "id": "ev-1",
+            "text": "the human auditory system continues to process sounds, quietly draining mental energy."
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "text": "Neuroscience experiments reveal that short periods of genuine silence actually stimulate the growth of new cells in the hippocampus, the brain region responsible for memory and emotion. Taking twenty quiet minutes daily without podcasts or playlists allows the mind to consolidate memories and restore focus.",
+        "evidence_spans": [
+          {
+            "id": "ev-2",
+            "text": "Taking twenty quiet minutes daily without podcasts or playlists allows the mind to consolidate memories and restore focus."
+          }
+        ]
+      }
+    ],
+    "dictionary": {
+      "auditory": { "ipa": "/ˈɔːdətɔːri/", "meaning": "adj. 听觉的" },
+      "stimulate": { "ipa": "/ˈstɪmjuleɪt/", "meaning": "v. 刺激；促进" },
+      "consolidate": { "ipa": "/kənˈsɑːlɪdeɪt/", "meaning": "v. 巩固；强化" }
+    },
+    "grammar_notes": [
+      {
+        "sentence": "Even when we believe we are ignoring background noise, the human auditory system continues to process sounds, quietly draining mental energy.",
+        "note": "quietly draining mental energy 为现在分词短语作伴随/结果状语。"
+      }
+    ],
+    "questions": [
+      {
+        "sort_order": 1,
+        "question_type": "细节理解题",
+        "prompt": "1. What happens even when we think we are ignoring background noise?",
+        "options": [
+          "Our ears stop receiving sound waves.",
+          "Our auditory system still processes sounds and uses mental energy.",
+          "Our memory improves automatically.",
+          "We fall asleep much faster."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-1",
+        "explanation": "第一段指出听觉系统仍在处理声音，悄然消耗精力。"
+      },
+      {
+        "sort_order": 2,
+        "question_type": "细节理解题",
+        "prompt": "2. How can twenty quiet minutes a day help the brain?",
+        "options": [
+          "It helps consolidate memories and restore focus.",
+          "It replaces the need for nighttime sleep.",
+          "It teaches new foreign vocabulary.",
+          "It increases phone battery life."
+        ],
+        "correct_index": 0,
+        "evidence_id": "ev-2",
+        "explanation": "第二段末句明确指出安静 20 分钟有助于巩固记忆并恢复专注力。"
+      }
+    ]
+  },
+  {
+    "title": "The Paradox of Choice in Modern Consumer Culture",
+    "kicker": "IELTS Academic · 社会心理学",
+    "stage": "ielts",
+    "word_count": 245,
+    "estimated_minutes": 9,
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Conventional economic theory assumes that expanding consumer choice inevitably increases satisfaction. Yet behavioral psychologist Barry Schwartz famously demonstrated that beyond a certain threshold, an abundance of options often produces decision paralysis and post-purchase regret.",
+        "evidence_spans": [
+          {
+            "id": "ev-1",
+            "text": "beyond a certain threshold, an abundance of options often produces decision paralysis and post-purchase regret."
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "text": "In a landmark jam-tasting experiment, shoppers presented with 24 flavors were far more likely to stop and sample than those shown only 6 flavors. Paradoxically, however, only 3 percent of the 24-flavor group actually bought a jar, compared with 30 percent in the smaller display. When alternatives multiply, people fear making a suboptimal decision and frequently walk away empty-handed.",
+        "evidence_spans": [
+          {
+            "id": "ev-2",
+            "text": "only 3 percent of the 24-flavor group actually bought a jar, compared with 30 percent in the smaller display."
+          }
+        ]
+      }
+    ],
+    "dictionary": {
+      "inevitably": { "ipa": "/ɪnˈevɪtəbli/", "meaning": "adv. 不可避免地" },
+      "threshold": { "ipa": "/ˈθreʃhoʊld/", "meaning": "n. 门槛；临界点" },
+      "suboptimal": { "ipa": "/ˌsʌbˈɑːptɪml/", "meaning": "adj. 次优的；不够理想的" }
+    },
+    "grammar_notes": [
+      {
+        "sentence": "shoppers presented with 24 flavors were far more likely to stop and sample than those shown only 6 flavors.",
+        "note": "presented with... 和 shown... 均为过去分词短语作后置定语。"
+      }
+    ],
+    "questions": [
+      {
+        "sort_order": 1,
+        "question_type": "IELTS T/F/NG",
+        "prompt": "1. Traditional economic models suggest that more options always lead to lower satisfaction.",
+        "options": [
+          "TRUE (与原文一致)",
+          "FALSE (与原文相反)",
+          "NOT GIVEN (原文未提及)"
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-1",
+        "explanation": "第一句明确指出传统经济理论认为扩大选择会“增加（increases）”满意度，因此题干表述与原文相反，选 FALSE。"
+      },
+      {
+        "sort_order": 2,
+        "question_type": "细节理解题",
+        "prompt": "2. In the jam experiment, which group had a higher actual purchase rate?",
+        "options": [
+          "The 24-flavor display group.",
+          "The 6-flavor display group.",
+          "Both groups purchased at 30 percent.",
+          "Neither group bought any jam."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-2",
+        "explanation": "24 种口味组仅 3% 购买，而 6 种口味组有 30% 购买。"
+      }
+    ]
+  },
+  {
+    "title": "Urban Heat Islands and Reflective Architecture",
+    "kicker": "IELTS Academic · 环境工程",
+    "stage": "ielts",
+    "word_count": 235,
+    "estimated_minutes": 9,
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Dense metropolitan centers routinely record summer temperatures three to five degrees Celsius higher than surrounding rural landscapes. This phenomenon, known as the urban heat island effect, is primarily driven by dark asphalt roads and concrete facades that absorb solar radiation throughout the day.",
+        "evidence_spans": [
+          {
+            "id": "ev-1",
+            "text": "primarily driven by dark asphalt roads and concrete facades that absorb solar radiation throughout the day."
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "text": "To counteract rising cooling demand without expanding power grids, civil engineers are increasingly coating rooftops with high-albedo white membranes. These reflective surfaces bounce back up to 80 percent of incoming sunlight, lowering indoor ceiling temperatures and trimming peak air-conditioning electricity consumption by roughly a fifth.",
+        "evidence_spans": [
+          {
+            "id": "ev-2",
+            "text": "lowering indoor ceiling temperatures and trimming peak air-conditioning electricity consumption by roughly a fifth."
+          }
+        ]
+      }
+    ],
+    "dictionary": {
+      "metropolitan": { "ipa": "/ˌmetrəˈpɑːlɪtən/", "meaning": "adj. 大都市的" },
+      "counteract": { "ipa": "/ˌkaʊntərˈækt/", "meaning": "v. 抵消；对抗" },
+      "albedo": { "ipa": "/ælˈbiːdoʊ/", "meaning": "n. 反照率（学术词汇）" }
+    },
+    "grammar_notes": [
+      {
+        "sentence": "lowering indoor ceiling temperatures and trimming peak air-conditioning electricity consumption",
+        "note": "并列现在分词短语作自然结果状语。"
+      }
+    ],
+    "questions": [
+      {
+        "sort_order": 1,
+        "question_type": "细节理解题",
+        "prompt": "1. What is the main cause of the urban heat island effect mentioned in Paragraph 1?",
+        "options": [
+          "Excessive rainfall in rural areas.",
+          "Dark asphalt and concrete surfaces absorbing solar heat.",
+          "White rooftop coatings reflecting sunlight.",
+          "Too many public parks in city centers."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-1",
+        "explanation": "第一段指出深色柏油路和混凝土外墙白天吸收太阳辐射是主要原因。"
+      },
+      {
+        "sort_order": 2,
+        "question_type": "IELTS 同义替换",
+        "prompt": "2. By approximately how much can reflective rooftops reduce peak AC electricity use?",
+        "options": [
+          "Around 80 percent.",
+          "Around 20 percent.",
+          "Around 5 percent.",
+          "Around 50 percent."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-2",
+        "explanation": "原文 by roughly a fifth（大约五分之一）同义替换为 20 percent。"
+      }
+    ]
+  }
+]

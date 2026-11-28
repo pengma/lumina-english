@@ -1,0 +1,220 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { CheckCircle2, Trash2, RotateCcw } from "lucide-react";
+import {
+  deleteWrongQuestion,
+  fetchWrongQuestions,
+  setWrongQuestionResolved,
+  type WrongQuestionRecord,
+} from "@/lib/repository";
+import { useLearning } from "@/context/LearningContext";
+import { STAGE_CONFIG } from "@/data/seed";
+
+export default function MistakesPage() {
+  const { user } = useLearning();
+  const [items, setItems] = useState<WrongQuestionRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterModule, setFilterModule] = useState<"all" | "grammar" | "reading">("all");
+  const [onlyUnresolved, setOnlyUnresolved] = useState(true);
+  const [retryChoices, setRetryChoices] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let active = true;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    fetchWrongQuestions(user.id).then((list) => {
+      if (active) {
+        setItems(list);
+        setLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const filtered = useMemo(() => {
+    return items.filter((it) => {
+      if (filterModule !== "all" && it.module !== filterModule) return false;
+      if (onlyUnresolved && it.resolved) return false;
+      return true;
+    });
+  }, [items, filterModule, onlyUnresolved]);
+
+  const unresolvedCount = items.filter((i) => !i.resolved).length;
+  const letters = ["A", "B", "C", "D"];
+
+  const toggleResolve = async (rec: WrongQuestionRecord) => {
+    if (!user) return;
+    const nextVal = !rec.resolved;
+    setItems((prev) => prev.map((it) => (it.id === rec.id ? { ...it, resolved: nextVal } : it)));
+    await setWrongQuestionResolved(user.id, rec.id, nextVal);
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!user) return;
+    setItems((prev) => prev.filter((it) => it.id !== id));
+    await deleteWrongQuestion(user.id, id);
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl px-6 py-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Link
+            href="/"
+            className="mb-2 inline-block rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            ← 返回首页
+          </Link>
+          <h1 className="text-xl font-semibold text-gray-900">我的错题本</h1>
+          <p className="mt-0.5 text-xs text-gray-500">
+            语法与阅读练习中答错的题目会自动收录于此，支持原地重练与云端同步（当前待攻克 {unresolvedCount} 题）。
+          </p>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5">
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          {[
+            { id: "all" as const, label: "全部错题" },
+            { id: "grammar" as const, label: "语法错题" },
+            { id: "reading" as const, label: "阅读错题" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setFilterModule(tab.id)}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                filterModule === tab.id
+                  ? "bg-white text-gray-900 shadow-sm"
+                  : "text-gray-500 hover:text-gray-900"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-gray-600">
+          <input
+            type="checkbox"
+            checked={onlyUnresolved}
+            onChange={() => setOnlyUnresolved((v) => !v)}
+            className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
+          />
+          <span>仅显示未攻克</span>
+        </label>
+      </div>
+
+      {loading ? (
+        <div className="rounded-2xl border border-gray-200 bg-white py-16 text-center text-sm text-gray-400">
+          正在从云端加载错题本...
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-2xl border border-gray-200 bg-white px-6 py-16 text-center">
+          <p className="text-sm font-medium text-gray-700">
+            {items.length === 0 ? "目前还没有错题记录，继续保持！" : "当前筛选条件下没有待攻克错题。"}
+          </p>
+          <p className="mt-1 text-xs text-gray-400">
+            做语法练习或阅读理解时答错的题目会自动收录到这里，方便考前集中复盘。
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filtered.map((rec) => {
+            const retried = retryChoices[rec.id];
+            const showAnswer = retried !== undefined || rec.resolved;
+
+            return (
+              <div key={rec.id} className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-medium text-indigo-700">
+                      {rec.module === "grammar" ? "语法" : "阅读"}
+                    </span>
+                    <span className="rounded-full border border-gray-200 bg-[#f7f7f8] px-2.5 py-0.5 text-gray-600">
+                      {STAGE_CONFIG[rec.stage]?.label ?? rec.stage}
+                    </span>
+                    <span className="text-gray-400">{rec.title}</span>
+                  </div>
+                  <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-600">
+                    错 {rec.wrongCount} 次
+                  </span>
+                </div>
+
+                <p className="mb-3 font-serif text-base font-medium leading-relaxed text-gray-900">
+                  {rec.prompt}
+                </p>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {rec.options.map((opt, idx) => {
+                    let cls = "border-gray-200 bg-white hover:bg-gray-50";
+                    if (showAnswer) {
+                      if (idx === rec.correctIndex) cls = "border-emerald-500 bg-emerald-50";
+                      else if (retried === idx && idx !== rec.correctIndex) cls = "border-rose-500 bg-rose-50";
+                    }
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => setRetryChoices((prev) => ({ ...prev, [rec.id]: idx }))}
+                        className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs transition ${cls}`}
+                      >
+                        <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-gray-100 font-semibold text-gray-700">
+                          {letters[idx]}
+                        </span>
+                        <span className="text-gray-800">{opt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {showAnswer && (
+                  <div className="mt-3 rounded-lg border-l-2 border-indigo-500 bg-[#f7f7f8] p-3 text-xs text-gray-600">
+                    <strong>解析：</strong>
+                    {rec.explanation}
+                  </div>
+                )}
+
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 pt-3">
+                  <button
+                    onClick={() => toggleResolve(rec)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                      rec.resolved
+                        ? "border-gray-200 text-gray-600 hover:bg-gray-50"
+                        : "border-emerald-500 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    }`}
+                  >
+                    {rec.resolved ? (
+                      <>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        标为未攻克
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        已攻克
+                      </>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => handleDelete(rec.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-500 hover:border-rose-400 hover:text-rose-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    移除
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,283 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { BookMarked, PenTool, BookOpen, Headphones, MessageSquare } from "lucide-react";
+import { useLearning } from "@/context/LearningContext";
+import { SEED_READING_PASSAGE, SEED_VOCAB, STAGE_CONFIG } from "@/data/seed";
+import { fetchDashboardSummary } from "@/lib/repository";
+import { StudyCalendar } from "@/components/StudyCalendar";
+import type { DataSource } from "@/types/learning";
+
+function heatCellClass(count: number): string {
+  if (count >= 5) return "bg-indigo-600";
+  if (count >= 3) return "bg-indigo-400";
+  if (count >= 2) return "bg-indigo-200";
+  if (count >= 1) return "bg-indigo-100";
+  return "bg-slate-100";
+}
+
+export default function DashboardPage() {
+  const {
+    user,
+    stage,
+    vocabDone,
+    grammarDone,
+    readingDone,
+    listeningDone,
+    speakingDone,
+    vocabStarted,
+    grammarStarted,
+    readingStarted,
+    listeningStarted,
+    speakingStarted,
+    streakDays,
+    heatmap14Days,
+  } = useLearning();
+  const meta = STAGE_CONFIG[stage];
+
+  const [summary, setSummary] = useState<{
+    vocabCount: number;
+    readingTitle: string;
+    readingQuestionCount: number;
+    source: DataSource;
+  }>({
+    vocabCount: SEED_VOCAB.length,
+    readingTitle: SEED_READING_PASSAGE.title.split(":")[0],
+    readingQuestionCount: SEED_READING_PASSAGE.questions.length,
+    source: "seed",
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetchDashboardSummary(stage).then((res) => {
+      if (active) setSummary(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [stage]);
+
+  const shortReadingTitle = summary.readingTitle.split(":")[0];
+
+  const tasks = [
+    {
+      href: "/vocab",
+      title: "单词记忆卡片",
+      meta: `当前阶段 ${summary.vocabCount} 词 · FSRS 记忆`,
+      desc: "覆盖初中、高中与雅思全阶段词库，支持自定义词量、随机抽词、教材单元溯源与英美音朗读。",
+      cta: "去背词 →",
+      done: vocabDone,
+      started: vocabStarted,
+      icon: BookMarked,
+      iconWrap: "bg-indigo-50 text-indigo-600",
+      accentHover: "hover:border-indigo-300",
+    },
+    {
+      href: "/grammar",
+      title: "语法专项：从句与时态精练",
+      meta: "结构高亮 · 约 5 分钟",
+      desc: "按语法专项分类刷题，覆盖高频考点，附核心规则解析、雅思句型进阶与 AI 拆解入口。",
+      cta: "去练语法 →",
+      done: grammarDone,
+      started: grammarStarted,
+      icon: PenTool,
+      iconWrap: "bg-violet-50 text-violet-600",
+      accentHover: "hover:border-violet-300",
+    },
+    {
+      href: "/reading",
+      title: `阅读理解：${shortReadingTitle}`,
+      meta: `左右分栏精读 · ${summary.readingQuestionCount} 题`,
+      desc: "支持划词加入生词本、长难句拆解、批改解析与原文依据句一键定位。",
+      cta: "去精读 →",
+      done: readingDone,
+      started: readingStarted,
+      icon: BookOpen,
+      iconWrap: "bg-emerald-50 text-emerald-600",
+      accentHover: "hover:border-emerald-300",
+    },
+    {
+      href: "/listening",
+      title: "听力精听：Science Fair 对话",
+      meta: "变速单句循环 · 约 6 分钟",
+      desc: "支持 0.75x–1.2x 变速、美英音切换、盲听开关与关键词挖空听写核对。",
+      cta: "去精听 →",
+      done: listeningDone,
+      started: listeningStarted,
+      icon: Headphones,
+      iconWrap: "bg-sky-50 text-sky-600",
+      accentHover: "hover:border-sky-300",
+    },
+    {
+      href: "/speaking",
+      title: "AI 情景对话与表达润色",
+      meta: "语音/文字双模 · 约 5 分钟",
+      desc: "覆盖中考人机听说与雅思 Part 1 话题，支持麦克风输入并实时给出地道表达建议。",
+      cta: "开始对话 →",
+      done: speakingDone,
+      started: speakingStarted,
+      icon: MessageSquare,
+      iconWrap: "bg-amber-50 text-amber-600",
+      accentHover: "hover:border-amber-300",
+    },
+  ];
+
+  const doneCount = tasks.filter((t) => t.done).length;
+  const pct = Math.round((doneCount / tasks.length) * 100);
+  const activeDaysIn14 = heatmap14Days.filter((d) => d.count > 0).length;
+
+  const skills = [
+    { name: "词汇", value: vocabDone ? 85 : 65, color: "bg-indigo-500" },
+    { name: "语法", value: grammarDone ? 82 : 60, color: "bg-violet-500" },
+    { name: "阅读", value: readingDone ? 88 : 68, color: "bg-emerald-500" },
+    { name: "听力", value: listeningDone ? 80 : 58, color: "bg-sky-500" },
+    { name: "口语", value: speakingDone ? 78 : 55, color: "bg-amber-500" },
+  ];
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-7 sm:px-6 sm:py-9">
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-medium text-slate-400">今日学习计划</p>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                summary.source === "supabase"
+                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70"
+                  : "bg-slate-100 text-slate-500"
+              }`}
+            >
+              {summary.source === "supabase" ? "云端题库" : "本地示例数据"}
+            </span>
+            {user && (
+              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-medium text-indigo-700 ring-1 ring-indigo-200/70">
+                账号进度云端同步中
+              </span>
+            )}
+          </div>
+          <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900">
+            你好{user ? `，${user.username}` : ""}，今天保持专注节奏
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">{meta.subtitle}</p>
+        </div>
+        <Link
+          href="/vocab"
+          className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/25 transition hover:from-indigo-700 hover:to-violet-700"
+        >
+          开始今日首项任务 →
+        </Link>
+      </div>
+
+      {/* Daily Progress */}
+      <div className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-indigo-50/80 via-white to-emerald-50/70 px-6 py-5 shadow-sm">
+        <div className="min-w-[220px] flex-1">
+          <div className="mb-2 flex items-baseline justify-between">
+            <span className="text-sm font-semibold text-slate-900">
+              今日五维学习完成度（{doneCount} / {tasks.length}）
+            </span>
+            <span className="font-mono text-xs font-semibold text-indigo-600">{pct}%</span>
+          </div>
+          <div className="h-2.5 overflow-hidden rounded-full bg-slate-200/80">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-indigo-600 via-violet-500 to-emerald-500 transition-all duration-300"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </div>
+        <div className="whitespace-nowrap rounded-xl border border-slate-200/70 bg-white/80 px-3.5 py-2 text-xs text-slate-500">
+          连续打卡 <strong className="text-slate-900">{streakDays} 天</strong>
+        </div>
+      </div>
+
+      {/* Tasks */}
+      <div className="mb-3.5 flex items-center justify-between">
+        <h2 className="text-[15px] font-semibold text-slate-900">今日学习清单</h2>
+        <span className="text-xs text-slate-400">覆盖词汇、语法、阅读、听力、口语五大模块</span>
+      </div>
+
+      <div className="mb-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {tasks.map((t) => {
+          const Icon = t.icon;
+          return (
+            <Link
+              key={t.href}
+              href={t.href}
+              className={`group flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${t.accentHover}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className={`grid h-7 w-7 place-items-center rounded-lg ${t.iconWrap}`}>
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      t.done
+                        ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70"
+                        : t.started
+                        ? "bg-amber-50 text-amber-700 ring-1 ring-amber-200/80"
+                        : "bg-indigo-50 text-indigo-700"
+                    }`}
+                  >
+                    {t.done ? "已完成" : t.started ? "学习中" : "待开始"}
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-400">{t.meta}</span>
+              </div>
+              <h3 className="text-[15px] font-semibold text-slate-900 group-hover:text-indigo-700">
+                {t.title}
+              </h3>
+              <p className="text-xs leading-relaxed text-slate-500">{t.desc}</p>
+              <div className="mt-auto pt-2 text-right text-xs font-semibold text-indigo-600 group-hover:translate-x-0.5 transition-transform">
+                {t.cta}
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+
+      {/* Stats & Monthly Check-in Calendar */}
+      <div className="grid gap-4 lg:grid-cols-5">
+        <div className="space-y-4 lg:col-span-2">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">五维能力基线</h3>
+              <span className="text-xs text-slate-400">{meta.radarLabel}</span>
+            </div>
+            <div className="space-y-3">
+              {skills.map((s) => (
+                <div key={s.name} className="grid grid-cols-[48px_1fr_36px] items-center gap-3 text-xs">
+                  <span className="font-medium text-slate-600">{s.name}</span>
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                    <div className={`h-full rounded-full ${s.color}`} style={{ width: `${s.value}%` }} />
+                  </div>
+                  <span className="text-right font-mono text-slate-500">{s.value}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">近 14 天热力图</h3>
+              <span className="text-xs text-slate-400">活跃 {activeDaysIn14} 天</span>
+            </div>
+            <div className="grid grid-cols-7 gap-1.5">
+              {heatmap14Days.map((d) => (
+                <div
+                  key={d.date}
+                  title={`${d.date}：完成 ${d.count} / 5 项`}
+                  className={`aspect-square rounded-md ${heatCellClass(d.count)}`}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-3">
+          <StudyCalendar />
+        </div>
+      </div>
+    </div>
+  );
+}

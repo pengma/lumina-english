@@ -1,0 +1,654 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Check, Loader2, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
+import { GRAMMAR_QUESTIONS, type GrammarQuestion } from "@/data/modules";
+import {
+  clearCloudMasteredIds,
+  fetchCloudMasteredIds,
+  fetchGrammarByStage,
+  recordWrongQuestion,
+  upsertCloudMasteredIds,
+} from "@/lib/repository";
+import {
+  addMasteredIds,
+  getMasteredIds,
+  getModulePrefs,
+  pickRandomItems,
+  resetMasteredIds,
+  saveModulePrefs,
+} from "@/lib/mastery";
+import { useLearning } from "@/context/LearningContext";
+import type { LearningStage } from "@/types/learning";
+
+const GRAMMAR_TARGETS = [10, 20, 30];
+
+const STAGE_TABS: { id: LearningStage; label: string }[] = [
+  { id: "zhongkao", label: "初中" },
+  { id: "gaokao", label: "高中" },
+  { id: "ielts", label: "雅思" },
+];
+
+export default function GrammarPage() {
+  const { user, stage, setStage, setGrammarDone, setGrammarStarted } = useLearning();
+
+  const [dailyTarget, setDailyTarget] = useState(10);
+  const [selectedCategory, setSelectedCategory] = useState<string>("全部类型");
+  const [includeMastered, setIncludeMastered] = useState(false);
+  const [masteredIds, setMasteredIds] = useState<string[]>([]);
+  const [stageQuestions, setStageQuestions] = useState<GrammarQuestion[]>(() =>
+    GRAMMAR_QUESTIONS.filter((q) => q.stage === stage)
+  );
+  const [sessionQuestions, setSessionQuestions] = useState<GrammarQuestion[]>([]);
+
+  const [index, setIndex] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [score, setScore] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const [aiNote, setAiNote] = useState<string | null>(null);
+  const [loadingAi, setLoadingAi] = useState(false);
+  const [isAiMode, setIsAiMode] = useState(false);
+  const [aiModelName, setAiModelName] = useState<string | null>(null);
+  const [hasSavedAiDraft, setHasSavedAiDraft] = useState(false);
+  const [showAiGen, setShowAiGen] = useState(false);
+  const [aiTopic, setAiTopic] = useState("");
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiGenError, setAiGenError] = useState<string | null>(null);
+  const [aiDraftHint, setAiDraftHint] = useState<string | null>(null);
+
+  const aiDraftKey = `lumina_ai_grammar_draft_${user?.id || "guest"}_${stage}`;
+
+  useEffect(() => {
+    let active = true;
+    setSelectedCategory("全部类型");
+    Promise.all([
+      fetchGrammarByStage(stage),
+      user?.id ? fetchCloudMasteredIds(user.id, "grammar", stage) : Promise.resolve([]),
+    ]).then(([{ questions }, cloudIds]) => {
+      if (!active) return;
+      if (user?.id) {
+        if (cloudIds.length > 0) {
+          addMasteredIds("grammar", cloudIds, user.id, stage);
+        }
+        const localIds = getMasteredIds("grammar", user.id, stage);
+        const cloudSet = new Set(cloudIds);
+        const missingInCloud = localIds.filter((id) => !cloudSet.has(id));
+        if (missingInCloud.length > 0) {
+          void upsertCloudMasteredIds(user.id, "grammar", stage, missingInCloud);
+        }
+      }
+      setStageQuestions(questions);
+    });
+    return () => {
+      active = false;
+    };
+  }, [stage, user?.id]);
+
+  const categories = useMemo(() => {
+    const set = new Set(stageQuestions.map((q) => q.category));
+    return ["全部类型", ...Array.from(set)];
+  }, [stageQuestions]);
+
+  const loadSession = useCallback(
+    (target: number, category: string, includeOld: boolean) => {
+      const mIds = getMasteredIds("grammar", user?.id, stage);
+      setMasteredIds(mIds);
+      const mSet = new Set(mIds);
+
+      const categoryPool =
+        category === "全部类型"
+          ? stageQuestions
+          : stageQuestions.filter((q) => q.category === category);
+
+      const pool = includeOld ? categoryPool : categoryPool.filter((q) => !mSet.has(q.id));
+      const picked = pickRandomItems(pool, target);
+      setSessionQuestions(picked);
+      setIndex(0);
+      setSelected(null);
+      setChecked(false);
+      setScore(0);
+      setFinished(false);
+      setAiNote(null);
+      setIsAiMode(false);
+      setAiDraftHint(null);
+    },
+    [user?.id, stage, stageQuestions]
+  );
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(aiDraftKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { questions?: GrammarQuestion[] };
+        setHasSavedAiDraft(Array.isArray(parsed.questions) && parsed.questions.length > 0);
+      } else {
+        setHasSavedAiDraft(false);
+      }
+    } catch {
+      setHasSavedAiDraft(false);
+    }
+  }, [aiDraftKey]);
+
+  useEffect(() => {
+    const prefs = getModulePrefs("grammar", 10, user?.id);
+    const validTarget = GRAMMAR_TARGETS.includes(prefs.dailyTarget) ? prefs.dailyTarget : 10;
+    setDailyTarget(validTarget);
+    setIncludeMastered(prefs.includeMastered);
+    loadSession(validTarget, selectedCategory, prefs.includeMastered);
+  }, [user?.id, stage, selectedCategory, loadSession]);
+
+  const handleTargetChange = (val: number) => {
+    setDailyTarget(val);
+    saveModulePrefs("grammar", { dailyTarget: val, includeMastered }, user?.id);
+    loadSession(val, selectedCategory, includeMastered);
+  };
+
+  const handleToggleInclude = () => {
+    const next = !includeMastered;
+    setIncludeMastered(next);
+    saveModulePrefs("grammar", { dailyTarget, includeMastered: next }, user?.id);
+    loadSession(dailyTarget, selectedCategory, next);
+  };
+
+  const handleResetAll = () => {
+    resetMasteredIds("grammar", user?.id, stage);
+    if (user?.id) {
+      void clearCloudMasteredIds(user.id, "grammar", stage);
+    }
+    setIncludeMastered(false);
+    saveModulePrefs("grammar", { dailyTarget, includeMastered: false }, user?.id);
+    loadSession(dailyTarget, selectedCategory, false);
+  };
+
+  const activePoolForStats =
+    selectedCategory === "全部类型"
+      ? stageQuestions
+      : stageQuestions.filter((q) => q.category === selectedCategory);
+  const totalCount = activePoolForStats.length;
+  const masteredSet = new Set(masteredIds);
+  const masteredCount = activePoolForStats.filter((q) => masteredSet.has(q.id)).length;
+  const masteryPct = totalCount > 0 ? Math.min(100, Number(((masteredCount / totalCount) * 100).toFixed(1))) : 0;
+  const allMastered = totalCount > 0 && masteredCount >= totalCount;
+
+  const sessionTargetCount = sessionQuestions.length > 0 ? sessionQuestions.length : dailyTarget;
+  const sessionDoneCount = finished
+    ? sessionQuestions.length
+    : Math.min(sessionQuestions.length, index + (checked ? 1 : 0));
+  const sessionPct =
+    sessionTargetCount > 0 ? Math.min(100, Math.round((sessionDoneCount / sessionTargetCount) * 100)) : 0;
+
+  const q = sessionQuestions[index];
+  const letters = ["A", "B", "C", "D"];
+
+  const handleCheck = () => {
+    if (selected === null || !q) return;
+    setGrammarStarted();
+    setChecked(true);
+    if (selected === q.answer) {
+      setScore((s) => s + 1);
+      const updated = addMasteredIds("grammar", [q.id], user?.id, stage);
+      setMasteredIds(updated);
+      if (user?.id) {
+        void upsertCloudMasteredIds(user.id, "grammar", stage, [q.id]);
+      }
+    } else if (user?.id) {
+      void recordWrongQuestion(user.id, {
+        module: "grammar",
+        stage,
+        itemId: q.id,
+        title: q.topic,
+        prompt: q.sentenceParts.map((p) => (p.role === "blank" ? "______" : p.text)).join(""),
+        options: q.options,
+        correctIndex: q.answer,
+        chosenIndex: selected,
+        explanation: `${q.rule} ${q.explanation}`.trim(),
+      });
+    }
+  };
+
+  const handleNext = () => {
+    if (index + 1 >= sessionQuestions.length) {
+      setFinished(true);
+      setGrammarDone(true);
+      if (isAiMode) {
+        try {
+          localStorage.removeItem(aiDraftKey);
+        } catch {
+          // ignore
+        }
+        setHasSavedAiDraft(false);
+      }
+      return;
+    }
+    const nextIndex = index + 1;
+    setIndex(nextIndex);
+    setSelected(null);
+    setChecked(false);
+    setAiNote(null);
+    if (isAiMode) {
+      try {
+        localStorage.setItem(
+          aiDraftKey,
+          JSON.stringify({ questions: sessionQuestions, index: nextIndex, score, model: aiModelName })
+        );
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleClickAiButton = () => {
+    setAiGenError(null);
+    if (!isAiMode) {
+      try {
+        const raw = localStorage.getItem(aiDraftKey);
+        if (raw) {
+          const draft = JSON.parse(raw) as {
+            questions?: GrammarQuestion[];
+            index?: number;
+            score?: number;
+            model?: string;
+          };
+          if (Array.isArray(draft.questions) && draft.questions.length > 0) {
+            const safeIdx = Math.min(draft.index || 0, draft.questions.length - 1);
+            setSessionQuestions(draft.questions);
+            setIsAiMode(true);
+            setAiModelName(draft.model || null);
+            setIndex(safeIdx);
+            setSelected(null);
+            setChecked(false);
+            setScore(draft.score || 0);
+            setFinished(false);
+            setAiNote(null);
+            setHasSavedAiDraft(true);
+            setAiDraftHint(`已优先恢复上次未完成的 AI 题目（第 ${safeIdx + 1}/${draft.questions.length} 题），帮你节省 Token`);
+            setShowAiGen(true);
+            return;
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    setAiDraftHint(null);
+    setShowAiGen((v) => !v);
+  };
+
+  const handleGenerateAiQuestions = async () => {
+    if (generatingAi) return;
+    setGeneratingAi(true);
+    setAiGenError(null);
+    setAiDraftHint(null);
+    try {
+      const res = await fetch("/api/ai/generate-grammar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stage,
+          category: selectedCategory,
+          count: dailyTarget,
+          topic: aiTopic,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.questions) || data.questions.length === 0) {
+        setAiGenError(data.error || "AI 出题失败，请重试");
+        return;
+      }
+      setSessionQuestions(data.questions);
+      setIsAiMode(true);
+      setAiModelName(data.model || null);
+      setIndex(0);
+      setSelected(null);
+      setChecked(false);
+      setScore(0);
+      setFinished(false);
+      setAiNote(null);
+      setShowAiGen(false);
+      setHasSavedAiDraft(true);
+      try {
+        localStorage.setItem(
+          aiDraftKey,
+          JSON.stringify({ questions: data.questions, index: 0, score: 0, model: data.model || null })
+        );
+      } catch {
+        // ignore
+      }
+    } catch {
+      setAiGenError("网络异常，AI 出题失败");
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
+
+  const askAiExplain = async () => {
+    if (!q) return;
+    setLoadingAi(true);
+    try {
+      const sentence = q.sentenceParts.map((p) => (p.role === "blank" ? q.options[q.answer] : p.text)).join("");
+      const res = await fetch("/api/ai/explain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "grammar",
+          sentence,
+          stage,
+          question: q.topic,
+          options: q.options,
+          answer: q.options[q.answer],
+          chosen: selected !== null ? q.options[selected] : undefined,
+        }),
+      });
+      const data = await res.json();
+      setAiNote(data.explanation || data.error || q.explanation);
+    } catch {
+      setAiNote(q.explanation);
+    } finally {
+      setLoadingAi(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-2xl px-6 py-7">
+      {/* Top Bar */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            ← 返回首页
+          </Link>
+
+          <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+            {STAGE_TABS.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setStage(t.id)}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  stage === t.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+          <span className="px-2 text-gray-400">每次题量</span>
+          {GRAMMAR_TARGETS.map((num) => (
+            <button
+              key={num}
+              onClick={() => handleTargetChange(num)}
+              className={`rounded-md px-2.5 py-1 font-mono font-medium transition ${
+                dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
+              }`}
+            >
+              {num}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Grammar Category Filter */}
+      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+        {categories.map((cat) => (
+          <button
+            key={cat}
+            onClick={() => setSelectedCategory(cat)}
+            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+              selectedCategory === cat
+                ? "border-indigo-500 bg-indigo-50 text-indigo-700"
+                : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+            }`}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
+
+      {/* Mastery Bar */}
+      <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-gray-900">
+            本组练习进度（{selectedCategory}）：{sessionDoneCount} / {sessionTargetCount} 题（
+            <span className="text-indigo-600">{sessionPct}%</span>）
+          </span>
+          <div className="flex items-center gap-3">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
+              <input
+                type="checkbox"
+                checked={includeMastered}
+                onChange={handleToggleInclude}
+                className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
+              />
+              <span>包含已掌握题目</span>
+            </label>
+            <button
+              onClick={() => loadSession(dailyTarget, selectedCategory, includeMastered)}
+              className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <Shuffle className="h-3 w-3" />
+              换一批
+            </button>
+            <button
+              onClick={handleClickAiButton}
+              className="inline-flex items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/70"
+            >
+              <Sparkles className="h-3 w-3" />
+              {hasSavedAiDraft && !isAiMode ? "继续 AI 题目" : "AI 出题"}
+            </button>
+          </div>
+        </div>
+        {showAiGen && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200 bg-white p-2.5">
+            {aiDraftHint && (
+              <p className="w-full text-[11px] font-medium text-emerald-700">{aiDraftHint}</p>
+            )}
+            <input
+              type="text"
+              value={aiTopic}
+              onChange={(e) => setAiTopic(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleGenerateAiQuestions()}
+              placeholder="可选：输入想练的考点（如：定语从句、虚拟语气，留空则按当前学段随机）"
+              className="h-8 min-w-[200px] flex-1 rounded-lg border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500"
+            />
+            <button
+              onClick={handleGenerateAiQuestions}
+              disabled={generatingAi}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {generatingAi ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  AI 生成中...
+                </>
+              ) : isAiMode || hasSavedAiDraft ? (
+                `重新让 AI 出 ${dailyTarget} 题`
+              ) : (
+                `生成 ${dailyTarget} 道题`
+              )}
+            </button>
+            {aiGenError && <p className="w-full text-[11px] text-rose-600">{aiGenError}</p>}
+          </div>
+        )}
+        <div className="mt-2.5 flex items-center gap-3 text-[11px] text-gray-500">
+          <span>
+            题库总掌握：{masteredCount} / {totalCount} 题（{masteryPct}%）
+          </span>
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200">
+            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${masteryPct}%` }} />
+          </div>
+        </div>
+      </div>
+
+      {allMastered && !includeMastered && sessionQuestions.length === 0 ? (
+        <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
+          <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+            <Award className="h-7 w-7" />
+          </div>
+          <h2 className="text-xl font-semibold text-gray-900">
+            {selectedCategory === "全部类型" ? "本阶段语法题库已全部掌握" : `「${selectedCategory}」已全部掌握`}（100%）
+          </h2>
+          <p className="mt-2 font-serif text-base italic text-indigo-600">
+            &ldquo;Brilliant! Solid grammar makes every sentence shine.&rdquo;
+          </p>
+          <p className="mt-2 max-w-sm text-xs text-gray-500">
+            你已答对并掌握该范围全部 {totalCount} 道语法专项题，可重置进度重新刷题或勾选「包含已掌握题目」继续巩固。
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              onClick={handleResetAll}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+            >
+              <RotateCcw className="h-4 w-4" />
+              重新开始学习
+            </button>
+            <button
+              onClick={handleToggleInclude}
+              className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
+            >
+              抽取已掌握题目
+            </button>
+          </div>
+        </div>
+      ) : finished || !q ? (
+        <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-gray-200 bg-white p-10 text-center shadow-sm">
+          <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+            <Check className="h-6 w-6" />
+          </div>
+          <h2 className="text-xl font-semibold">本组语法练习完成</h2>
+          <p className="mt-2 text-sm text-gray-500">
+            本次答对 <strong className="text-gray-900">{score}</strong> / {sessionQuestions.length} 题，答对题目后续默认不再重复抽取。
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              onClick={() => loadSession(dailyTarget, selectedCategory, includeMastered)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+            >
+              <Shuffle className="h-4 w-4" />
+              再抽一组练习
+            </button>
+            <Link href="/reading" className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700">
+              继续做阅读理解 →
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-gray-200 bg-white p-7 shadow-sm sm:p-9">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+            <span className="rounded-full border border-gray-200 bg-[#f7f7f8] px-3 py-0.5 text-xs font-medium text-gray-600">
+              {q.topic} · 第 {index + 1} / {sessionQuestions.length} 题
+            </span>
+            <div className="flex items-center gap-1.5">
+              {isAiMode && (
+                <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-medium text-violet-700">
+                  Generated by AI
+                </span>
+              )}
+              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700">
+                {q.category}
+              </span>
+            </div>
+          </div>
+
+          {/* 干净、无杂色干扰的题干，且填空处只有一条单下划线 */}
+          <p className="mb-7 font-serif text-xl leading-relaxed text-gray-900">
+            {q.sentenceParts.map((part, i) =>
+              part.role === "blank" ? (
+                <span
+                  key={i}
+                  className="mx-1.5 inline-block min-w-[84px] border-b-2 border-indigo-600 px-2 text-center font-semibold text-indigo-600"
+                >
+                  {selected !== null ? q.options[selected] : "\u00A0"}
+                </span>
+              ) : (
+                <span key={i}>{part.text}</span>
+              )
+            )}
+          </p>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {q.options.map((opt, idx) => {
+              let cls = "border-gray-200 bg-white hover:bg-gray-50";
+              if (!checked && selected === idx) cls = "border-indigo-500 bg-indigo-50/70";
+              if (checked && idx === q.answer) cls = "border-emerald-500 bg-emerald-50";
+              if (checked && selected === idx && idx !== q.answer) cls = "border-rose-500 bg-rose-50";
+              return (
+                <button
+                  key={opt}
+                  onClick={() => {
+                    if (checked) return;
+                    setGrammarStarted();
+                    setSelected(idx);
+                  }}
+                  className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition ${cls}`}
+                >
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-gray-100 text-xs font-semibold text-gray-700">
+                    {letters[idx]}
+                  </span>
+                  <span className="font-serif text-base text-gray-900">{opt}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {checked && (
+            <div className="mt-6 space-y-3 rounded-xl border border-gray-200 bg-[#f7f7f8] p-4 text-xs leading-relaxed">
+              <div className="font-semibold text-gray-900">
+                {selected === q.answer ? "✓ 回答正确（已记为掌握）" : `✗ 正确答案：${letters[q.answer]}. ${q.options[q.answer]}`}
+              </div>
+              <p className="text-gray-700">
+                <strong>核心规则：</strong>
+                {q.rule}
+              </p>
+              <p className="text-gray-600">{q.explanation}</p>
+              <div
+                className={`rounded-lg border p-2.5 ${
+                  stage === "ielts" ? "border-indigo-300 bg-indigo-50/70 text-indigo-900" : "border-gray-200 bg-white text-gray-600"
+                }`}
+              >
+                <strong>雅思句型进阶：</strong>
+                {q.ieltsUpgrade}
+              </div>
+
+              <div className="pt-1">
+                <button
+                  onClick={askAiExplain}
+                  disabled={loadingAi}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {loadingAi ? "正在调用 AI 解析接口..." : "调用 AI 深度拆解此句"}
+                </button>
+                {aiNote && <p className="mt-2 rounded-lg bg-white p-2.5 text-gray-600">{aiNote}</p>}
+              </div>
+            </div>
+          )}
+
+          <div className="mt-6 flex justify-end">
+            {!checked ? (
+              <button
+                onClick={handleCheck}
+                disabled={selected === null}
+                className="rounded-lg bg-gray-900 px-5 py-2 text-sm font-medium text-white transition hover:bg-gray-800 disabled:opacity-40"
+              >
+                检查答案
+              </button>
+            ) : (
+              <button
+                onClick={handleNext}
+                className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700"
+              >
+                {index + 1 >= sessionQuestions.length ? "完成本组练习" : "下一题 →"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

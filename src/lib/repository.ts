@@ -1,0 +1,902 @@
+import { createClient } from "@/lib/supabase/client";
+import { SEED_READING_PASSAGE, SEED_VOCAB } from "@/data/seed";
+import { GRAMMAR_QUESTIONS, LISTENING_DIALOGUES, type GrammarQuestion, type ListeningItem } from "@/data/modules";
+import type { DataSource, FSRSRating, LearningStage, ReadingPassage, SavedWord, VocabWord } from "@/types/learning";
+
+interface VocabRow {
+  id: string;
+  word: string;
+  ipa: string;
+  pos: string;
+  meaning: string;
+  example_en: string;
+  example_zh: string;
+  collocation: string | null;
+  ielts_synonyms: string[] | null;
+  stage: LearningStage;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function mapVocabRow(row: VocabRow): VocabWord {
+  return {
+    id: row.id,
+    word: row.word,
+    ipa: row.ipa,
+    pos: row.pos,
+    meaning: row.meaning,
+    exampleEn: row.example_en,
+    exampleZh: row.example_zh,
+    collocation: row.collocation ?? "",
+    ieltsSynonyms: row.ielts_synonyms ?? [],
+    stage: row.stage,
+  };
+}
+
+/**
+ * 优先从 Supabase 读取指定阶段词库（支持免登录公共只读）；若已登录则优先排序到期/未学单词
+ */
+export async function fetchVocabByStage(
+  stage: LearningStage,
+  limit = 20,
+  userId?: string | null
+): Promise<{ words: VocabWord[]; source: DataSource }> {
+  const supabase = createClient();
+  if (!supabase) {
+    return { words: SEED_VOCAB, source: "seed" };
+  }
+
+  try {
+    let { data, error } = await supabase
+      .from("vocab_words")
+      .select("id, word, ipa, pos, meaning, example_en, example_zh, collocation, ielts_synonyms, stage")
+      .eq("stage", stage)
+      .order("created_at", { ascending: true })
+      .limit(limit);
+
+    if (!error && (!data || data.length === 0)) {
+      const fallbackRes = await supabase
+        .from("vocab_words")
+        .select("id, word, ipa, pos, meaning, example_en, example_zh, collocation, ielts_synonyms, stage")
+        .order("created_at", { ascending: true })
+        .limit(limit);
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    }
+
+    if (error || !data || data.length === 0) {
+      return { words: SEED_VOCAB, source: "seed" };
+    }
+
+    let words = (data as VocabRow[]).map(mapVocabRow);
+
+    // 若已登录，按 user_vocab_progress 的 due_at 将到期词与新词排在前面
+    if (userId) {
+      const { data: progressRows } = await supabase
+        .from("user_vocab_progress")
+        .select("word_id, due_at")
+        .eq("user_id", userId)
+        .in(
+          "word_id",
+          words.map((w) => w.id)
+        );
+
+      if (progressRows && progressRows.length > 0) {
+        const dueMap = new Map<string, number>();
+        for (const p of progressRows) {
+          dueMap.set(p.word_id, new Date(p.due_at).getTime());
+        }
+        const now = Date.now();
+        words = [...words].sort((a, b) => {
+          const da = dueMap.get(a.id) ?? now - 1;
+          const db = dueMap.get(b.id) ?? now - 1;
+          return da - db;
+        });
+      }
+    }
+
+    return { words, source: "supabase" };
+  } catch {
+    return { words: SEED_VOCAB, source: "seed" };
+  }
+}
+
+/**
+ * 随机抽取指定数量的词汇（默认过滤已掌握词汇），并返回当前阶段总词数与已掌握词数
+ */
+export async function fetchVocabPoolForPractice(params: {
+  stage: LearningStage;
+  dailyTarget: number;
+  includeMastered: boolean;
+  localMasteredIds: string[];
+  userId?: string | null;
+}): Promise<{
+  words: VocabWord[];
+  totalCount: number;
+  masteredIds: string[];
+  source: DataSource;
+}> {
+  const supabase = createClient();
+  const localSet = new Set(params.localMasteredIds);
+
+  if (!supabase) {
+    const all = SEED_VOCAB;
+    const masteredIds = all.filter((w) => localSet.has(w.id)).map((w) => w.id);
+    const pool = params.includeMastered ? all : all.filter((w) => !localSet.has(w.id));
+    const copy = [...pool];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return {
+      words: copy.slice(0, params.dailyTarget),
+      totalCount: all.length,
+      masteredIds,
+      source: "seed",
+    };
+  }
+
+  try {
+    // 并行拉取第 1 页词条 ID（含总数）以及用户云端已掌握词条（单次查询，大幅提速）
+    const [firstPageRes, progRes] = await Promise.all([
+      supabase.from("vocab_words").select("id", { count: "exact" }).eq("stage", params.stage).range(0, 999),
+      params.userId
+        ? supabase
+            .from("user_vocab_progress")
+            .select("word_id")
+            .eq("user_id", params.userId)
+            .eq("state", "review")
+        : Promise.resolve({ data: [] as { word_id: string }[], error: null }),
+    ]);
+
+    const totalStageCount = firstPageRes.count ?? firstPageRes.data?.length ?? 0;
+    const allStageIds: string[] = (firstPageRes.data ?? []).map((r) => r.id);
+
+    if (totalStageCount > 1000) {
+      const extraPromises = [];
+      for (let offset = 1000; offset < totalStageCount; offset += 1000) {
+        extraPromises.push(
+          supabase.from("vocab_words").select("id").eq("stage", params.stage).range(offset, offset + 999)
+        );
+      }
+      const extraResults = await Promise.all(extraPromises);
+      for (const res of extraResults) {
+        if (res.data) {
+          for (const row of res.data) allStageIds.push(row.id);
+        }
+      }
+    }
+
+    if (allStageIds.length === 0) {
+      return {
+        words: SEED_VOCAB.slice(0, params.dailyTarget),
+        totalCount: SEED_VOCAB.length,
+        masteredIds: [],
+        source: "seed",
+      };
+    }
+
+    const masteredSet = new Set<string>(localSet);
+    if (progRes.data) {
+      for (const p of progRes.data) masteredSet.add(p.word_id);
+    }
+
+    const stageIdSet = new Set(allStageIds);
+    const masteredIds = Array.from(masteredSet).filter((id) => stageIdSet.has(id));
+    const candidateIds = params.includeMastered
+      ? allStageIds
+      : allStageIds.filter((id) => !masteredSet.has(id));
+
+    const shuffled = [...candidateIds];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const pickedIds = shuffled.slice(0, params.dailyTarget);
+
+    if (pickedIds.length === 0) {
+      return {
+        words: [],
+        totalCount: allStageIds.length,
+        masteredIds,
+        source: "supabase",
+      };
+    }
+
+    const { data: wordRows } = await supabase
+      .from("vocab_words")
+      .select("id, word, ipa, pos, meaning, example_en, example_zh, collocation, ielts_synonyms, stage")
+      .in("id", pickedIds);
+
+    const byId = new Map<string, VocabWord>();
+    for (const row of (wordRows ?? []) as VocabRow[]) {
+      byId.set(row.id, mapVocabRow(row));
+    }
+    const orderedWords = pickedIds.map((id) => byId.get(id)).filter((w): w is VocabWord => Boolean(w));
+
+    return {
+      words: orderedWords,
+      totalCount: allStageIds.length,
+      masteredIds,
+      source: "supabase",
+    };
+  } catch {
+    return {
+      words: SEED_VOCAB.slice(0, params.dailyTarget),
+      totalCount: SEED_VOCAB.length,
+      masteredIds: [],
+      source: "seed",
+    };
+  }
+}
+
+export async function resetStageVocabProgress(userId: string, wordIds: string[]): Promise<void> {
+  const supabase = createClient();
+  if (!supabase || wordIds.length === 0) return;
+  try {
+    for (let i = 0; i < wordIds.length; i += 300) {
+      const chunk = wordIds.slice(i, i + 300);
+      await supabase.from("user_vocab_progress").delete().eq("user_id", userId).in("word_id", chunk);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 持久化单次 FSRS 单词复习记录到 user_vocab_progress
+ */
+export async function saveVocabReviewProgress(params: {
+  userId: string;
+  wordId: string;
+  rating: FSRSRating;
+  nextIntervalDays: number;
+}): Promise<boolean> {
+  if (!UUID_REGEX.test(params.wordId)) return false;
+  const supabase = createClient();
+  if (!supabase) return false;
+
+  try {
+    const { data: existing } = await supabase
+      .from("user_vocab_progress")
+      .select("reps, lapses, stability")
+      .eq("user_id", params.userId)
+      .eq("word_id", params.wordId)
+      .maybeSingle();
+
+    const reps = (existing?.reps ?? 0) + 1;
+    const lapses = (existing?.lapses ?? 0) + (params.rating === "again" ? 1 : 0);
+    const dueAt = new Date(Date.now() + params.nextIntervalDays * 24 * 60 * 60 * 1000).toISOString();
+
+    const { error } = await supabase.from("user_vocab_progress").upsert(
+      {
+        user_id: params.userId,
+        word_id: params.wordId,
+        stability: params.nextIntervalDays,
+        interval_days: params.nextIntervalDays,
+        reps,
+        lapses,
+        state: params.rating === "again" ? "relearning" : "review",
+        due_at: dueAt,
+        last_reviewed_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,word_id" }
+    );
+
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 读取与保存个人生词本
+ */
+export async function fetchUserSavedWords(userId: string): Promise<SavedWord[] | null> {
+  const supabase = createClient();
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from("saved_words")
+      .select("word, ipa, meaning")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error || !data) return null;
+    return data.map((row) => ({
+      word: row.word,
+      ipa: row.ipa ?? "",
+      meaning: row.meaning,
+    }));
+  } catch {
+    return null;
+  }
+}
+
+export async function upsertUserSavedWord(userId: string, item: SavedWord): Promise<boolean> {
+  const supabase = createClient();
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.from("saved_words").upsert(
+      {
+        user_id: userId,
+        word: item.word,
+        ipa: item.ipa,
+        meaning: item.meaning,
+      },
+      { onConflict: "user_id,word" }
+    );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteUserSavedWord(userId: string, word: string): Promise<boolean> {
+  const supabase = createClient();
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.from("saved_words").delete().eq("user_id", userId).eq("word", word);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export type StudyModuleKey = "vocab" | "grammar" | "reading" | "listening" | "speaking";
+
+export interface DailyProgressState {
+  vocab: boolean;
+  grammar: boolean;
+  reading: boolean;
+  listening: boolean;
+  speaking: boolean;
+}
+
+export interface HeatmapDay {
+  date: string;
+  count: number;
+}
+
+export interface UserStudyStats {
+  today: DailyProgressState;
+  streakDays: number;
+  heatmap14Days: HeatmapDay[];
+}
+
+function getLocalDateString(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function buildEmptyHeatmap14Days(): HeatmapDay[] {
+  const days: HeatmapDay[] = [];
+  const now = new Date();
+  for (let i = 13; i >= 0; i--) {
+    const dt = new Date(now);
+    dt.setDate(now.getDate() - i);
+    days.push({ date: getLocalDateString(dt), count: 0 });
+  }
+  return days;
+}
+
+export async function fetchUserStudyStats(userId: string): Promise<UserStudyStats | null> {
+  const supabase = createClient();
+  if (!supabase) return null;
+
+  try {
+    const todayStr = getLocalDateString();
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - 30);
+    const startStr = getLocalDateString(startDate);
+
+    const { data, error } = await supabase
+      .from("daily_study_logs")
+      .select("study_date, vocab_done, grammar_done, reading_done, listening_done, speaking_done, completed_count")
+      .eq("user_id", userId)
+      .gte("study_date", startStr)
+      .order("study_date", { ascending: false });
+
+    if (error || !data) return null;
+
+    const byDate = new Map<string, (typeof data)[number]>();
+    for (const row of data) {
+      byDate.set(row.study_date, row);
+    }
+
+    const todayRow = byDate.get(todayStr);
+    const today: DailyProgressState = {
+      vocab: Boolean(todayRow?.vocab_done),
+      grammar: Boolean(todayRow?.grammar_done),
+      reading: Boolean(todayRow?.reading_done),
+      listening: Boolean(todayRow?.listening_done),
+      speaking: Boolean(todayRow?.speaking_done),
+    };
+
+    let streakDays = 0;
+    const cursor = new Date();
+    if (!todayRow || (todayRow.completed_count ?? 0) === 0) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    for (let i = 0; i < 31; i++) {
+      const key = getLocalDateString(cursor);
+      const row = byDate.get(key);
+      if (row && (row.completed_count ?? 0) > 0) {
+        streakDays++;
+        cursor.setDate(cursor.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+
+    const heatmap14Days = buildEmptyHeatmap14Days().map((d) => ({
+      date: d.date,
+      count: byDate.get(d.date)?.completed_count ?? 0,
+    }));
+
+    return { today, streakDays, heatmap14Days };
+  } catch {
+    return null;
+  }
+}
+
+export async function upsertModuleCompletion(
+  userId: string,
+  nextToday: DailyProgressState
+): Promise<boolean> {
+  const supabase = createClient();
+  if (!supabase) return false;
+
+  try {
+    const todayStr = getLocalDateString();
+    const completedCount = Object.values(nextToday).filter(Boolean).length;
+
+    const { error } = await supabase.from("daily_study_logs").upsert(
+      {
+        user_id: userId,
+        study_date: todayStr,
+        vocab_done: nextToday.vocab,
+        grammar_done: nextToday.grammar,
+        reading_done: nextToday.reading,
+        listening_done: nextToday.listening,
+        speaking_done: nextToday.speaking,
+        completed_count: completedCount,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,study_date" }
+    );
+
+    if (!error && completedCount > 0) {
+      await supabase
+        .from("profiles")
+        .update({ last_study_date: todayStr, updated_at: new Date().toISOString() })
+        .eq("id", userId);
+    }
+
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 按年月查询用户当月每天的打卡完成项数（用于实时月度日历）
+ */
+export async function fetchMonthStudyLogs(
+  userId: string,
+  year: number,
+  monthZeroIndexed: number
+): Promise<Record<string, number>> {
+  const supabase = createClient();
+  if (!supabase) return {};
+
+  try {
+    const startStr = `${year}-${String(monthZeroIndexed + 1).padStart(2, "0")}-01`;
+    const lastDay = new Date(year, monthZeroIndexed + 1, 0).getDate();
+    const endStr = `${year}-${String(monthZeroIndexed + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+
+    const { data, error } = await supabase
+      .from("daily_study_logs")
+      .select("study_date, completed_count")
+      .eq("user_id", userId)
+      .gte("study_date", startStr)
+      .lte("study_date", endStr);
+
+    if (error || !data) return {};
+    const map: Record<string, number> = {};
+    for (const row of data) {
+      map[row.study_date] = row.completed_count ?? 0;
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 优先从 Supabase 读取阅读理解文章与关联题目（支持免登录公共只读）
+ */
+export async function fetchReadingByStage(
+  stage: LearningStage
+): Promise<{ passages: ReadingPassage[]; source: DataSource }> {
+  const supabase = createClient();
+  if (!supabase) {
+    return { passages: [SEED_READING_PASSAGE], source: "seed" };
+  }
+
+  try {
+    let { data: passageRows, error } = await supabase
+      .from("reading_passages")
+      .select("id, title, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
+      .eq("stage", stage)
+      .order("created_at", { ascending: false })
+      .limit(10);
+
+    if (!error && (!passageRows || passageRows.length === 0)) {
+      const fallbackRes = await supabase
+        .from("reading_passages")
+        .select("id, title, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
+        .order("created_at", { ascending: false })
+        .limit(10);
+      passageRows = fallbackRes.data;
+      error = fallbackRes.error;
+    }
+
+    if (error || !passageRows || passageRows.length === 0) {
+      return { passages: [SEED_READING_PASSAGE], source: "seed" };
+    }
+
+    const passageIds = passageRows.map((p) => p.id);
+    const { data: questionRows } = await supabase
+      .from("reading_questions")
+      .select("id, passage_id, sort_order, question_type, prompt, options, correct_index, evidence_id, explanation")
+      .in("passage_id", passageIds)
+      .order("sort_order", { ascending: true });
+
+    const passages: ReadingPassage[] = passageRows.map((p) => {
+      const qs = (questionRows ?? [])
+        .filter((q) => q.passage_id === p.id)
+        .map((q) => ({
+          id: q.id,
+          type: q.question_type,
+          question: q.prompt,
+          options: Array.isArray(q.options) ? q.options : [],
+          answer: q.correct_index,
+          evidenceId: q.evidence_id ?? "",
+          explanation: q.explanation,
+        }));
+
+      return {
+        id: p.id,
+        title: p.title,
+        kicker: p.kicker,
+        stage: p.stage as LearningStage,
+        wordCount: p.word_count,
+        estimatedMinutes: p.estimated_minutes,
+        paragraphs: Array.isArray(p.paragraphs) ? p.paragraphs : [],
+        dictionary: (p.dictionary as Record<string, { ipa: string; meaning: string }>) ?? {},
+        grammarNotes: Array.isArray(p.grammar_notes) ? p.grammar_notes : [],
+        questions: qs,
+      };
+    });
+
+    return { passages, source: "supabase" };
+  } catch {
+    return { passages: [SEED_READING_PASSAGE], source: "seed" };
+  }
+}
+
+/**
+ * 首页摘要：统计当前阶段词库数量与最新阅读篇目
+ */
+export async function fetchDashboardSummary(stage: LearningStage): Promise<{
+  vocabCount: number;
+  readingTitle: string;
+  readingQuestionCount: number;
+  source: DataSource;
+}> {
+  const supabase = createClient();
+  if (!supabase) {
+    return {
+      vocabCount: SEED_VOCAB.length,
+      readingTitle: SEED_READING_PASSAGE.title,
+      readingQuestionCount: SEED_READING_PASSAGE.questions.length,
+      source: "seed",
+    };
+  }
+
+  try {
+    const [{ count: stageVocabCount }, { passages, source }] = await Promise.all([
+      supabase.from("vocab_words").select("id", { count: "exact", head: true }).eq("stage", stage),
+      fetchReadingByStage(stage),
+    ]);
+
+    const firstPassage = passages[0] ?? SEED_READING_PASSAGE;
+    return {
+      vocabCount: stageVocabCount && stageVocabCount > 0 ? stageVocabCount : SEED_VOCAB.length,
+      readingTitle: firstPassage.title,
+      readingQuestionCount: firstPassage.questions.length,
+      source: source === "supabase" || (stageVocabCount ?? 0) > 0 ? "supabase" : "seed",
+    };
+  } catch {
+    return {
+      vocabCount: SEED_VOCAB.length,
+      readingTitle: SEED_READING_PASSAGE.title,
+      readingQuestionCount: SEED_READING_PASSAGE.questions.length,
+      source: "seed",
+    };
+  }
+}
+
+/**
+ * 优先从 Supabase 读取语法专项题库；表未创建或无数据时回退到本地题库
+ */
+export async function fetchGrammarByStage(
+  stage: LearningStage
+): Promise<{ questions: GrammarQuestion[]; source: DataSource }> {
+  const localFallback = GRAMMAR_QUESTIONS.filter((q) => q.stage === stage);
+  const supabase = createClient();
+  if (!supabase) {
+    return { questions: localFallback, source: "seed" };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("grammar_questions")
+      .select("id, stage, category, topic, sentence_parts, options, answer, rule, explanation, ielts_upgrade")
+      .eq("stage", stage);
+
+    if (error || !data || data.length === 0) {
+      return { questions: localFallback, source: "seed" };
+    }
+
+    const mapped: GrammarQuestion[] = data.map((row) => ({
+      id: row.id,
+      stage: row.stage as LearningStage,
+      category: row.category,
+      topic: row.topic,
+      sentenceParts: row.sentence_parts,
+      options: row.options,
+      answer: row.answer,
+      rule: row.rule,
+      explanation: row.explanation,
+      ieltsUpgrade: row.ielts_upgrade,
+    }));
+    return { questions: mapped, source: "supabase" };
+  } catch {
+    return { questions: localFallback, source: "seed" };
+  }
+}
+
+/**
+ * 优先从 Supabase 读取听力精听素材；表未创建或无数据时回退到本地素材
+ */
+export async function fetchListeningByStage(
+  stage: LearningStage
+): Promise<{ items: ListeningItem[]; source: DataSource }> {
+  const localFallback = LISTENING_DIALOGUES.filter((d) => d.stage === stage);
+  const supabase = createClient();
+  if (!supabase) {
+    return { items: localFallback, source: "seed" };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("listening_dialogues")
+      .select("id, stage, title, topic, lines")
+      .eq("stage", stage);
+
+    if (error || !data || data.length === 0) {
+      return { items: localFallback, source: "seed" };
+    }
+
+    const mapped: ListeningItem[] = data.map((row) => ({
+      id: row.id,
+      stage: row.stage as LearningStage,
+      title: row.title,
+      topic: row.topic,
+      lines: row.lines,
+    }));
+    return { items: mapped, source: "supabase" };
+  } catch {
+    return { items: localFallback, source: "seed" };
+  }
+}
+
+export type CloudMasteryModule = "grammar" | "reading" | "listening";
+
+export async function fetchCloudMasteredIds(
+  userId: string,
+  module: CloudMasteryModule,
+  stage: LearningStage
+): Promise<string[]> {
+  const supabase = createClient();
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from("user_item_mastery")
+      .select("item_id")
+      .eq("user_id", userId)
+      .eq("module", module)
+      .eq("stage", stage);
+    if (error || !data) return [];
+    return data.map((r) => String(r.item_id));
+  } catch {
+    return [];
+  }
+}
+
+export async function upsertCloudMasteredIds(
+  userId: string,
+  module: CloudMasteryModule,
+  stage: LearningStage,
+  itemIds: string[]
+): Promise<void> {
+  const supabase = createClient();
+  if (!supabase || itemIds.length === 0) return;
+  try {
+    const rows = itemIds.map((id) => ({
+      user_id: userId,
+      module,
+      stage,
+      item_id: String(id),
+      mastered_at: new Date().toISOString(),
+    }));
+    await supabase
+      .from("user_item_mastery")
+      .upsert(rows, { onConflict: "user_id,module,stage,item_id" });
+  } catch {
+    // ignore if table not created yet
+  }
+}
+
+export async function clearCloudMasteredIds(
+  userId: string,
+  module: CloudMasteryModule,
+  stage: LearningStage
+): Promise<void> {
+  const supabase = createClient();
+  if (!supabase) return;
+  try {
+    await supabase
+      .from("user_item_mastery")
+      .delete()
+      .eq("user_id", userId)
+      .eq("module", module)
+      .eq("stage", stage);
+  } catch {
+    // ignore
+  }
+}
+
+export interface WrongQuestionRecord {
+  id: string;
+  module: "grammar" | "reading";
+  stage: LearningStage;
+  itemId: string;
+  title: string;
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  chosenIndex: number;
+  explanation: string;
+  wrongCount: number;
+  resolved: boolean;
+  updatedAt: string;
+}
+
+export async function fetchWrongQuestions(userId: string): Promise<WrongQuestionRecord[]> {
+  const supabase = createClient();
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from("user_wrong_questions")
+      .select("id, module, stage, item_id, title, prompt, options, correct_index, chosen_index, explanation, wrong_count, resolved, updated_at")
+      .eq("user_id", userId)
+      .order("resolved", { ascending: true })
+      .order("updated_at", { ascending: false });
+
+    if (error || !data) return [];
+    return data.map((r) => ({
+      id: r.id,
+      module: r.module as "grammar" | "reading",
+      stage: r.stage as LearningStage,
+      itemId: r.item_id,
+      title: r.title,
+      prompt: r.prompt,
+      options: Array.isArray(r.options) ? r.options : [],
+      correctIndex: r.correct_index,
+      chosenIndex: r.chosen_index,
+      explanation: r.explanation,
+      wrongCount: r.wrong_count,
+      resolved: r.resolved,
+      updatedAt: r.updated_at,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function recordWrongQuestion(
+  userId: string,
+  item: {
+    module: "grammar" | "reading";
+    stage: LearningStage;
+    itemId: string;
+    title: string;
+    prompt: string;
+    options: string[];
+    correctIndex: number;
+    chosenIndex: number;
+    explanation: string;
+  }
+): Promise<void> {
+  const supabase = createClient();
+  if (!supabase) return;
+  try {
+    const { data: existing } = await supabase
+      .from("user_wrong_questions")
+      .select("wrong_count")
+      .eq("user_id", userId)
+      .eq("module", item.module)
+      .eq("item_id", item.itemId)
+      .maybeSingle();
+
+    await supabase.from("user_wrong_questions").upsert(
+      {
+        user_id: userId,
+        module: item.module,
+        stage: item.stage,
+        item_id: item.itemId,
+        title: item.title,
+        prompt: item.prompt,
+        options: item.options,
+        correct_index: item.correctIndex,
+        chosen_index: item.chosenIndex,
+        explanation: item.explanation,
+        wrong_count: (existing?.wrong_count ?? 0) + 1,
+        resolved: false,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,module,item_id" }
+    );
+  } catch {
+    // ignore
+  }
+}
+
+export async function setWrongQuestionResolved(
+  userId: string,
+  id: string,
+  resolved: boolean
+): Promise<boolean> {
+  const supabase = createClient();
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase
+      .from("user_wrong_questions")
+      .update({ resolved, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("user_id", userId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteWrongQuestion(userId: string, id: string): Promise<boolean> {
+  const supabase = createClient();
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase
+      .from("user_wrong_questions")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+    return !error;
+  } catch {
+    return false;
+  }
+}

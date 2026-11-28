@@ -1,0 +1,522 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Play, Repeat, Eye, EyeOff, Volume2, CheckCircle2, Shuffle, RotateCcw, Award } from "lucide-react";
+import { LISTENING_DIALOGUES, type ListeningItem } from "@/data/modules";
+import {
+  clearCloudMasteredIds,
+  fetchCloudMasteredIds,
+  fetchListeningByStage,
+  upsertCloudMasteredIds,
+} from "@/lib/repository";
+import {
+  addMasteredIds,
+  getMasteredIds,
+  getModulePrefs,
+  pickRandomItems,
+  resetMasteredIds,
+  saveModulePrefs,
+} from "@/lib/mastery";
+import { speakEnglish, stopSpeaking } from "@/lib/speech";
+import { useLearning } from "@/context/LearningContext";
+import type { DataSource, LearningStage } from "@/types/learning";
+
+const LISTENING_TARGETS = [1, 2, 3];
+const STAGE_TABS: { id: LearningStage; label: string }[] = [
+  { id: "zhongkao", label: "初中" },
+  { id: "gaokao", label: "高中" },
+  { id: "ielts", label: "雅思" },
+];
+
+export default function ListeningPage() {
+  const { user, stage, setStage, setListeningDone, setListeningStarted } = useLearning();
+
+  const [dailyTarget, setDailyTarget] = useState(1);
+  const [includeMastered, setIncludeMastered] = useState(false);
+  const [masteredIds, setMasteredIds] = useState<string[]>([]);
+  const [stageItems, setStageItems] = useState<ListeningItem[]>(() =>
+    LISTENING_DIALOGUES.filter((d) => d.stage === stage)
+  );
+  const [source, setSource] = useState<DataSource>("seed");
+  const [sessionItems, setSessionItems] = useState<ListeningItem[]>([]);
+  const [selectedIdx, setSelectedIdx] = useState(0);
+
+  const [accent, setAccent] = useState<"en-US" | "en-GB">("en-US");
+  const [rate, setRate] = useState<number>(0.95);
+  const [showTranscript, setShowTranscript] = useState(true);
+  const [showZh, setShowZh] = useState(false);
+  const [activeLineId, setActiveLineId] = useState<number | null>(null);
+  const [loopLineId, setLoopLineId] = useState<number | null>(null);
+  const [inputs, setInputs] = useState<Record<number, string>>({});
+  const [verified, setVerified] = useState(false);
+  const loopLineRef = useRef<number | null>(null);
+  const loopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playAllActiveRef = useRef(false);
+
+  const loadSession = useCallback(
+    (poolSource: ListeningItem[], target: number, includeOld: boolean) => {
+      const mIds = getMasteredIds("listening", user?.id, stage);
+      setMasteredIds(mIds);
+      const mSet = new Set(mIds);
+      const pool = includeOld ? poolSource : poolSource.filter((d) => !mSet.has(d.id));
+      const picked = pickRandomItems(pool, target);
+      setSessionItems(picked);
+      setSelectedIdx(0);
+      setInputs({});
+      setVerified(false);
+    },
+    [user?.id, stage]
+  );
+
+  useEffect(() => {
+    let active = true;
+    const prefs = getModulePrefs("listening", 1, user?.id);
+    setDailyTarget(prefs.dailyTarget);
+    setIncludeMastered(prefs.includeMastered);
+    Promise.all([
+      fetchListeningByStage(stage),
+      user?.id ? fetchCloudMasteredIds(user.id, "listening", stage) : Promise.resolve([]),
+    ]).then(([{ items, source: src }, cloudIds]) => {
+      if (!active) return;
+      if (user?.id) {
+        if (cloudIds.length > 0) {
+          addMasteredIds("listening", cloudIds, user.id, stage);
+        }
+        const localIds = getMasteredIds("listening", user.id, stage);
+        const cloudSet = new Set(cloudIds);
+        const missingInCloud = localIds.filter((id) => !cloudSet.has(id));
+        if (missingInCloud.length > 0) {
+          void upsertCloudMasteredIds(user.id, "listening", stage, missingInCloud);
+        }
+      }
+      setStageItems(items);
+      setSource(src);
+      loadSession(items, prefs.dailyTarget, prefs.includeMastered);
+    });
+    return () => {
+      active = false;
+    };
+  }, [stage, user?.id, loadSession]);
+
+  const handleTargetChange = (val: number) => {
+    setDailyTarget(val);
+    saveModulePrefs("listening", { dailyTarget: val, includeMastered }, user?.id);
+    loadSession(stageItems, val, includeMastered);
+  };
+
+  const handleToggleInclude = () => {
+    const next = !includeMastered;
+    setIncludeMastered(next);
+    saveModulePrefs("listening", { dailyTarget, includeMastered: next }, user?.id);
+    loadSession(stageItems, dailyTarget, next);
+  };
+
+  const handleResetAll = () => {
+    resetMasteredIds("listening", user?.id, stage);
+    if (user?.id) {
+      void clearCloudMasteredIds(user.id, "listening", stage);
+    }
+    setIncludeMastered(false);
+    saveModulePrefs("listening", { dailyTarget, includeMastered: false }, user?.id);
+    loadSession(stageItems, dailyTarget, false);
+  };
+
+  const totalCount = stageItems.length;
+  const masteredSet = new Set(masteredIds);
+  const masteredCount = stageItems.filter((it) => masteredSet.has(it.id)).length;
+  const masteryPct = totalCount > 0 ? Math.min(100, Number(((masteredCount / totalCount) * 100).toFixed(1))) : 0;
+  const allMastered = totalCount > 0 && masteredCount >= totalCount;
+
+  const dialogue = sessionItems[selectedIdx];
+
+  const stopAudio = useCallback(() => {
+    if (loopTimerRef.current) {
+      clearTimeout(loopTimerRef.current);
+      loopTimerRef.current = null;
+    }
+    loopLineRef.current = null;
+    playAllActiveRef.current = false;
+    stopSpeaking();
+    setActiveLineId(null);
+    setLoopLineId(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopAudio();
+    };
+  }, [stopAudio]);
+
+  const speakLine = (text: string, lineId: number, loop = false) => {
+    setListeningStarted();
+    stopAudio();
+    setActiveLineId(lineId);
+    if (loop) {
+      loopLineRef.current = lineId;
+      setLoopLineId(lineId);
+    }
+
+    const run = () => {
+      speakEnglish(text, accent, {
+        rate,
+        onEnd: () => {
+          if (loop && loopLineRef.current === lineId) {
+            loopTimerRef.current = setTimeout(() => {
+              if (loopLineRef.current === lineId) {
+                run();
+              }
+            }, 500);
+          } else if (!loop) {
+            setActiveLineId(null);
+          }
+        },
+      });
+    };
+    run();
+  };
+
+  const playAll = () => {
+    if (!dialogue || dialogue.lines.length === 0) return;
+    setListeningStarted();
+    stopAudio();
+    playAllActiveRef.current = true;
+
+    const playStep = (idx: number) => {
+      if (!playAllActiveRef.current || idx >= dialogue.lines.length) {
+        playAllActiveRef.current = false;
+        setActiveLineId(null);
+        return;
+      }
+      const line = dialogue.lines[idx];
+      setActiveLineId(line.id);
+      speakEnglish(line.text, accent, {
+        rate,
+        onEnd: () => {
+          if (!playAllActiveRef.current) return;
+          loopTimerRef.current = setTimeout(() => {
+            playStep(idx + 1);
+          }, 300);
+        },
+      });
+    };
+    playStep(0);
+  };
+
+  const correctCount = dialogue
+    ? dialogue.lines.filter(
+        (l) => (inputs[l.id] || "").trim().toLowerCase() === l.blankWord.toLowerCase()
+      ).length
+    : 0;
+
+  return (
+    <div className="mx-auto max-w-3xl px-6 py-7">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            ← 返回首页
+          </Link>
+
+          <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+            {STAGE_TABS.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => {
+                  stopAudio();
+                  setStage(t.id);
+                }}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  stage === t.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+            <span className="px-2 text-gray-400">篇数</span>
+            {LISTENING_TARGETS.map((num) => (
+              <button
+                key={num}
+                onClick={() => handleTargetChange(num)}
+                className={`rounded-md px-2 py-1 font-mono font-medium ${
+                  dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+                }`}
+              >
+                {num}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
+            {[0.75, 0.95, 1.2].map((r) => (
+              <button
+                key={r}
+                onClick={() => setRate(r)}
+                className={`px-2.5 py-1 font-mono font-medium ${rate === r ? "bg-white text-gray-900" : "text-gray-500"}`}
+              >
+                {r === 0.95 ? "1.0x" : `${r}x`}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
+            {(["en-US", "en-GB"] as const).map((a) => (
+              <button
+                key={a}
+                onClick={() => setAccent(a)}
+                className={`px-2.5 py-1 font-medium ${accent === a ? "bg-white text-gray-900" : "text-gray-500"}`}
+              >
+                {a === "en-US" ? "美音" : "英音"}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={() => setShowTranscript((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            {showTranscript ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            {showTranscript ? "盲听" : "显示"}
+          </button>
+
+          <button
+            onClick={() => setShowZh((v) => !v)}
+            className="rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            {showZh ? "隐中文" : "译文"}
+          </button>
+        </div>
+      </div>
+
+      {/* Mastery Bar */}
+      <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-gray-900">
+            听力总进度：{masteredCount} / {totalCount} 篇（<span className="text-indigo-600">{masteryPct}%</span>）
+            <span className="ml-2 font-normal text-gray-400">
+              · {source === "supabase" ? "云端素材" : "内置素材"}
+            </span>
+          </span>
+          <div className="flex items-center gap-3">
+            {sessionItems.length > 1 && (
+              <select
+                value={selectedIdx}
+                onChange={(e) => {
+                  stopAudio();
+                  setSelectedIdx(Number(e.target.value));
+                  setInputs({});
+                  setVerified(false);
+                }}
+                className="rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-700"
+              >
+                {sessionItems.map((it, i) => (
+                  <option key={it.id} value={i}>
+                    第 {i + 1} 篇：{it.title.slice(0, 22)}
+                  </option>
+                ))}
+              </select>
+            )}
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
+              <input
+                type="checkbox"
+                checked={includeMastered}
+                onChange={handleToggleInclude}
+                className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
+              />
+              <span>包含已听篇目</span>
+            </label>
+            <button
+              onClick={() => {
+                stopAudio();
+                loadSession(stageItems, dailyTarget, includeMastered);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <Shuffle className="h-3 w-3" />
+              换一篇
+            </button>
+          </div>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${masteryPct}%` }} />
+        </div>
+      </div>
+
+      {allMastered && !includeMastered && !dialogue ? (
+        <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
+          <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+            <Award className="h-7 w-7" />
+          </div>
+          <h2 className="text-xl font-semibold text-gray-900">本阶段听力素材已全部完成（100%）</h2>
+          <p className="mt-2 font-serif text-base italic text-indigo-600">
+            &ldquo;Sharp ears! Consistent listening unlocks natural speaking.&rdquo;
+          </p>
+          <p className="mt-2 text-xs text-gray-500">
+            你已完成本阶段全部 {totalCount} 篇精听训练，可重置进度重新开始或勾选「包含已听篇目」继续听写。
+          </p>
+          <div className="mt-6 flex gap-3">
+            <button
+              onClick={handleResetAll}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+            >
+              <RotateCcw className="h-4 w-4" />
+              重新开始学习
+            </button>
+            <button
+              onClick={handleToggleInclude}
+              className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
+            >
+              抽取已听篇目
+            </button>
+          </div>
+        </div>
+      ) : dialogue ? (
+        <>
+          <div className="mb-6 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+                  {dialogue.topic}
+                </div>
+                <h1 className="mt-1 font-serif text-xl font-bold text-gray-900">{dialogue.title}</h1>
+                <p className="mt-1 text-xs text-gray-500">
+                  先整段盲听一遍，再逐句精听并填出每个句子中的核心关键词。
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={playAll}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-xs font-medium text-white hover:bg-gray-800"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  播放整段
+                </button>
+                {activeLineId !== null && (
+                  <button
+                    onClick={stopAudio}
+                    className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700"
+                  >
+                    停止
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {dialogue.lines.map((line) => {
+              const parts = line.text.split(new RegExp(`(${line.blankWord})`, "i"));
+              const userVal = inputs[line.id] || "";
+              const isCorrect = userVal.trim().toLowerCase() === line.blankWord.toLowerCase();
+              const isPlaying = activeLineId === line.id;
+              const isLooping = loopLineId === line.id;
+
+              return (
+                <div
+                  key={line.id}
+                  className={`rounded-2xl border p-5 transition ${
+                    isPlaying ? "border-indigo-400 bg-indigo-50/30" : "border-gray-200 bg-white"
+                  }`}
+                >
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-gray-500">
+                      第 {line.id} 句 · {line.speaker}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => speakLine(line.text, line.id, false)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-indigo-400 hover:text-indigo-600"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        单句播放
+                      </button>
+                      <button
+                        onClick={() => (isLooping ? stopAudio() : speakLine(line.text, line.id, true))}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                          isLooping
+                            ? "border-indigo-500 bg-indigo-50 text-indigo-700"
+                            : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                        }`}
+                      >
+                        <Repeat className="h-3.5 w-3.5" />
+                        {isLooping ? "循环中" : "单句循环"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {showTranscript ? (
+                    <p className="font-serif text-[16px] leading-relaxed text-gray-900">
+                      {parts.map((part, idx) =>
+                        part.toLowerCase() === line.blankWord.toLowerCase() ? (
+                          <span key={idx} className="mx-1 inline-flex items-center gap-1">
+                            <input
+                              type="text"
+                              value={userVal}
+                              onChange={(e) => {
+                                setListeningStarted();
+                                setInputs((prev) => ({ ...prev, [line.id]: e.target.value }));
+                              }}
+                              placeholder="听写填空"
+                              className={`w-28 rounded-md border px-2 py-0.5 font-sans text-sm outline-none ${
+                                !verified
+                                  ? "border-indigo-300 bg-indigo-50/40 focus:border-indigo-600"
+                                  : isCorrect
+                                  ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                                  : "border-rose-400 bg-rose-50 text-rose-800"
+                              }`}
+                            />
+                            {verified && !isCorrect && (
+                              <span className="font-sans text-xs font-semibold text-emerald-700">({line.blankWord})</span>
+                            )}
+                          </span>
+                        ) : (
+                          <span key={idx}>{part}</span>
+                        )
+                      )}
+                    </p>
+                  ) : (
+                    <p className="text-xs italic text-gray-400">盲听模式已开启，点击右侧「单句播放」专注听辨细节。</p>
+                  )}
+
+                  {showZh && <p className="mt-2 text-xs text-gray-500">{line.zh}</p>}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-6 flex items-center justify-between">
+            <div className="text-xs text-gray-500">
+              {verified && (
+                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" />
+                  听写核对完成：答对 {correctCount} / {dialogue.lines.length} 空（本篇已记为完成）
+                </span>
+              )}
+            </div>
+            <button
+              onClick={() => {
+                setVerified(true);
+                setListeningDone(true);
+                const updated = addMasteredIds("listening", [dialogue.id], user?.id, stage);
+                setMasteredIds(updated);
+                if (user?.id) {
+                  void upsertCloudMasteredIds(user.id, "listening", stage, [dialogue.id]);
+                }
+              }}
+              className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+            >
+              核对听写答案
+            </button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}

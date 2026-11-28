@@ -1,0 +1,77 @@
+[
+  {
+    "title": "Why Libraries Still Matter in a Digital Age",
+    "kicker": "中考阅读精练 · 文化与教育",
+    "stage": "zhongkao",
+    "word_count": 195,
+    "estimated_minutes": 7,
+    "paragraphs": [
+      {
+        "id": "p1",
+        "text": "Even though smartphones let us search for information in seconds, public libraries remain popular in many cities. Besides lending paper books, modern libraries offer quiet study rooms, free workshops, and high-speed internet for students.",
+        "evidence_spans": [
+          {
+            "id": "ev-1",
+            "text": "Besides lending paper books, modern libraries offer quiet study rooms, free workshops, and high-speed internet for students."
+          }
+        ]
+      },
+      {
+        "id": "p2",
+        "text": "For teenagers preparing for exams, a library provides a distraction-free environment where it is much easier to concentrate than at home. Librarians also guide young readers to reliable sources instead of unverified online rumors.",
+        "evidence_spans": [
+          {
+            "id": "ev-2",
+            "text": "a library provides a distraction-free environment where it is much easier to concentrate than at home."
+          }
+        ]
+      }
+    ],
+    "dictionary": {
+      "reliable": {
+        "ipa": "/rɪˈlaɪəbl/",
+        "meaning": "adj. 可靠的；可信赖的"
+      },
+      "concentrate": {
+        "ipa": "/ˈkɑːnsntreɪt/",
+        "meaning": "v. 集中注意力；专心"
+      }
+    },
+    "grammar_notes": [
+      {
+        "sentence": "a distraction-free environment where it is much easier to concentrate than at home",
+        "note": "where 引导定语从句，修饰先行词 environment，表示“在这样的环境中”。"
+      }
+    ],
+    "questions": [
+      {
+        "sort_order": 1,
+        "question_type": "细节理解题",
+        "prompt": "1. What can students find in modern libraries besides paper books?",
+        "options": [
+          "Free smartphones and tablets.",
+          "Quiet study rooms and free workshops.",
+          "Paid exam training courses.",
+          "Private bedrooms for resting."
+        ],
+        "correct_index": 1,
+        "evidence_id": "ev-1",
+        "explanation": "第一段第二句明确提到现代图书馆还提供安静的自习室、免费工作坊和高速网络。"
+      },
+      {
+        "sort_order": 2,
+        "question_type": "推理判断题",
+        "prompt": "2. Why do many teenagers prefer studying in a library before exams?",
+        "options": [
+          "Because there are fewer distractions to break their focus.",
+          "Because they are not allowed to use books at home.",
+          "Because librarians write their homework for them.",
+          "Because libraries are open only to teenagers."
+        ],
+        "correct_index": 0,
+        "evidence_id": "ev-2",
+        "explanation": "第二段指出图书馆提供无干扰环境（distraction-free environment），比在家里更容易集中注意力。"
+      }
+    ]
+  }
+]

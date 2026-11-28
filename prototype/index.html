@@ -1,0 +1,2136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lumina English · 极简学术英语学习平台（原型）</title>
+  <style>
+    :root {
+      --bg-canvas: #ffffff;
+      --bg-subtle: #f7f7f8;
+      --bg-hover: #f1f2f4;
+      --border: #e5e7eb;
+      --border-strong: #d1d5db;
+      --ink-primary: #111827;
+      --ink-secondary: #4b5563;
+      --ink-muted: #9ca3af;
+      --accent: #4f46e5;
+      --accent-soft: #eef2ff;
+      --accent-hover: #4338ca;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --rose: #e11d48;
+      --rose-soft: #fff1f2;
+      --evidence-bg: #fef08a;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-xs: 0 1px 2px rgba(17, 24, 39, 0.04);
+      --shadow-sm: 0 4px 12px rgba(17, 24, 39, 0.05);
+      --shadow-md: 0 10px 30px rgba(17, 24, 39, 0.08);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Noto Sans SC", sans-serif;
+      --font-serif: "Georgia", "Charter", "Cambria", "Times New Roman", serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 244px;
+      background: var(--bg-subtle);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 14px;
+      flex-shrink: 0;
+      transition: width 0.2s ease, opacity 0.2s ease;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 10px 18px;
+    }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--ink-primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.5px;
+    }
+
+    .brand-text {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-tag {
+      font-size: 11px;
+      color: var(--ink-muted);
+      font-weight: 500;
+      margin-left: auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+
+    .nav-section-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 12px 10px 6px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: var(--radius-sm);
+      color: var(--ink-secondary);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      transition: background 0.15s ease, color 0.15s ease;
+      margin-bottom: 2px;
+    }
+
+    .nav-item:hover {
+      background: var(--bg-hover);
+      color: var(--ink-primary);
+    }
+
+    .nav-item.active {
+      background: #ffffff;
+      color: var(--ink-primary);
+      box-shadow: var(--shadow-xs);
+      border: 1px solid var(--border);
+    }
+
+    .nav-item.disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .nav-icon {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      stroke-width: 1.8;
+    }
+
+    .nav-badge {
+      margin-left: auto;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--bg-hover);
+      color: var(--ink-secondary);
+      font-weight: 500;
+    }
+
+    .nav-item.active .nav-badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .notebook-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: #ffffff;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-primary);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .notebook-btn:hover {
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-xs);
+    }
+
+    /* Main Layout */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .topbar {
+      height: 58px;
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      flex-shrink: 0;
+    }
+
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      color: var(--ink-secondary);
+    }
+
+    .breadcrumb strong {
+      color: var(--ink-primary);
+      font-weight: 600;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .stage-switcher {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .stage-pill {
+      border: none;
+      background: transparent;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .stage-pill.active {
+      background: #ffffff;
+      color: var(--ink-primary);
+      box-shadow: var(--shadow-xs);
+    }
+
+    .streak-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+
+    .streak-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+    }
+
+    /* Views */
+    .view-container {
+      flex: 1;
+      overflow-y: auto;
+      position: relative;
+    }
+
+    .view {
+      display: none;
+      min-height: 100%;
+    }
+
+    .view.active {
+      display: block;
+    }
+
+    /* Dashboard View */
+    .dashboard-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 36px 32px 64px;
+    }
+
+    .hero-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 28px;
+    }
+
+    .hero-date {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+
+    .hero-title {
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      color: var(--ink-primary);
+    }
+
+    .hero-subtitle {
+      font-size: 14px;
+      color: var(--ink-secondary);
+      margin-top: 4px;
+    }
+
+    .daily-progress-card {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 24px;
+      margin-bottom: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .progress-info {
+      flex: 1;
+    }
+
+    .progress-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+    }
+
+    .progress-label {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .progress-percent {
+      font-size: 13px;
+      font-family: var(--font-mono);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .progress-track {
+      height: 8px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .section-hint {
+      font-size: 12.5px;
+      font-weight: 400;
+      color: var(--ink-muted);
+    }
+
+    .task-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .task-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+      cursor: pointer;
+    }
+
+    .task-card:hover {
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-sm);
+      transform: translateY(-1px);
+    }
+
+    .task-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .task-tag {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .task-tag.done {
+      background: var(--emerald-soft);
+      color: var(--emerald);
+    }
+
+    .task-tag.neutral {
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+    }
+
+    .task-meta {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    .task-title {
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .task-desc {
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+    }
+
+    .task-footer {
+      margin-top: auto;
+      padding-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+
+    .btn-primary {
+      background: var(--ink-primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: #27272a;
+    }
+
+    .btn-accent {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-accent:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-outline {
+      background: #ffffff;
+      border-color: var(--border);
+      color: var(--ink-primary);
+    }
+
+    .btn-outline:hover {
+      background: var(--bg-subtle);
+      border-color: var(--border-strong);
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 12.5px;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+    }
+
+    .panel-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+    }
+
+    .skill-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .skill-row {
+      display: grid;
+      grid-template-columns: 60px 1fr 40px;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    .skill-name { color: var(--ink-secondary); font-weight: 500; }
+    .skill-val { text-align: right; font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); }
+
+    .mini-track {
+      height: 6px;
+      background: var(--bg-hover);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .mini-fill {
+      height: 100%;
+      background: var(--ink-primary);
+      border-radius: 999px;
+    }
+
+    .heatmap {
+      display: grid;
+      grid-template-columns: repeat(14, 1fr);
+      gap: 6px;
+      margin-top: 14px;
+    }
+
+    .heat-cell {
+      aspect-ratio: 1;
+      border-radius: 4px;
+      background: var(--bg-hover);
+    }
+
+    .heat-cell.l1 { background: #e0e7ff; }
+    .heat-cell.l2 { background: #a5b4fc; }
+    .heat-cell.l3 { background: #6366f1; }
+    .heat-cell.l4 { background: #4338ca; }
+
+    /* Vocabulary View */
+    .vocab-shell {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 32px 24px 64px;
+      display: flex;
+      flex-direction: column;
+      min-height: calc(100vh - 58px);
+    }
+
+    .vocab-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      gap: 16px;
+    }
+
+    .vocab-progress-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .vocab-count {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    .accent-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--bg-subtle);
+    }
+
+    .accent-btn {
+      border: none;
+      background: transparent;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+    }
+
+    .accent-btn.active {
+      background: #ffffff;
+      color: var(--ink-primary);
+    }
+
+    .flashcard {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 40px 44px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      min-height: 410px;
+      position: relative;
+    }
+
+    .card-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+
+    .word-stage-pill {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .word-main {
+      text-align: center;
+      margin: 12px 0 20px;
+    }
+
+    .word-text {
+      font-family: var(--font-serif);
+      font-size: 44px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      line-height: 1.2;
+    }
+
+    .word-phonetic-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+      color: var(--ink-secondary);
+      font-size: 15px;
+      font-family: var(--font-mono);
+    }
+
+    .audio-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--ink-primary);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .audio-btn:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .reveal-prompt {
+      margin-top: auto;
+      padding-top: 28px;
+      text-align: center;
+    }
+
+    .kbd-hint {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 10px;
+    }
+
+    kbd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      color: var(--ink-secondary);
+    }
+
+    .card-answer {
+      border-top: 1px solid var(--border);
+      padding-top: 24px;
+      margin-top: 12px;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .meaning-line {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .pos-tag {
+      font-family: var(--font-serif);
+      font-style: italic;
+      color: var(--accent);
+      font-weight: 500;
+      margin-right: 6px;
+    }
+
+    .example-box {
+      background: var(--bg-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      margin-bottom: 14px;
+    }
+
+    .example-en {
+      font-family: var(--font-serif);
+      font-size: 15.5px;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .example-zh {
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      margin-top: 6px;
+    }
+
+    .meta-chips {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .meta-chip {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-size: 12.5px;
+    }
+
+    .meta-chip-label {
+      color: var(--ink-muted);
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 3px;
+      text-transform: uppercase;
+    }
+
+    .fsrs-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .fsrs-btn {
+      border: 1px solid var(--border);
+      background: #ffffff;
+      border-radius: var(--radius-md);
+      padding: 12px 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: all 0.15s ease;
+    }
+
+    .fsrs-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-xs); }
+    .fsrs-btn.again:hover { border-color: var(--rose); background: var(--rose-soft); }
+    .fsrs-btn.hard:hover { border-color: var(--amber); background: var(--amber-soft); }
+    .fsrs-btn.good:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .fsrs-btn.easy:hover { border-color: var(--emerald); background: var(--emerald-soft); }
+
+    .fsrs-title { font-size: 13.5px; font-weight: 600; color: var(--ink-primary); }
+    .fsrs-sub { font-size: 11.5px; color: var(--ink-muted); }
+
+    /* Reading Split-Pane View */
+    .reading-layout {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      height: calc(100vh - 58px);
+      overflow: hidden;
+    }
+
+    .reading-left {
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 32px 44px 72px;
+      background: #ffffff;
+      position: relative;
+    }
+
+    .reading-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 22px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-switch {
+      width: 34px;
+      height: 20px;
+      background: var(--border-strong);
+      border-radius: 999px;
+      position: relative;
+      transition: background 0.2s ease;
+    }
+
+    .toggle-switch::after {
+      content: "";
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      transition: transform 0.2s ease;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+    }
+
+    .toggle-switch.on {
+      background: var(--accent);
+    }
+
+    .toggle-switch.on::after {
+      transform: translateX(14px);
+    }
+
+    .article-kicker {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+
+    .article-title {
+      font-family: var(--font-serif);
+      font-size: 27px;
+      line-height: 1.3;
+      color: var(--ink-primary);
+      margin-bottom: 12px;
+      font-weight: 700;
+    }
+
+    .article-meta {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-bottom: 24px;
+      display: flex;
+      gap: 16px;
+    }
+
+    .article-body {
+      font-family: var(--font-serif);
+      font-size: 17px;
+      line-height: 1.9;
+      color: #1f2937;
+    }
+
+    .article-body p {
+      margin-bottom: 20px;
+    }
+
+    .lookup-word {
+      border-bottom: 1.5px dashed #c7d2fe;
+      cursor: pointer;
+      border-radius: 3px;
+      padding: 0 1px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .lookup-word:hover, .lookup-word.active {
+      background: var(--accent-soft);
+      border-bottom-color: var(--accent);
+      color: var(--accent-hover);
+    }
+
+    .evidence-span {
+      border-radius: 4px;
+      transition: background 0.3s ease;
+      padding: 1px 2px;
+    }
+
+    .evidence-span.highlighted {
+      background: var(--evidence-bg);
+    }
+
+    .grammar-clause {
+      transition: all 0.2s ease;
+    }
+
+    .show-grammar .grammar-clause {
+      background: #ecfdf5;
+      border-bottom: 2px solid #10b981;
+      border-radius: 3px;
+      padding: 0 3px;
+    }
+
+    .grammar-note-box {
+      display: none;
+      margin-top: 16px;
+      background: var(--emerald-soft);
+      border: 1px solid #a7f3d0;
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      color: #065f46;
+      line-height: 1.65;
+    }
+
+    .show-grammar .grammar-note-box {
+      display: block;
+    }
+
+    /* Word Lookup Popover */
+    .word-popover {
+      position: fixed;
+      z-index: 40;
+      width: 280px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      padding: 14px 16px;
+      display: none;
+      animation: fadeIn 0.12s ease;
+    }
+
+    .word-popover.visible { display: block; }
+
+    .popover-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .popover-word {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .popover-ipa {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-bottom: 8px;
+    }
+
+    .popover-meaning {
+      font-size: 13.5px;
+      color: var(--ink-primary);
+      margin-bottom: 12px;
+    }
+
+    /* Reading Right Panel */
+    .reading-right {
+      background: var(--bg-subtle);
+      overflow-y: auto;
+      padding: 28px 28px 64px;
+    }
+
+    .quiz-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .quiz-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+
+    .quiz-q {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+
+    .quiz-type {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 1px 7px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .option-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .option-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: #ffffff;
+      cursor: pointer;
+      font-size: 13.5px;
+      text-align: left;
+      transition: all 0.15s ease;
+      font-family: inherit;
+      color: var(--ink-primary);
+    }
+
+    .option-item:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-subtle);
+    }
+
+    .option-item.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .option-item.correct {
+      border-color: var(--emerald);
+      background: var(--emerald-soft);
+    }
+
+    .option-item.wrong {
+      border-color: var(--rose);
+      background: var(--rose-soft);
+    }
+
+    .option-letter {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .option-item.selected .option-letter {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .explanation-box {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      font-size: 13px;
+      color: var(--ink-secondary);
+      border-left: 3px solid var(--accent);
+      display: none;
+    }
+
+    .explanation-box.visible { display: block; }
+
+    .locate-btn {
+      margin-top: 8px;
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .locate-btn:hover { text-decoration: underline; }
+
+    /* Drawer for Saved Words */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.2);
+      z-index: 50;
+      display: none;
+      justify-content: flex-end;
+    }
+
+    .drawer-backdrop.open { display: flex; }
+
+    .drawer {
+      width: 360px;
+      max-width: 90vw;
+      background: #ffffff;
+      height: 100%;
+      box-shadow: var(--shadow-md);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .saved-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .saved-item {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--ink-primary);
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 60;
+      box-shadow: var(--shadow-md);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 900px) {
+      .sidebar { width: 200px; }
+      .task-grid, .stats-row, .reading-layout { grid-template-columns: 1fr; }
+      .reading-layout { height: auto; overflow: visible; }
+      .reading-left { border-right: none; border-bottom: 1px solid var(--border); padding: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">L</div>
+      <div class="brand-text">Lumina English</div>
+      <span class="brand-tag">原型</span>
+    </div>
+
+    <div class="nav-section-label">核心学习</div>
+    <button class="nav-item active" data-view="dashboard" onclick="switchView('dashboard')">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>今日任务</span>
+      <span class="nav-badge" id="nav-task-badge">0/2</span>
+    </button>
+    <button class="nav-item" data-view="vocab" onclick="switchView('vocab')">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>单词卡片</span>
+      <span class="nav-badge" id="nav-vocab-badge">6 词</span>
+    </button>
+    <button class="nav-item" data-view="reading" onclick="switchView('reading')">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+      <span>阅读理解</span>
+      <span class="nav-badge" id="nav-reading-badge">1 篇</span>
+    </button>
+
+    <div class="nav-section-label">第二阶段模块</div>
+    <button class="nav-item disabled" onclick="showToast('语法专项模块将在第二阶段接入 AI 即时解析')">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+      <span>语法练习</span>
+      <span class="nav-badge">规划中</span>
+    </button>
+    <button class="nav-item disabled" onclick="showToast('精听变速与听写模块将在第二阶段上线')">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+      <span>听力训练</span>
+      <span class="nav-badge">规划中</span>
+    </button>
+    <button class="nav-item disabled" onclick="showToast('AI 情景对话与雅思口语模考将在第二阶段接入')">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <span>AI 对话</span>
+      <span class="nav-badge">规划中</span>
+    </button>
+
+    <div class="sidebar-footer">
+      <button class="notebook-btn" onclick="openNotebook()">
+        <span>我的生词本</span>
+        <span class="nav-badge" id="saved-count-badge">2</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="main">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <span>Lumina</span>
+        <span>/</span>
+        <strong id="topbar-title">今日任务</strong>
+      </div>
+      <div class="topbar-controls">
+        <div class="stage-switcher" role="tablist" aria-label="学习阶段切换">
+          <button class="stage-pill active" onclick="setStage('zhongkao', this)">中考冲刺</button>
+          <button class="stage-pill" onclick="setStage('gaokao', this)">高中进阶</button>
+          <button class="stage-pill" onclick="setStage('ielts', this)">雅思备考</button>
+        </div>
+        <div class="streak-pill">
+          <span class="streak-dot"></span>
+          <span>连续学习 12 天</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="view-container">
+      <!-- VIEW 1: DASHBOARD -->
+      <section id="view-dashboard" class="view active">
+        <div class="dashboard-inner">
+          <div class="hero-header">
+            <div>
+              <div class="hero-date" id="today-date">星期五 · 今日学习计划</div>
+              <h1 class="hero-title">你好，今天保持专注节奏</h1>
+              <p class="hero-subtitle" id="stage-subtitle">当前目标：中考英语核心词巩固 + 阅读细节定位训练</p>
+            </div>
+            <button class="btn btn-primary" onclick="switchView('vocab')">开始今日首项任务 →</button>
+          </div>
+
+          <div class="daily-progress-card">
+            <div class="progress-info">
+              <div class="progress-top">
+                <span class="progress-label">今日核心任务完成度</span>
+                <span class="progress-percent" id="daily-percent">0%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="daily-progress-fill" style="width: 0%;"></div>
+              </div>
+            </div>
+            <div style="font-size: 13px; color: var(--ink-secondary); white-space: nowrap;">
+              预计耗时 <strong>15 分钟</strong>
+            </div>
+          </div>
+
+          <div class="section-title">
+            <span>今日学习清单</span>
+            <span class="section-hint">点击卡片即可进入无干扰练习</span>
+          </div>
+
+          <div class="task-grid">
+            <div class="task-card" onclick="switchView('vocab')">
+              <div class="task-card-top">
+                <span class="task-tag" id="card-vocab-status">待开始</span>
+                <span class="task-meta">FSRS 间隔复习 · 约 5 分钟</span>
+              </div>
+              <div class="task-title">中考高频核心词卡片</div>
+              <div class="task-desc">共 6 个高频词，结合真实语境例句、英美音朗读与同义替换提示，支持键盘快捷键盲操。</div>
+              <div class="task-footer">
+                <span style="font-size: 12.5px; color: var(--ink-muted);" id="card-vocab-progress">已完成 0 / 6 词</span>
+                <span class="btn btn-outline btn-sm">去背词 →</span>
+              </div>
+            </div>
+
+            <div class="task-card" onclick="switchView('reading')">
+              <div class="task-card-top">
+                <span class="task-tag" id="card-reading-status">待开始</span>
+                <span class="task-meta">左右分栏精读 · 约 8 分钟</span>
+              </div>
+              <div class="task-title">阅读理解：Urban Pocket Parks</div>
+              <div class="task-desc">240 词中考过渡短文 + 3 道理解题。支持划词即时查义、加入生词本、长难句拆解与答案依据定位。</div>
+              <div class="task-footer">
+                <span style="font-size: 12.5px; color: var(--ink-muted);" id="card-reading-progress">3 道题待作答</span>
+                <span class="btn btn-outline btn-sm">去精读 →</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="stats-row">
+            <div class="panel-card">
+              <div class="section-title" style="margin-bottom: 4px;">
+                <span>五维能力基线</span>
+                <span class="section-hint" id="radar-stage-hint">中考标准</span>
+              </div>
+              <div class="skill-bars">
+                <div class="skill-row">
+                  <span class="skill-name">词汇</span>
+                  <div class="mini-track"><div class="mini-fill" style="width: 78%; background: var(--accent);"></div></div>
+                  <span class="skill-val">78%</span>
+                </div>
+                <div class="skill-row">
+                  <span class="skill-name">语法</span>
+                  <div class="mini-track"><div class="mini-fill" style="width: 72%;"></div></div>
+                  <span class="skill-val">72%</span>
+                </div>
+                <div class="skill-row">
+                  <span class="skill-name">阅读</span>
+                  <div class="mini-track"><div class="mini-fill" style="width: 81%; background: var(--emerald);"></div></div>
+                  <span class="skill-val">81%</span>
+                </div>
+                <div class="skill-row">
+                  <span class="skill-name">听力</span>
+                  <div class="mini-track"><div class="mini-fill" style="width: 68%;"></div></div>
+                  <span class="skill-val">68%</span>
+                </div>
+                <div class="skill-row">
+                  <span class="skill-name">口语</span>
+                  <div class="mini-track"><div class="mini-fill" style="width: 60%;"></div></div>
+                  <span class="skill-val">60%</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="section-title" style="margin-bottom: 4px;">
+                <span>近 14 天学习热力图</span>
+                <span class="section-hint">日均 22 分钟</span>
+              </div>
+              <div class="heatmap" id="heatmap-grid"></div>
+              <p style="font-size: 12.5px; color: var(--ink-secondary); margin-top: 16px; line-height: 1.6;">
+                已稳定打卡 <strong>12 天</strong>。保持每天 15–20 分钟高频短练，比周末集中刷题记忆留存率更高。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: VOCABULARY FLASHCARDS -->
+      <section id="view-vocab" class="view">
+        <div class="vocab-shell">
+          <div class="vocab-topbar">
+            <button class="btn btn-outline btn-sm" onclick="switchView('dashboard')">← 返回首页</button>
+            <div class="vocab-progress-wrap">
+              <div class="progress-track" style="flex: 1;">
+                <div class="progress-fill" id="vocab-progress-fill" style="width: 0%;"></div>
+              </div>
+              <span class="vocab-count" id="vocab-counter">1 / 6</span>
+            </div>
+            <div class="accent-toggle" aria-label="发音口音切换">
+              <button class="accent-btn active" id="btn-us" onclick="setAccent('en-US')">美音 US</button>
+              <button class="accent-btn" id="btn-uk" onclick="setAccent('en-GB')">英音 UK</button>
+            </div>
+          </div>
+
+          <div class="flashcard" id="flashcard-area">
+            <!-- Dynamically rendered -->
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: SPLIT-PANE READING -->
+      <section id="view-reading" class="view">
+        <div class="reading-layout" id="reading-layout">
+          <!-- Left: Passage -->
+          <article class="reading-left" id="reading-left">
+            <div class="reading-toolbar">
+              <button class="btn btn-outline btn-sm" onclick="switchView('dashboard')">← 返回首页</button>
+              <label class="toggle-label" onclick="toggleGrammar()">
+                <div class="toggle-switch" id="grammar-toggle"></div>
+                <span>长难句结构拆解</span>
+              </label>
+            </div>
+
+            <div class="article-kicker">中考阅读精练 · 城市与生活</div>
+            <h1 class="article-title">Urban Pocket Parks: Small Green Spaces Making a Big Difference</h1>
+            <div class="article-meta">
+              <span>字数：约 215 词</span>
+              <span>建议用时：6–8 分钟</span>
+              <span>提示：点击虚线下划线词汇可查义并收藏</span>
+            </div>
+
+            <div class="article-body">
+              <p>
+                In many crowded cities, finding enough land to build a large public park is nearly impossible. To solve this problem, urban planners have started to
+                <span class="lookup-word" data-word="transform">transform</span>
+                small,
+                <span class="lookup-word" data-word="vacant">vacant</span>
+                lots between buildings into "pocket parks."
+                <span class="evidence-span" id="ev-1">Though usually smaller than a quarter of a football field, these mini green spaces provide trees, benches, and quiet corners for busy residents.</span>
+              </p>
+
+              <p>
+                Research shows that spending even fifteen minutes in a pocket park can greatly improve
+                <span class="lookup-word" data-word="mental">mental</span>
+                health.
+                <span class="evidence-span" id="ev-2">
+                  <span class="grammar-clause">Office workers who eat lunch under green trees report lower stress levels than those who stay indoors.</span>
+                </span>
+                In addition, these parks help
+                <span class="lookup-word" data-word="reduce">reduce</span>
+                urban heat during hot summers and absorb rainwater after heavy storms, making neighborhoods safer and cooler.
+              </p>
+
+              <p>
+                Perhaps the greatest value of pocket parks is how they bring people together. Because they are easily
+                <span class="lookup-word" data-word="accessible">accessible</span>
+                on foot, children, elderly neighbors, and young professionals naturally meet and chat there.
+                <span class="evidence-span" id="ev-3">
+                  <span class="grammar-clause">By turning forgotten corners into welcoming spaces, pocket parks prove that a healthier, friendlier city does not always require huge projects.</span>
+                </span>
+              </p>
+            </div>
+
+            <div class="grammar-note-box">
+              <strong>长难句结构拆解（绿色高亮句）：</strong><br />
+              1. <code>Office workers [who eat lunch under green trees] report lower stress levels...</code> — <strong>who 引导限制性定语从句</strong>，修饰主语 Office workers；主句谓语为 report。<br />
+              2. <code>By turning forgotten corners into welcoming spaces, pocket parks prove [that ...]</code> — <strong>By + 动名词短语</strong>作方式状语，主句中 <strong>that 引导宾语从句</strong>说明 prove 的具体内容。
+            </div>
+          </article>
+
+          <!-- Right: Questions -->
+          <aside class="reading-right">
+            <div class="quiz-header">
+              <div>
+                <h2 style="font-size: 16px; font-weight: 600;">阅读理解题（3 题）</h2>
+                <p style="font-size: 12.5px; color: var(--ink-muted);" id="quiz-score-subtitle">完成后点击底部提交，查看解析与原文定位</p>
+              </div>
+              <button class="btn btn-outline btn-sm" id="reset-quiz-btn" style="display: none;" onclick="resetQuiz()">重新作答</button>
+            </div>
+
+            <div id="quiz-list"></div>
+
+            <div style="margin-top: 20px; display: flex; justify-content: flex-end;">
+              <button class="btn btn-accent" id="submit-quiz-btn" onclick="submitQuiz()">提交批改</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Word Lookup Popover -->
+  <div class="word-popover" id="word-popover">
+    <div class="popover-header">
+      <span class="popover-word" id="pop-word">transform</span>
+      <button class="audio-btn" style="width: 28px; height: 28px;" onclick="speakText(currentPopoverWord)" title="朗读发音">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+      </button>
+    </div>
+    <div class="popover-ipa" id="pop-ipa">/trænsˈfɔːrm/</div>
+    <div class="popover-meaning" id="pop-meaning">v. 使改观；使彻底改变</div>
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <button class="btn btn-primary btn-sm" id="pop-save-btn" onclick="saveCurrentPopoverWord()">+ 加入生词本</button>
+      <button class="btn btn-outline btn-sm" onclick="closePopover()">关闭</button>
+    </div>
+  </div>
+
+  <!-- Saved Notebook Drawer -->
+  <div class="drawer-backdrop" id="notebook-drawer" onclick="if(event.target === this) closeNotebook()">
+    <div class="drawer">
+      <div class="drawer-header">
+        <div>
+          <h3 style="font-size: 16px; font-weight: 600;">我的生词本</h3>
+          <p style="font-size: 12px; color: var(--ink-muted);">阅读与练习中收藏的词汇会同步于此</p>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="closeNotebook()">关闭</button>
+      </div>
+      <div class="saved-list" id="saved-words-list"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // --- Data ---
+    const vocabDeck = [
+      {
+        word: "encourage",
+        ipa: "/ɪnˈkɜːrɪdʒ/",
+        pos: "v.",
+        meaning: "鼓励；激励；促进",
+        example: "Our English teacher always encourages us to speak up in class.",
+        exampleZh: "我们的英语老师总是鼓励我们在课堂上大胆发言。",
+        collocation: "encourage sb. to do sth. / encourage confidence",
+        ielts: "motivate / inspire / foster"
+      },
+      {
+        word: "environment",
+        ipa: "/ɪnˈvaɪrənmənt/",
+        pos: "n.",
+        meaning: "环境；周围状况",
+        example: "A quiet study environment helps students concentrate better.",
+        exampleZh: "安静的学习环境有助于学生更好地集中注意力。",
+        collocation: "protect the environment / learning environment",
+        ielts: "surroundings / ecosystem / atmosphere"
+      },
+      {
+        word: "independent",
+        ipa: "/ˌɪndɪˈpendənt/",
+        pos: "adj.",
+        meaning: "独立的；自主的",
+        example: "Middle school is a key stage for becoming an independent learner.",
+        exampleZh: "初中是成为一名自主学习者的关键阶段。",
+        collocation: "be independent of / independent thinking",
+        ielts: "autonomous / self-reliant"
+      },
+      {
+        word: "challenge",
+        ipa: "/ˈtʃælɪndʒ/",
+        pos: "n. / v.",
+        meaning: "挑战；向……提出挑战",
+        example: "Learning a new language is a challenge, but it brings great rewards.",
+        exampleZh: "学习一门新语言是一项挑战，但也会带来丰厚的回报。",
+        collocation: "face a challenge / take on a challenge",
+        ielts: "obstacle / hurdle / demanding task"
+      },
+      {
+        word: "opportunity",
+        ipa: "/ˌɑːpərˈtuːnəti/",
+        pos: "n.",
+        meaning: "机会；时机",
+        example: "Reading daily gives you the opportunity to see words in real contexts.",
+        exampleZh: "每天阅读能让你有机会在真实语境中见到单词。",
+        collocation: "take the opportunity to / miss an opportunity",
+        ielts: "prospect / chance / opening"
+      },
+      {
+        word: "improve",
+        ipa: "/ɪmˈpruːv/",
+        pos: "v.",
+        meaning: "提高；改善；增进",
+        example: "Short daily listening sessions can steadily improve your accent.",
+        exampleZh: "每天短时间的听力练习能稳步改善你的口音。",
+        collocation: "improve one's ability / room to improve",
+        ielts: "enhance / refine / upgrade"
+      }
+    ];
+
+    const dictionary = {
+      transform: { word: "transform", ipa: "/trænsˈfɔːrm/", meaning: "v. 使彻底改变；改造（常与 into 连用）" },
+      vacant: { word: "vacant", ipa: "/ˈveɪkənt/", meaning: "adj. 空置的；未被占用的" },
+      mental: { word: "mental", ipa: "/ˈmentl/", meaning: "adj. 心理的；精神的（mental health 心理健康）" },
+      reduce: { word: "reduce", ipa: "/rɪˈduːs/", meaning: "v. 减少；降低（雅思高频词：alleviate / mitigate）" },
+      accessible: { word: "accessible", ipa: "/əkˈsesəbl/", meaning: "adj. 容易到达的；可进入的；易获取的" }
+    };
+
+    const readingQuestions = [
+      {
+        id: 1,
+        type: "细节理解题",
+        question: "1. What is a typical feature of a pocket park according to Paragraph 1?",
+        options: [
+          "It is usually built outside crowded cities.",
+          "It is smaller than a quarter of a football field.",
+          "It requires a huge piece of open land.",
+          "It is only open to office workers."
+        ],
+        answer: 1,
+        evidenceId: "ev-1",
+        explanation: "第一段末句明确提到：Though usually smaller than a quarter of a football field... 说明口袋公园通常小于四分之一个足球场。"
+      },
+      {
+        id: 2,
+        type: "推理判断题",
+        question: "2. How do pocket parks benefit office workers during lunchtime?",
+        options: [
+          "By offering free meals and drinks.",
+          "By helping them feel less stressed.",
+          "By providing indoor meeting rooms.",
+          "By shortening their travel time to work."
+        ],
+        answer: 1,
+        evidenceId: "ev-2",
+        explanation: "第二段指出在树荫下吃午饭的上班族比待在室内的人压力更低（report lower stress levels），与 B 项同义替换。"
+      },
+      {
+        id: 3,
+        type: "主旨大意题",
+        question: "3. What is the main message the writer wants to share in the last paragraph?",
+        options: [
+          "Big urban projects are always a waste of money.",
+          "Only elderly people enjoy visiting neighborhood parks.",
+          "Small, accessible green spaces can make cities healthier and friendlier.",
+          "Cities should replace all buildings with football fields."
+        ],
+        answer: 2,
+        evidenceId: "ev-3",
+        explanation: "尾段通过总结句强调：把被遗忘的角落改造成友好空间，证明更健康、更友好的城市并不一定需要庞大的工程。"
+      }
+    ];
+
+    // --- State ---
+    let currentView = "dashboard";
+    let currentStage = "zhongkao";
+    let currentAccent = "en-US";
+    let vocabQueue = [...vocabDeck];
+    let vocabCompleted = 0;
+    let vocabRevealed = false;
+    let vocabDone = false;
+
+    let selectedAnswers = {};
+    let quizSubmitted = false;
+    let readingDone = false;
+    let currentPopoverWord = "";
+
+    let savedWords = [
+      { word: "concentrate", ipa: "/ˈkɑːnsntreɪt/", meaning: "v. 集中注意力；专心于" },
+      { word: "paraphrase", ipa: "/ˈpærəfreɪz/", meaning: "v. / n. 同义转述（雅思阅读核心能力）" }
+    ];
+
+    // --- Navigation & Stage ---
+    function switchView(viewName) {
+      currentView = viewName;
+      document.querySelectorAll(".view").forEach(el => el.classList.remove("active"));
+      document.getElementById("view-" + viewName).classList.add("active");
+
+      document.querySelectorAll(".nav-item[data-view]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.view === viewName);
+      });
+
+      const titles = {
+        dashboard: "今日任务",
+        vocab: "中考单词卡片",
+        reading: "阅读理解精练"
+      };
+      document.getElementById("topbar-title").textContent = titles[viewName] || "学习空间";
+      closePopover();
+
+      if (viewName === "vocab") renderFlashcard();
+      if (viewName === "reading") renderQuiz();
+    }
+
+    function setStage(stage, btn) {
+      currentStage = stage;
+      document.querySelectorAll(".stage-pill").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+
+      const copy = {
+        zhongkao: {
+          sub: "当前目标：中考英语核心词巩固 + 阅读细节定位训练",
+          radar: "中考标准",
+          toast: "已切换至「中考冲刺」模式（1600–2000 核心词库）"
+        },
+        gaokao: {
+          sub: "当前目标：高中 3500 词熟词生义 + 长难句语篇逻辑训练",
+          radar: "高中课标",
+          toast: "已切换至「高中进阶」模式（长难句与派生词强化）"
+        },
+        ielts: {
+          sub: "当前目标：雅思学术同义替换（Paraphrasing）+ 速读定位训练",
+          radar: "雅思 6.5+ 基准",
+          toast: "已切换至「雅思备考」模式（卡片将突出显示同义替换）"
+        }
+      };
+
+      document.getElementById("stage-subtitle").textContent = copy[stage].sub;
+      document.getElementById("radar-stage-hint").textContent = copy[stage].radar;
+      showToast(copy[stage].toast);
+      if (currentView === "vocab") renderFlashcard();
+    }
+
+    // --- Dashboard Progress ---
+    function updateDashboard() {
+      const doneCount = (vocabDone ? 1 : 0) + (readingDone ? 1 : 0);
+      const pct = Math.round((doneCount / 2) * 100);
+      document.getElementById("daily-percent").textContent = pct + "%";
+      document.getElementById("daily-progress-fill").style.width = pct + "%";
+      document.getElementById("nav-task-badge").textContent = `${doneCount}/2`;
+
+      const vStatus = document.getElementById("card-vocab-status");
+      const vProg = document.getElementById("card-vocab-progress");
+      if (vocabDone) {
+        vStatus.textContent = "已完成";
+        vStatus.className = "task-tag done";
+        vProg.textContent = `已完成 ${vocabDeck.length} / ${vocabDeck.length} 词`;
+        document.getElementById("nav-vocab-badge").textContent = "已完成";
+      } else if (vocabCompleted > 0) {
+        vStatus.textContent = "进行中";
+        vProg.textContent = `已完成 ${vocabCompleted} / ${vocabDeck.length} 词`;
+      }
+
+      const rStatus = document.getElementById("card-reading-status");
+      const rProg = document.getElementById("card-reading-progress");
+      if (readingDone) {
+        rStatus.textContent = "已完成";
+        rStatus.className = "task-tag done";
+        const correct = readingQuestions.filter(q => selectedAnswers[q.id] === q.answer).length;
+        rProg.textContent = `答对 ${correct} / ${readingQuestions.length} 题`;
+        document.getElementById("nav-reading-badge").textContent = "已完成";
+      }
+    }
+
+    function renderHeatmap() {
+      const levels = ["l1", "l2", "l3", "l2", "l4", "l3", "l1", "l2", "l3", "l4", "l3", "l2", "l4", "l3"];
+      const grid = document.getElementById("heatmap-grid");
+      grid.innerHTML = levels.map((lv, idx) =>
+        `<div class="heat-cell ${lv}" title="前 ${14 - idx} 天学习记录"></div>`
+      ).join("");
+    }
+
+    // --- Speech ---
+    function setAccent(accent) {
+      currentAccent = accent;
+      document.getElementById("btn-us").classList.toggle("active", accent === "en-US");
+      document.getElementById("btn-uk").classList.toggle("active", accent === "en-GB");
+      showToast(accent === "en-US" ? "已切换为美式发音" : "已切换为英式发音");
+    }
+
+    function speakText(text) {
+      if (!("speechSynthesis" in window)) {
+        showToast("当前浏览器暂不支持语音朗读");
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = currentAccent;
+      utter.rate = 0.92;
+      window.speechSynthesis.speak(utter);
+    }
+
+    // --- Vocabulary Flashcards ---
+    function renderFlashcard() {
+      const area = document.getElementById("flashcard-area");
+      const total = vocabDeck.length;
+      const pct = Math.min(100, Math.round((vocabCompleted / total) * 100));
+      document.getElementById("vocab-progress-fill").style.width = pct + "%";
+      document.getElementById("vocab-counter").textContent = vocabQueue.length === 0 ? `${total} / ${total}` : `${Math.min(vocabCompleted + 1, total)} / ${total}`;
+
+      if (vocabQueue.length === 0) {
+        vocabDone = true;
+        updateDashboard();
+        area.innerHTML = `
+          <div style="margin: auto; text-align: center; padding: 24px 0;">
+            <div style="width: 52px; height: 52px; border-radius: 50%; background: var(--emerald-soft); color: var(--emerald); display: grid; place-items: center; margin: 0 auto 16px; font-size: 24px;">✓</div>
+            <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 8px;">今日词卡复习完成</h2>
+            <p style="font-size: 14px; color: var(--ink-secondary); margin-bottom: 24px;">系统已按 FSRS 记忆曲线安排下次复习时间，错词会在明日优先出现。</p>
+            <div style="display: flex; gap: 10px; justify-content: center;">
+              <button class="btn btn-primary" onclick="switchView('reading')">继续做今日阅读理解 →</button>
+              <button class="btn btn-outline" onclick="restartVocab()">再复习一轮</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const item = vocabQueue[0];
+      const stageLabel = currentStage === "ielts" ? "雅思同义拓展" : (currentStage === "gaokao" ? "高中核心词" : "中考高频词");
+
+      area.innerHTML = `
+        <div class="card-meta-row">
+          <span class="word-stage-pill">${stageLabel}</span>
+          <button class="btn btn-outline btn-sm" onclick="saveVocabItem('${item.word}')">+ 收藏到生词本</button>
+        </div>
+
+        <div class="word-main">
+          <div class="word-text">${item.word}</div>
+          <div class="word-phonetic-row">
+            <span>${item.ipa}</span>
+            <button class="audio-btn" onclick="speakText('${item.word}')" title="朗读单词">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+          </div>
+        </div>
+
+        ${!vocabRevealed ? `
+          <div class="reveal-prompt">
+            <button class="btn btn-primary" style="padding: 11px 28px;" onclick="revealCard()">查看释义与语境例句</button>
+            <div class="kbd-hint">快捷键：按 <kbd>Space</kbd> 展开释义</div>
+          </div>
+        ` : `
+          <div class="card-answer">
+            <div class="meaning-line"><span class="pos-tag">${item.pos}</span>${item.meaning}</div>
+            <div class="example-box">
+              <div class="example-en">
+                <span>${item.example}</span>
+                <button class="audio-btn" style="flex-shrink: 0; width: 28px; height: 28px;" onclick="speakText(\`${item.example}\`)" title="朗读例句">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                </button>
+              </div>
+              <div class="example-zh">${item.exampleZh}</div>
+            </div>
+
+            <div class="meta-chips">
+              <div class="meta-chip">
+                <div class="meta-chip-label">中考高频搭配</div>
+                <div style="font-family: var(--font-serif); color: var(--ink-primary);">${item.collocation}</div>
+              </div>
+              <div class="meta-chip" style="${currentStage === 'ielts' ? 'border-color: var(--accent); background: var(--accent-soft);' : ''}">
+                <div class="meta-chip-label">雅思同义替换预留</div>
+                <div style="font-family: var(--font-serif); color: var(--ink-primary);">${item.ielts}</div>
+              </div>
+            </div>
+
+            <div class="fsrs-bar">
+              <button class="fsrs-btn again" onclick="rateCard('again')">
+                <span class="fsrs-title">不认识</span>
+                <span class="fsrs-sub">本轮重现 · <kbd>1</kbd></span>
+              </button>
+              <button class="fsrs-btn hard" onclick="rateCard('hard')">
+                <span class="fsrs-title">模糊</span>
+                <span class="fsrs-sub">1 天后 · <kbd>2</kbd></span>
+              </button>
+              <button class="fsrs-btn good" onclick="rateCard('good')">
+                <span class="fsrs-title">认识</span>
+                <span class="fsrs-sub">4 天后 · <kbd>3</kbd></span>
+              </button>
+              <button class="fsrs-btn easy" onclick="rateCard('easy')">
+                <span class="fsrs-title">太简单</span>
+                <span class="fsrs-sub">12 天后 · <kbd>4</kbd></span>
+              </button>
+            </div>
+          </div>
+        `}
+      `;
+    }
+
+    function revealCard() {
+      vocabRevealed = true;
+      renderFlashcard();
+    }
+
+    function rateCard(rating) {
+      const current = vocabQueue.shift();
+      if (rating === "again") {
+        vocabQueue.push(current);
+        showToast(`「${current.word}」已加入本轮末尾再次巩固`);
+      } else {
+        vocabCompleted++;
+      }
+      vocabRevealed = false;
+      updateDashboard();
+      renderFlashcard();
+    }
+
+    function restartVocab() {
+      vocabQueue = [...vocabDeck];
+      vocabCompleted = 0;
+      vocabRevealed = false;
+      vocabDone = false;
+      updateDashboard();
+      renderFlashcard();
+    }
+
+    function saveVocabItem(word) {
+      const found = vocabDeck.find(v => v.word === word);
+      if (!found) return;
+      addToSavedWords({ word: found.word, ipa: found.ipa, meaning: `${found.pos} ${found.meaning}` });
+    }
+
+    // Keyboard shortcuts for vocab
+    document.addEventListener("keydown", (e) => {
+      if (currentView !== "vocab" || vocabQueue.length === 0) return;
+      if (e.code === "Space" && !vocabRevealed) {
+        e.preventDefault();
+        revealCard();
+      } else if (vocabRevealed) {
+        if (e.key === "1") rateCard("again");
+        if (e.key === "2") rateCard("hard");
+        if (e.key === "3") rateCard("good");
+        if (e.key === "4") rateCard("easy");
+      }
+    });
+
+    // --- Reading Comprehension ---
+    function toggleGrammar() {
+      const toggle = document.getElementById("grammar-toggle");
+      const left = document.getElementById("reading-left");
+      const isOn = toggle.classList.toggle("on");
+      left.classList.toggle("show-grammar", isOn);
+    }
+
+    function setupLookupWords() {
+      document.querySelectorAll(".lookup-word").forEach(span => {
+        span.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const key = span.dataset.word;
+          const entry = dictionary[key];
+          if (!entry) return;
+
+          document.querySelectorAll(".lookup-word").forEach(el => el.classList.remove("active"));
+          span.classList.add("active");
+
+          currentPopoverWord = entry.word;
+          document.getElementById("pop-word").textContent = entry.word;
+          document.getElementById("pop-ipa").textContent = entry.ipa;
+          document.getElementById("pop-meaning").textContent = entry.meaning;
+
+          const exists = savedWords.some(w => w.word === entry.word);
+          const saveBtn = document.getElementById("pop-save-btn");
+          saveBtn.textContent = exists ? "已在生词本中" : "+ 加入生词本";
+
+          const rect = span.getBoundingClientRect();
+          const pop = document.getElementById("word-popover");
+          pop.style.left = Math.min(window.innerWidth - 300, Math.max(16, rect.left)) + "px";
+          pop.style.top = (rect.bottom + 8) + "px";
+          pop.classList.add("visible");
+        });
+      });
+
+      document.addEventListener("click", (e) => {
+        const pop = document.getElementById("word-popover");
+        if (!pop.contains(e.target)) closePopover();
+      });
+    }
+
+    function closePopover() {
+      document.getElementById("word-popover").classList.remove("visible");
+      document.querySelectorAll(".lookup-word").forEach(el => el.classList.remove("active"));
+    }
+
+    function saveCurrentPopoverWord() {
+      const entry = dictionary[currentPopoverWord];
+      if (entry) {
+        addToSavedWords(entry);
+        document.getElementById("pop-save-btn").textContent = "已在生词本中";
+      }
+    }
+
+    function renderQuiz() {
+      const container = document.getElementById("quiz-list");
+      const letters = ["A", "B", "C", "D"];
+      container.innerHTML = readingQuestions.map(q => {
+        const chosen = selectedAnswers[q.id];
+        return `
+          <div class="quiz-card">
+            <span class="quiz-type">${q.type}</span>
+            <div class="quiz-q">${q.question}</div>
+            <div class="option-list">
+              ${q.options.map((opt, idx) => {
+                let cls = "option-item";
+                if (!quizSubmitted && chosen === idx) cls += " selected";
+                if (quizSubmitted) {
+                  if (idx === q.answer) cls += " correct";
+                  else if (chosen === idx && chosen !== q.answer) cls += " wrong";
+                }
+                return `
+                  <button class="${cls}" onclick="selectOption(${q.id}, ${idx})">
+                    <span class="option-letter">${letters[idx]}</span>
+                    <span>${opt}</span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+            <div class="explanation-box ${quizSubmitted ? 'visible' : ''}">
+              <div><strong>解析：</strong>${q.explanation}</div>
+              <button class="locate-btn" onclick="locateEvidence('${q.evidenceId}')">⌖ 定位左侧原文依据句</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function selectOption(qId, idx) {
+      if (quizSubmitted) return;
+      selectedAnswers[qId] = idx;
+      renderQuiz();
+    }
+
+    function submitQuiz() {
+      if (Object.keys(selectedAnswers).length < readingQuestions.length) {
+        showToast("请先完成全部 3 道题再提交批改");
+        return;
+      }
+      quizSubmitted = true;
+      readingDone = true;
+      const correct = readingQuestions.filter(q => selectedAnswers[q.id] === q.answer).length;
+      document.getElementById("quiz-score-subtitle").textContent = `批改完成：答对 ${correct} / ${readingQuestions.length} 题（正确率 ${Math.round(correct / readingQuestions.length * 100)}%）`;
+      document.getElementById("submit-quiz-btn").style.display = "none";
+      document.getElementById("reset-quiz-btn").style.display = "inline-flex";
+      updateDashboard();
+      renderQuiz();
+      showToast(`批改完成！答对 ${correct} / ${readingQuestions.length} 题，可点击定位原文依据`);
+    }
+
+    function resetQuiz() {
+      selectedAnswers = {};
+      quizSubmitted = false;
+      document.getElementById("quiz-score-subtitle").textContent = "完成后点击底部提交，查看解析与原文定位";
+      document.getElementById("submit-quiz-btn").style.display = "inline-flex";
+      document.getElementById("reset-quiz-btn").style.display = "none";
+      document.querySelectorAll(".evidence-span").forEach(el => el.classList.remove("highlighted"));
+      renderQuiz();
+    }
+
+    function locateEvidence(evId) {
+      document.querySelectorAll(".evidence-span").forEach(el => el.classList.remove("highlighted"));
+      const target = document.getElementById(evId);
+      if (target) {
+        target.classList.add("highlighted");
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+
+    // --- Saved Words Notebook ---
+    function addToSavedWords(item) {
+      if (savedWords.some(w => w.word === item.word)) {
+        showToast(`「${item.word}」已经在生词本中`);
+        return;
+      }
+      savedWords.unshift(item);
+      updateNotebookBadge();
+      showToast(`已将「${item.word}」加入生词本`);
+    }
+
+    function updateNotebookBadge() {
+      document.getElementById("saved-count-badge").textContent = savedWords.length;
+    }
+
+    function openNotebook() {
+      const list = document.getElementById("saved-words-list");
+      list.innerHTML = savedWords.map(w => `
+        <div class="saved-item">
+          <div>
+            <div style="font-family: var(--font-serif); font-size: 16px; font-weight: 700;">${w.word} <span style="font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); font-weight: 400;">${w.ipa}</span></div>
+            <div style="font-size: 13px; color: var(--ink-secondary); margin-top: 3px;">${w.meaning}</div>
+          </div>
+          <button class="audio-btn" style="width: 28px; height: 28px; flex-shrink: 0;" onclick="speakText('${w.word}')" title="朗读">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          </button>
+        </div>
+      `).join("");
+      document.getElementById("notebook-drawer").classList.add("open");
+    }
+
+    function closeNotebook() {
+      document.getElementById("notebook-drawer").classList.remove("open");
+    }
+
+    // --- Toast ---
+    let toastTimer;
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    // --- Init ---
+    renderHeatmap();
+    setupLookupWords();
+    updateNotebookBadge();
+    updateDashboard();
+  </script>
+</body>
+</html>

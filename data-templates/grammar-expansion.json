@@ -1,0 +1,2050 @@
+[
+  {
+    "id": "zk-exp-01",
+    "stage": "zhongkao",
+    "category": "时态与语态",
+    "topic": "现在完成时 for 与 since",
+    "sentence_parts": [
+      { "text": "My uncle ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " in Beijing since he graduated from university in 2018.", "role": "normal" }
+    ],
+    "options": ["lives", "lived", "has lived", "will live"],
+    "answer": 2,
+    "rule": "since + 过去时间点/一般过去时从句，主句通常使用现在完成时（have/has + 过去分词）。",
+    "explanation": "句中出现 since he graduated... 表示动作从 2018 年持续到现在，因此主句用现在完成时 has lived。",
+    "ielts_upgrade": "He has been residing in the capital ever since completing his undergraduate degree in 2018."
+  },
+  {
+    "id": "zk-exp-02",
+    "stage": "zhongkao",
+    "category": "时态与语态",
+    "topic": "一般过去时被动语态",
+    "sentence_parts": [
+      { "text": "The new science museum ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " to the public last month.", "role": "normal" }
+    ],
+    "options": ["opens", "opened", "was opened", "is opened"],
+    "answer": 2,
+    "rule": "时间状语为 last month（过去时间），且主语 museum 与 open 为被动关系，用 was/were + 过去分词。",
+    "explanation": "last month 决定用一般过去时；博物馆是“被开放”，故用一般过去时被动语态 was opened。",
+    "ielts_upgrade": "The newly constructed science museum was officially inaugurated last month."
+  },
+  {
+    "id": "zk-exp-03",
+    "stage": "zhongkao",
+    "category": "时态与语态",
+    "topic": "过去进行时与 when",
+    "sentence_parts": [
+      { "text": "When the teacher came in, the students ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " about the coming school trip.", "role": "normal" }
+    ],
+    "options": ["talk", "talked", "were talking", "have talked"],
+    "answer": 2,
+    "rule": "when 引导过去时间点动作（came in）时，主句正在进行的动作使用过去进行时（was/were + doing）。",
+    "explanation": "老师进来那一刻同学们“正在讨论”，主语 students 为复数，故填 were talking。",
+    "ielts_upgrade": "The students were actively discussing the upcoming excursion at the moment the teacher entered."
+  },
+  {
+    "id": "zk-exp-04",
+    "stage": "zhongkao",
+    "category": "时态与语态",
+    "topic": "一般将来时被动语态",
+    "sentence_parts": [
+      { "text": "More trees ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " in our city next spring to make the air cleaner.", "role": "normal" }
+    ],
+    "options": ["plant", "will plant", "will be planted", "are planted"],
+    "answer": 2,
+    "rule": "next spring 表示将来时间，主语 trees 与 plant 为被动关系，使用 will be + 过去分词。",
+    "explanation": "明年春天将要种植更多树，且树是“被种植”，故选 will be planted。",
+    "ielts_upgrade": "Additional trees are scheduled to be planted across the city next spring to enhance air quality."
+  },
+  {
+    "id": "zk-exp-05",
+    "stage": "zhongkao",
+    "category": "时态与语态",
+    "topic": "have been to 与 have gone to",
+    "sentence_parts": [
+      { "text": "—Where is Lucy? —She ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " the library and will be back in an hour.", "role": "normal" }
+    ],
+    "options": ["has been to", "has gone to", "went", "goes to"],
+    "answer": 1,
+    "rule": "have/has gone to 表示“去了某地（人还没回来）”；have/has been to 表示“去过某地（人已回）”。",
+    "explanation": "由 will be back in an hour 可知 Lucy 此时人还在图书馆未归，故用 has gone to。",
+    "ielts_upgrade": "She has headed over to the library and is expected to return within an hour."
+  },
+  {
+    "id": "zk-exp-06",
+    "stage": "zhongkao",
+    "category": "时态与语态",
+    "topic": "含情态动词的被动语态",
+    "sentence_parts": [
+      { "text": "Teenagers should ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " to make their own decisions.", "role": "normal" }
+    ],
+    "options": ["encourage", "encouraged", "be encouraged", "to encourage"],
+    "answer": 2,
+    "rule": "情态动词的被动语态结构为：情态动词 + be + 过去分词。",
+    "explanation": "青少年应该“被鼓励”自己做决定，should 后接 be encouraged。",
+    "ielts_upgrade": "Adolescents ought to be empowered to make independent decisions."
+  },
+  {
+    "id": "zk-exp-07",
+    "stage": "zhongkao",
+    "category": "时态与语态",
+    "topic": "现在完成时延续性动词转换",
+    "sentence_parts": [
+      { "text": "His grandfather ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " for three years, but we still miss him.", "role": "normal" }
+    ],
+    "options": ["died", "has died", "has been dead", "was dead"],
+    "answer": 2,
+    "rule": "for + 一段时间需搭配延续性动词或状态；die 是瞬间动词，要转换为 be dead。",
+    "explanation": "for three years 表示持续三年的时间段，die 不能延续，需用 has been dead。",
+    "ielts_upgrade": "Although his grandfather passed away three years ago, his memory remains vivid among us."
+  },
+  {
+    "id": "zk-exp-08",
+    "stage": "zhongkao",
+    "category": "时态与语态",
+    "topic": "主动表被动的感官动词",
+    "sentence_parts": [
+      { "text": "The silk scarf feels very ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " and comfortable.", "role": "normal" }
+    ],
+    "options": ["soft", "softly", "softness", "softer"],
+    "answer": 0,
+    "rule": "系动词（feel, look, smell, taste, sound）后直接接形容词原级作表语，且无被动语态。",
+    "explanation": "feels 为感官系动词，与后面的 comfortable 并列，用形容词原级 soft。",
+    "ielts_upgrade": "The silk scarf has a remarkably smooth texture and feels comfortable against the skin."
+  },
+  {
+    "id": "zk-exp-09",
+    "stage": "zhongkao",
+    "category": "定语从句",
+    "topic": "关系代词 that 与 which 指物",
+    "sentence_parts": [
+      { "text": "This is the most interesting storybook ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " I have ever read.", "role": "normal" }
+    ],
+    "options": ["who", "which", "that", "whom"],
+    "answer": 2,
+    "rule": "先行词被形容词最高级（the most interesting）修饰时，定语从句关系代词只用 that，不用 which。",
+    "explanation": "先行词 storybook 前有最高级 the most interesting 修饰，按中考必考规则应选 that。",
+    "ielts_upgrade": "This ranks among the most captivating storybooks that I have ever encountered."
+  },
+  {
+    "id": "zk-exp-10",
+    "stage": "zhongkao",
+    "category": "定语从句",
+    "topic": "关系代词 who 指人",
+    "sentence_parts": [
+      { "text": "The girl ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " won the English speech contest is from Class 2.", "role": "normal" }
+    ],
+    "options": ["which", "who", "whom", "whose"],
+    "answer": 1,
+    "rule": "先行词为人（The girl），且关系词在从句中作主语时，用 who 或 that。",
+    "explanation": "从句缺少主语，先行词为指人的名词 The girl，whom 只能作宾语，故选 who。",
+    "ielts_upgrade": "The student who emerged victorious in the speech competition belongs to Class 2."
+  },
+  {
+    "id": "zk-exp-11",
+    "stage": "zhongkao",
+    "category": "定语从句",
+    "topic": "关系代词 whose 表所属",
+    "sentence_parts": [
+      { "text": "I know the boy ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " father works as a doctor in this hospital.", "role": "normal" }
+    ],
+    "options": ["who", "which", "whose", "that"],
+    "answer": 2,
+    "rule": "先行词与从句主语之间存在所属关系（男孩的爸爸）时，使用关系代词 whose。",
+    "explanation": "空白处修饰后面的名词 father，意为“他的爸爸”，故用表所属的 whose。",
+    "ielts_upgrade": "I am acquainted with the boy whose father practices medicine at this hospital."
+  },
+  {
+    "id": "zk-exp-12",
+    "stage": "zhongkao",
+    "category": "定语从句",
+    "topic": "先行词含人和物时用 that",
+    "sentence_parts": [
+      { "text": "They talked about the people and things ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " they remembered in middle school.", "role": "normal" }
+    ],
+    "options": ["who", "which", "that", "what"],
+    "answer": 2,
+    "rule": "当先行词既包含人又包含物（people and things）时，关系代词只能使用 that。",
+    "explanation": "who 不能指物，which 不能指人，what 不能引导定语从句，因此必须用 that。",
+    "ielts_upgrade": "They reminisced about the individuals and memorable moments that shaped their middle school years."
+  },
+  {
+    "id": "zk-exp-13",
+    "stage": "zhongkao",
+    "category": "宾语从句",
+    "topic": "宾语从句陈述语序",
+    "sentence_parts": [
+      { "text": "Could you tell me ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": "?", "role": "normal" }
+    ],
+    "options": [
+      "where is the nearest subway station",
+      "where the nearest subway station is",
+      "where was the nearest subway station",
+      "how can I get to the subway station"
+    ],
+    "answer": 1,
+    "rule": "宾语从句无论主句是不是疑问句，从句本身必须使用“连接词 + 主语 + 谓语”的陈述语序。",
+    "explanation": "A、C、D 均把系动词/情态动词放在主语前（疑问语序），只有 B 是陈述语序，且询问客观地点用一般现在时。",
+    "ielts_upgrade": "Would you mind directing me to the nearest underground station?"
+  },
+  {
+    "id": "zk-exp-14",
+    "stage": "zhongkao",
+    "category": "宾语从句",
+    "topic": "宾语从句的客观真理时态",
+    "sentence_parts": [
+      { "text": "Our geography teacher told us that the earth ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " around the sun.", "role": "normal" }
+    ],
+    "options": ["moves", "moved", "is moving", "will move"],
+    "answer": 0,
+    "rule": "当宾语从句陈述的是客观真理或自然规律时，即使主句为过去时，从句仍用一般现在时。",
+    "explanation": "“地球绕着太阳转”是永恒的客观事实，不受主句 told 过去时影响，用 moves。",
+    "ielts_upgrade": "Our geography instructor explained that the Earth orbits the Sun."
+  },
+  {
+    "id": "zk-exp-15",
+    "stage": "zhongkao",
+    "category": "宾语从句",
+    "topic": "if 与 whether 引导宾语从句",
+    "sentence_parts": [
+      { "text": "I don't know ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " he will come to the party or not.", "role": "normal" }
+    ],
+    "options": ["that", "whether", "what", "when"],
+    "answer": 1,
+    "rule": "当句末出现 or not 连用时，表示“是否”通常优先使用 whether，不用 if。",
+    "explanation": "固定搭配 whether ... or not 表示“是否……”，故选 whether。",
+    "ielts_upgrade": "I remain uncertain whether or not he intends to attend the gathering."
+  },
+  {
+    "id": "zk-exp-16",
+    "stage": "zhongkao",
+    "category": "宾语从句",
+    "topic": "宾语从句主过从过",
+    "sentence_parts": [
+      { "text": "He asked me what I ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " at 8 o'clock the night before.", "role": "normal" }
+    ],
+    "options": ["am doing", "was doing", "do", "will do"],
+    "answer": 1,
+    "rule": "主句为过去时（asked），从句要使用相应的过去时态；at 8 o'clock the night before 对应过去进行时。",
+    "explanation": "主句是 asked，且从句时间状语为“前一天晚上八点”，表示当时正在做的事，用 was doing。",
+    "ielts_upgrade": "He inquired about what I had been occupied with at eight o'clock the previous evening."
+  },
+  {
+    "id": "zk-exp-17",
+    "stage": "zhongkao",
+    "category": "状语从句",
+    "topic": "主将从现原则（unless）",
+    "sentence_parts": [
+      { "text": "You will miss the early bus ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " you get up right now.", "role": "normal" }
+    ],
+    "options": ["if", "unless", "because", "although"],
+    "answer": 1,
+    "rule": "unless 相当于 if...not（除非；如果不），引导条件状语从句时同样遵循“主将从现”。",
+    "explanation": "句意为“除非你现在就起床，否则你会错过早班车”，故选 unless。",
+    "ielts_upgrade": "You are bound to miss the morning coach unless you rise immediately."
+  },
+  {
+    "id": "zk-exp-18",
+    "stage": "zhongkao",
+    "category": "状语从句",
+    "topic": "although 不与 but 连用",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " he was very tired, he kept working until midnight.", "role": "normal" }
+    ],
+    "options": ["Although", "Because", "Since", "Unless"],
+    "answer": 0,
+    "rule": "although / though（虽然）引导让步状语从句，注意英语中不可与 but 同时出现在同一句。",
+    "explanation": "前后句为转折让步关系，“尽管他很累，仍继续工作到半夜”，故用 Although。",
+    "ielts_upgrade": "Despite feeling utterly exhausted, he persisted in working until midnight."
+  },
+  {
+    "id": "zk-exp-19",
+    "stage": "zhongkao",
+    "category": "状语从句",
+    "topic": "not...until 句型",
+    "sentence_parts": [
+      { "text": "The little boy didn't go to bed ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " his mother came back.", "role": "normal" }
+    ],
+    "options": ["when", "until", "after", "while"],
+    "answer": 1,
+    "rule": "not...until... 表示“直到……才……”，常与瞬间动词（go to bed, leave, arrive）连用。",
+    "explanation": "“直到妈妈回来，小男孩才去睡觉”，固定结构 didn't...until...，选 until。",
+    "ielts_upgrade": "The young boy remained awake until his mother finally returned home."
+  },
+  {
+    "id": "zk-exp-20",
+    "stage": "zhongkao",
+    "category": "状语从句",
+    "topic": "so...that 与 such...that 区别",
+    "sentence_parts": [
+      { "text": "The box is ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " heavy that I can't carry it by myself.", "role": "normal" }
+    ],
+    "options": ["such", "so", "too", "very"],
+    "answer": 1,
+    "rule": "so + 形容词/副词 + that...；such + (a/an) + 形容词 + 名词 + that...。",
+    "explanation": "空格后直接是形容词 heavy，没有名词，因此用 so...that 结构。",
+    "ielts_upgrade": "The crate is exceedingly heavy, rendering it impossible for me to lift alone."
+  },
+  {
+    "id": "zk-exp-21",
+    "stage": "zhongkao",
+    "category": "状语从句",
+    "topic": "as soon as 一……就……",
+    "sentence_parts": [
+      { "text": "I will call you as soon as I ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " at the airport tomorrow.", "role": "normal" }
+    ],
+    "options": ["arrive", "will arrive", "arrived", "am arriving"],
+    "answer": 0,
+    "rule": "as soon as 引导时间状语从句时，遵循“主将从现”原则，用一般现在时表示将来。",
+    "explanation": "主句用 will call（一般将来时），as soon as 从句用一般现在时 arrive。",
+    "ielts_upgrade": "I will contact you promptly upon my arrival at the airport tomorrow."
+  },
+  {
+    "id": "zk-exp-22",
+    "stage": "zhongkao",
+    "category": "非谓语动词",
+    "topic": "enjoy / practice 后接 doing",
+    "sentence_parts": [
+      { "text": "Linda practices ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " the piano for an hour every evening.", "role": "normal" }
+    ],
+    "options": ["play", "to play", "playing", "played"],
+    "answer": 2,
+    "rule": "enjoy, practice, finish, mind, keep, avoid 等动词后接动名词（doing）作宾语。",
+    "explanation": "practice doing sth. 为固定搭配，意为“练习做某事”，故选 playing。",
+    "ielts_upgrade": "Linda devotes an hour every evening to practicing the piano."
+  },
+  {
+    "id": "zk-exp-23",
+    "stage": "zhongkao",
+    "category": "非谓语动词",
+    "topic": "stop doing 与 stop to do",
+    "sentence_parts": [
+      { "text": "The students stopped ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " when the bell rang for class.", "role": "normal" }
+    ],
+    "options": ["talk", "talking", "to talk", "talked"],
+    "answer": 1,
+    "rule": "stop doing sth. 停止正在做的事；stop to do sth. 停下来去做另一件事。",
+    "explanation": "上课铃响了，学生们“停止说话”，表示停止原本正在进行的动作，用 talking。",
+    "ielts_upgrade": "The students ceased conversing the instant the class bell chimed."
+  },
+  {
+    "id": "zk-exp-24",
+    "stage": "zhongkao",
+    "category": "非谓语动词",
+    "topic": "remember to do 与 remember doing",
+    "sentence_parts": [
+      { "text": "Remember ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " off the lights before you leave the classroom.", "role": "normal" }
+    ],
+    "options": ["turn", "turning", "to turn", "turned"],
+    "answer": 2,
+    "rule": "remember to do sth. 记得要去做某事（未做）；remember doing sth. 记得做过某事（已做）。",
+    "explanation": "离开教室前记得去关灯，动作尚未发生，故用 to turn。",
+    "ielts_upgrade": "Please make sure to switch off the lights prior to departing the classroom."
+  },
+  {
+    "id": "zk-exp-25",
+    "stage": "zhongkao",
+    "category": "非谓语动词",
+    "topic": "make / let 省略 to 的不定式",
+    "sentence_parts": [
+      { "text": "Soft music always makes me ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " relaxed after a busy day.", "role": "normal" }
+    ],
+    "options": ["feel", "to feel", "feeling", "felt"],
+    "answer": 0,
+    "rule": "使役动词 make / let / have 后接宾语再接动词原形（省略 to 的不定式）：make sb. do sth.。",
+    "explanation": "make me 后直接接动词原形 feel。",
+    "ielts_upgrade": "Gentle background music invariably helps me unwind after a demanding day."
+  },
+  {
+    "id": "zk-exp-26",
+    "stage": "zhongkao",
+    "category": "非谓语动词",
+    "topic": "It takes sb. some time to do",
+    "sentence_parts": [
+      { "text": "It took Tom half an hour ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " his math homework.", "role": "normal" }
+    ],
+    "options": ["finish", "finishing", "to finish", "finished"],
+    "answer": 2,
+    "rule": "It takes/took sb. + 时间 + to do sth.，It 为形式主语，真正主语是后面的不定式 to do。",
+    "explanation": "固定句型 It took Tom half an hour to finish...，选 to finish。",
+    "ielts_upgrade": "Tom spent roughly thirty minutes completing his mathematics assignment."
+  },
+  {
+    "id": "zk-exp-27",
+    "stage": "zhongkao",
+    "category": "非谓语动词",
+    "topic": "动词不定式作目的状语",
+    "sentence_parts": [
+      { "text": "We should do everything we can ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " our environment.", "role": "normal" }
+    ],
+    "options": ["protect", "protecting", "to protect", "protected"],
+    "answer": 2,
+    "rule": "句中已有谓语动词 should do，用动词不定式 to do 表示“为了……（目的）”。",
+    "explanation": "we can 后省略了 do，“竭尽所能去保护环境”，用不定式 to protect 表目的。",
+    "ielts_upgrade": "We ought to take every feasible measure to safeguard our natural environment."
+  },
+  {
+    "id": "zk-exp-28",
+    "stage": "zhongkao",
+    "category": "非谓语动词",
+    "topic": "look forward to + doing",
+    "sentence_parts": [
+      { "text": "I'm looking forward to ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " from you soon.", "role": "normal" }
+    ],
+    "options": ["hear", "hearing", "heard", "to hear"],
+    "answer": 1,
+    "rule": "look forward to 中的 to 是介词，后面必须接名词或动名词（doing）。",
+    "explanation": "易错点在于把 to 当成不定式符号；look forward to doing sth. 才是正确形式，选 hearing。",
+    "ielts_upgrade": "I eagerly anticipate receiving your prompt response."
+  },
+  {
+    "id": "zk-exp-29",
+    "stage": "zhongkao",
+    "category": "形容词与副词",
+    "topic": "the + 比较级，the + 比较级",
+    "sentence_parts": [
+      { "text": "The more carefully you check your paper, the ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " mistakes you will make.", "role": "normal" }
+    ],
+    "options": ["few", "fewer", "less", "little"],
+    "answer": 1,
+    "rule": "“the + 比较级..., the + 比较级...”表示“越……，就越……”；可数名词复数用 fewer，不可数用 less。",
+    "explanation": "mistakes 是可数名词复数，故“更少的错误”要用 fewer。",
+    "ielts_upgrade": "The more thoroughly you proofread your work, the fewer errors you are likely to overlook."
+  },
+  {
+    "id": "zk-exp-30",
+    "stage": "zhongkao",
+    "category": "形容词与副词",
+    "topic": "one of the + 最高级 + 复数名词",
+    "sentence_parts": [
+      { "text": "Mount Huang is one of the most famous ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " in China.", "role": "normal" }
+    ],
+    "options": ["mountain", "mountains", "a mountain", "mountain's"],
+    "answer": 1,
+    "rule": "one of the + 形容词最高级 + 可数名词复数，意为“最……的……之一”。",
+    "explanation": "one of... 后面必须接复数名词 mountains。",
+    "ielts_upgrade": "Mount Huang is widely recognized as one of China's most celebrated mountain ranges."
+  },
+  {
+    "id": "zk-exp-31",
+    "stage": "zhongkao",
+    "category": "形容词与副词",
+    "topic": "修饰比较级的程度副词",
+    "sentence_parts": [
+      { "text": "This math problem is ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " easier than the last one.", "role": "normal" }
+    ],
+    "options": ["very", "much", "more", "quite"],
+    "answer": 1,
+    "rule": "much, a lot, a little, even, far 可修饰形容词比较级；very, quite 只能修饰原级。",
+    "explanation": "easier 已经是比较级，不能再加 more 或 very，只能用 much 修饰程度。",
+    "ielts_upgrade": "This mathematical problem is considerably less demanding than the preceding one."
+  },
+  {
+    "id": "zk-exp-32",
+    "stage": "zhongkao",
+    "category": "形容词与副词",
+    "topic": "形容词 -ed 与 -ing 辨析",
+    "sentence_parts": [
+      { "text": "All the fans were ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " when they heard the exciting news.", "role": "normal" }
+    ],
+    "options": ["excite", "exciting", "excited", "excitement"],
+    "answer": 2,
+    "rule": "-ed 形容词表示“（人）感到……的”；-ing 形容词表示“（事物）令人……的”。",
+    "explanation": "主语是 fans（人），表示粉丝们“感到兴奋”，用 excited。",
+    "ielts_upgrade": "The supporters were thrilled upon hearing the exhilarating announcement."
+  },
+  {
+    "id": "zk-exp-33",
+    "stage": "zhongkao",
+    "category": "介词与冠词",
+    "topic": "时间介词 in / on / at",
+    "sentence_parts": [
+      { "text": "Our school sports meeting will be held ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " the morning of October 15th.", "role": "normal" }
+    ],
+    "options": ["in", "on", "at", "for"],
+    "answer": 1,
+    "rule": "泛指早中晚用 in（in the morning），但具体到某一天或某一天的早中晚要用 on。",
+    "explanation": "10 月 15 日的上午是具体某一天的上午，故用介词 on。",
+    "ielts_upgrade": "Our school's annual athletics meet is scheduled for the morning of October 15th."
+  },
+  {
+    "id": "zk-exp-34",
+    "stage": "zhongkao",
+    "category": "介词与冠词",
+    "topic": "不定冠词 a 与 an",
+    "sentence_parts": [
+      { "text": "Mike is ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " honest boy, and he never tells lies.", "role": "normal" }
+    ],
+    "options": ["a", "an", "the", "/"],
+    "answer": 1,
+    "rule": "a/an 取决于紧邻单词的发音音素而非字母拼写；honest 中 h 不发音，以元音音素 /ɒ/ 开头。",
+    "explanation": "honest 首音素为元音，因此用 an honest boy。",
+    "ielts_upgrade": "Mike is widely regarded as an upright individual who never resorts to falsehoods."
+  },
+  {
+    "id": "zk-exp-35",
+    "stage": "zhongkao",
+    "category": "介词与冠词",
+    "topic": "乐器前加 the，球类前不加",
+    "sentence_parts": [
+      { "text": "Tom likes playing ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " basketball, while his sister likes playing the violin.", "role": "normal" }
+    ],
+    "options": ["a", "an", "the", "/"],
+    "answer": 3,
+    "rule": "play + 球类运动不加冠词（零冠词）；play + the + 西洋乐器。",
+    "explanation": "basketball 为球类运动，中间不加任何冠词，选 /。",
+    "ielts_upgrade": "While Tom enjoys playing basketball in his leisure time, his sister prefers practicing the violin."
+  },
+  {
+    "id": "zk-exp-36",
+    "stage": "zhongkao",
+    "category": "介词与冠词",
+    "topic": "in the tree 与 on the tree",
+    "sentence_parts": [
+      { "text": "Look! There is a cute bird singing ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " the tree.", "role": "normal" }
+    ],
+    "options": ["on", "in", "at", "under"],
+    "answer": 1,
+    "rule": "树本身长出来的叶子、果实等用 on the tree；外来停在树上的鸟或人用 in the tree。",
+    "explanation": "小鸟不是树上长出来的，属于外来物落在树枝间，故用 in the tree。",
+    "ielts_upgrade": "A charming songbird can be seen perched among the branches of the tree."
+  },
+  {
+    "id": "zk-exp-37",
+    "stage": "zhongkao",
+    "category": "代词与数词",
+    "topic": "another / the other / others",
+    "sentence_parts": [
+      { "text": "This T-shirt is too small for me. Could you show me ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " one?", "role": "normal" }
+    ],
+    "options": ["other", "the other", "another", "others"],
+    "answer": 2,
+    "rule": "another 指三者及以上中的“另一个”；the other 指两者中的“另一个”。",
+    "explanation": "在商店挑选 T 恤衫，从多件中再看“另一件”，用 another。",
+    "ielts_upgrade": "This T-shirt fits too tightly; would you mind showing me an alternative size?"
+  },
+  {
+    "id": "zk-exp-38",
+    "stage": "zhongkao",
+    "category": "代词与数词",
+    "topic": "neither...nor 与 both...and",
+    "sentence_parts": [
+      { "text": "—Which drink would you like, tea or coffee? —", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": ". Just a glass of water, please.", "role": "normal" }
+    ],
+    "options": ["Both", "Either", "Neither", "None"],
+    "answer": 2,
+    "rule": "两者都不选用 Neither；三者及以上都不选用 None；两者中任选其一用 Either。",
+    "explanation": "茶和咖啡是“两者”，只要水说明“两者都不要”，故选 Neither。",
+    "ielts_upgrade": "Neither option appeals to me right now; a simple glass of water would suffice."
+  },
+  {
+    "id": "zk-exp-39",
+    "stage": "zhongkao",
+    "category": "代词与数词",
+    "topic": "hundred / thousand 概数与确数",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " of tourists visit the Great Wall every year.", "role": "normal" }
+    ],
+    "options": ["Thousand", "Thousands", "Two thousands", "Two thousand"],
+    "answer": 1,
+    "rule": "表示确切数字时（two thousand），thousand 不加 s 也不加 of；表示概数时用 thousands of。",
+    "explanation": "句中有介词 of 且前面没有具体数字，表示“成千上万的”，选 Thousands。",
+    "ielts_upgrade": "Countless thousands of visitors flock to the Great Wall annually."
+  },
+  {
+    "id": "zk-exp-40",
+    "stage": "zhongkao",
+    "category": "代词与数词",
+    "topic": "序数词前加 the",
+    "sentence_parts": [
+      { "text": "Today is my mother's ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " birthday, and we prepared a big cake for her.", "role": "normal" }
+    ],
+    "options": ["forty", "fourty", "fortieth", "the fortieth"],
+    "answer": 2,
+    "rule": "表示“第……个生日”用序数词；当序数词前已有形容词性物主代词或名词所有格（mother's）时，不再加 the。",
+    "explanation": "40 的序数词拼写为 fortieth，且前面已有 mother's 修饰，不可再加 the，选 fortieth。",
+    "ielts_upgrade": "Today marks my mother's fortieth birthday, for which we have prepared a celebratory cake."
+  },
+  {
+    "id": "zk-exp-41",
+    "stage": "zhongkao",
+    "category": "情态动词与句式",
+    "topic": "must 提问的否定回答",
+    "sentence_parts": [
+      { "text": "—Must I hand in my report today? —No, you ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": ". You can finish it tomorrow.", "role": "normal" }
+    ],
+    "options": ["mustn't", "can't", "needn't", "shouldn't"],
+    "answer": 2,
+    "rule": "Must I...? 的肯定回答用 Yes, you must.；否定回答用 No, you needn't / don't have to.（mustn't 表“禁止”）。",
+    "explanation": "“不需要今天交，明天完成也行”，表示“不必”用 needn't。",
+    "ielts_upgrade": "There is no urgency to submit the report today; you are welcome to complete it tomorrow."
+  },
+  {
+    "id": "zk-exp-42",
+    "stage": "zhongkao",
+    "category": "情态动词与句式",
+    "topic": "can't 表否定推测",
+    "sentence_parts": [
+      { "text": "That man ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " be Mr. Brown. He has gone to Shanghai for a meeting.", "role": "normal" }
+    ],
+    "options": ["must", "may", "can't", "needn't"],
+    "answer": 2,
+    "rule": "表最有把握的否定推测（“不可能是”）用 can't；肯定推测（“一定是”）用 must。",
+    "explanation": "布朗先生已经去上海开会了，所以那个人“不可能是”他，选 can't。",
+    "ielts_upgrade": "That individual cannot possibly be Mr. Brown, as he is currently attending a conference in Shanghai."
+  },
+  {
+    "id": "zk-exp-43",
+    "stage": "zhongkao",
+    "category": "情态动词与句式",
+    "topic": "What 与 How 感叹句",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " useful advice our teacher gave us!", "role": "normal" }
+    ],
+    "options": ["What", "What a", "What an", "How"],
+    "answer": 0,
+    "rule": "What + (a/an) + 形容词 + 名词 + 主语 + 谓语！advice 为不可数名词，不能加 a/an。",
+    "explanation": "中心词 advice 是不可数名词，用 What 引导感叹句，且不加不定冠词。",
+    "ielts_upgrade": "How remarkably insightful and practical our teacher's guidance proved to be!"
+  },
+  {
+    "id": "zk-exp-44",
+    "stage": "zhongkao",
+    "category": "情态动词与句式",
+    "topic": "How 引导感叹句",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " fast the high-speed train travels!", "role": "normal" }
+    ],
+    "options": ["What", "What a", "How", "How a"],
+    "answer": 2,
+    "rule": "How + 形容词/副词 + 主语 + 谓语！",
+    "explanation": "中心词是副词 fast，后面紧跟主语 the high-speed train，故用 How。",
+    "ielts_upgrade": "It is astonishing how rapidly high-speed rail covers vast distances."
+  },
+  {
+    "id": "zk-exp-45",
+    "stage": "zhongkao",
+    "category": "情态动词与句式",
+    "topic": "There be 句型的就近原则与一般将来时",
+    "sentence_parts": [
+      { "text": "There ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " a basketball match on TV tonight.", "role": "normal" }
+    ],
+    "options": ["is going to have", "will have", "is going to be", "are going to be"],
+    "answer": 2,
+    "rule": "There be 句型的将来时为 There will be 或 There is/are going to be，绝对不能用 have。",
+    "explanation": "match 为单数，今晚将有一场篮球赛，只能选 is going to be。",
+    "ielts_upgrade": "A basketball tournament is scheduled to be broadcast on television this evening."
+  },
+  {
+    "id": "zk-exp-46",
+    "stage": "zhongkao",
+    "category": "情态动词与句式",
+    "topic": "反意疑问句",
+    "sentence_parts": [
+      { "text": "He has never been to London before, ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": "?", "role": "normal" }
+    ],
+    "options": ["hasn't he", "has he", "doesn't he", "does he"],
+    "answer": 1,
+    "rule": "反意疑问句遵循“前否后肯”；never, hardly, seldom, few, little 等否定词视为否定句。",
+    "explanation": "前面有 never 表否定，且助动词为 has，故后面用肯定形式 has he。",
+    "ielts_upgrade": "Having never visited London previously, he is eager to explore the city."
+  },
+  {
+    "id": "zk-exp-47",
+    "stage": "zhongkao",
+    "category": "主谓一致",
+    "topic": "neither...nor 就近原则",
+    "sentence_parts": [
+      { "text": "Neither you nor I ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " wrong in this matter.", "role": "normal" }
+    ],
+    "options": ["am", "is", "are", "be"],
+    "answer": 0,
+    "rule": "neither...nor..., either...or..., not only...but also... 连接主语时，谓语动词与最近的主语保持一致（就近原则）。",
+    "explanation": "距离谓语最近的主语是 I，故系动词使用 am。",
+    "ielts_upgrade": "Neither party bears sole responsibility for this misunderstanding."
+  },
+  {
+    "id": "zk-exp-48",
+    "stage": "zhongkao",
+    "category": "主谓一致",
+    "topic": "the number of 与 a number of",
+    "sentence_parts": [
+      { "text": "The number of students in our school ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " over two thousand.", "role": "normal" }
+    ],
+    "options": ["is", "are", "have", "has"],
+    "answer": 0,
+    "rule": "the number of + 复数名词（……的数量）作主语时，谓语用单数；a number of（许多）作主语时，谓语用复数。",
+    "explanation": "主语中心词是“数量（number）”，超过两千人，谓语动词用单数 is。",
+    "ielts_upgrade": "The total enrollment of students at our institution exceeds two thousand."
+  },
+  {
+    "id": "gk-exp-01",
+    "stage": "gaokao",
+    "category": "定语从句",
+    "topic": "介词 + 关系代词引导定语从句",
+    "sentence_parts": [
+      { "text": "The scientist ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " I learned a lot is retiring next week.", "role": "normal" }
+    ],
+    "options": ["from who", "from whom", "whom", "from that"],
+    "answer": 1,
+    "rule": "介词提前到关系代词前时，指人只能用 whom，指物只能用 which，不可用 who 或 that。",
+    "explanation": "learn from sb.，把介词 from 提到关系代词前，先行词为 scientist（人），故用 from whom。",
+    "ielts_upgrade": "The distinguished researcher from whom I gained invaluable insights is retiring next week."
+  },
+  {
+    "id": "gk-exp-02",
+    "stage": "gaokao",
+    "category": "定语从句",
+    "topic": "关系副词 where 表抽象地点",
+    "sentence_parts": [
+      { "text": "We have reached a stage ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " we must take immediate action to reduce carbon emissions.", "role": "normal" }
+    ],
+    "options": ["which", "that", "where", "when"],
+    "answer": 2,
+    "rule": "stage, point, situation, case 等抽象地点名词作先行词，且从句成分完整时，常用关系副词 where（= in which）。",
+    "explanation": "从句 we must take immediate action 主谓宾完整，缺地点/阶段状语，故用 where。",
+    "ielts_upgrade": "Society has arrived at a critical juncture where decisive action on emissions is imperative."
+  },
+  {
+    "id": "gk-exp-03",
+    "stage": "gaokao",
+    "category": "定语从句",
+    "topic": "非限制性定语从句 which 指代整句",
+    "sentence_parts": [
+      { "text": "She passed the driving test on her first attempt, ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " surprised everyone in her family.", "role": "normal" }
+    ],
+    "options": ["that", "which", "what", "it"],
+    "answer": 1,
+    "rule": "逗号后接非限制性定语从句修饰前面整个主句内容时，只能用 which 或 as，不能用 that。",
+    "explanation": "逗号隔开，指代前面“一次考过驾照”这件事且位于句尾，用 which。",
+    "ielts_upgrade": "She cleared the driving examination on her initial attempt, an achievement that astonished her family."
+  },
+  {
+    "id": "gk-exp-04",
+    "stage": "gaokao",
+    "category": "定语从句",
+    "topic": "as 引导非限制性定语从句置于句首",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " is known to all, China has made remarkable progress in green energy.", "role": "normal" }
+    ],
+    "options": ["Which", "That", "As", "What"],
+    "answer": 2,
+    "rule": "as 引导非限制性定语从句可置于句首、句中或句尾，意为“正如……”；which 不能置于句首。",
+    "explanation": "位于句首且意为“众所周知 / 正如大家所知”，固定使用 As is known to all。",
+    "ielts_upgrade": "As is widely acknowledged, China has achieved substantial breakthroughs in renewable energy."
+  },
+  {
+    "id": "gk-exp-05",
+    "stage": "gaokao",
+    "category": "定语从句",
+    "topic": "the way 作先行词",
+    "sentence_parts": [
+      { "text": "I really admire the way ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " he handles unexpected challenges.", "role": "normal" }
+    ],
+    "options": ["which", "in which", "what", "how"],
+    "answer": 1,
+    "rule": "the way 作先行词且从句缺方式状语时，可用 that、in which 或省略关系词，不可用 how。",
+    "explanation": "he handles unexpected challenges 结构完整，缺方式状语，选项中只有 in which 正确。",
+    "ielts_upgrade": "I greatly admire the composed manner in which he navigates unforeseen obstacles."
+  },
+  {
+    "id": "gk-exp-06",
+    "stage": "gaokao",
+    "category": "定语从句",
+    "topic": "定语从句中的关系副词 why",
+    "sentence_parts": [
+      { "text": "The reason ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " he missed the flight was that his car broke down.", "role": "normal" }
+    ],
+    "options": ["which", "why", "what", "because"],
+    "answer": 1,
+    "rule": "先行词为 reason，从句缺原因状语时用 why（= for which）；表语从句则用 that。",
+    "explanation": "missed the flight 主谓宾齐全，缺原因状语，故用 why。",
+    "ielts_upgrade": "The primary factor accounting for his missed flight was an unexpected mechanical breakdown."
+  },
+  {
+    "id": "gk-exp-07",
+    "stage": "gaokao",
+    "category": "非谓语动词",
+    "topic": "现在分词作伴随/时间状语",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " at the top of the hill, we could see the whole valley clearly.", "role": "normal" }
+    ],
+    "options": ["Stand", "To stand", "Standing", "Stood"],
+    "answer": 2,
+    "rule": "分词作状语时，判断逻辑主语（主句主语 we）与非谓语动词的主被动关系；主动用 doing，被动用 done。",
+    "explanation": "we 与 stand 之间是主动关系（我们站在山顶），故用现在分词 Standing。",
+    "ielts_upgrade": "Positioned atop the ridge, we enjoyed an unobstructed panoramic view of the valley."
+  },
+  {
+    "id": "gk-exp-08",
+    "stage": "gaokao",
+    "category": "非谓语动词",
+    "topic": "过去分词作原因/条件状语",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " by his teacher's words, the boy decided to work harder.", "role": "normal" }
+    ],
+    "options": ["Inspiring", "Inspired", "To inspire", "Inspire"],
+    "answer": 1,
+    "rule": "主句主语 the boy 与 inspire 为被动关系（男孩被老师的话鼓舞），使用过去分词 Inspired。",
+    "explanation": "男孩“受到鼓舞”，被动关系选过去分词 Inspired。",
+    "ielts_upgrade": "Deeply motivated by his mentor's encouragement, the student resolved to redouble his efforts."
+  },
+  {
+    "id": "gk-exp-09",
+    "stage": "gaokao",
+    "category": "非谓语动词",
+    "topic": "having done 表示动作先于谓语发生",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " all the homework, Jack went out to play football with his friends.", "role": "normal" }
+    ],
+    "options": ["Finished", "Having finished", "To finish", "Finish"],
+    "answer": 1,
+    "rule": "当分词动作明显先于主句谓语动作（went out）发生且为主动关系时，用完成式 having done。",
+    "explanation": "Jack 先完成了全部作业，然后再出去踢球，用 Having finished。",
+    "ielts_upgrade": "Upon completing all of his assignments, Jack headed outdoors for a football match."
+  },
+  {
+    "id": "gk-exp-10",
+    "stage": "gaokao",
+    "category": "非谓语动词",
+    "topic": "with + 宾语 + 宾补（done）",
+    "sentence_parts": [
+      { "text": "With all the problems ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": ", the team finally felt a sense of relief.", "role": "normal" }
+    ],
+    "options": ["solving", "solved", "to solve", "solve"],
+    "answer": 1,
+    "rule": "with 复合结构中，宾语 problems 与 solve 是被动且已完成的关系（问题被解决），用过去分词 solved。",
+    "explanation": "问题已经被解决，选 solved。",
+    "ielts_upgrade": "Once every outstanding issue had been resolved, the team experienced considerable relief."
+  },
+  {
+    "id": "gk-exp-11",
+    "stage": "gaokao",
+    "category": "非谓语动词",
+    "topic": "不定式作结果状语（only to）",
+    "sentence_parts": [
+      { "text": "He hurried to the station, only ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " that the train had already left.", "role": "normal" }
+    ],
+    "options": ["finding", "to find", "found", "find"],
+    "answer": 1,
+    "rule": "only to do 常用来表示“出乎意料或令人失望的结果”。",
+    "explanation": "匆忙赶到车站却发现火车已经开走了，固定搭配 only to find。",
+    "ielts_upgrade": "He rushed to the terminal, only to discover that the train had already departed."
+  },
+  {
+    "id": "gk-exp-12",
+    "stage": "gaokao",
+    "category": "非谓语动词",
+    "topic": "be worth doing 主动表被动",
+    "sentence_parts": [
+      { "text": "The documentary about traditional Chinese medicine is well worth ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": ".", "role": "normal" }
+    ],
+    "options": ["watching", "to watch", "being watched", "watched"],
+    "answer": 0,
+    "rule": "be worth doing sth. 为固定结构，用动名词的主动形式表示被动含义（值得被看）。",
+    "explanation": "worth 后不接不定式也不接被动语态，直接选 watching。",
+    "ielts_upgrade": "The documentary exploring traditional Chinese medicine thoroughly merits watching."
+  },
+  {
+    "id": "gk-exp-13",
+    "stage": "gaokao",
+    "category": "非谓语动词",
+    "topic": "动名词的复合结构作主语",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " to the meeting on time made the manager very angry.", "role": "normal" }
+    ],
+    "options": ["His not coming", "He not coming", "His not to come", "He didn't come"],
+    "answer": 0,
+    "rule": "动名词作主语时，逻辑主语用形容词性物主代词（His），否定词 not 放在动名词前。",
+    "explanation": "“他没按时来开会”作主语，需用动名词复合结构 His not coming。",
+    "ielts_upgrade": "His failure to attend the meeting punctually provoked considerable frustration from the manager."
+  },
+  {
+    "id": "gk-exp-14",
+    "stage": "gaokao",
+    "category": "名词性从句",
+    "topic": "what 引导主语从句",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " matters most is not how much you know, but how well you apply it.", "role": "normal" }
+    ],
+    "options": ["That", "What", "Which", "Whether"],
+    "answer": 1,
+    "rule": "主语从句缺少主语且意为“……的事情”时，用连接代词 what；that 在名词性从句中不作成分。",
+    "explanation": "is 之前的主语从句缺少主语（……最重要的事），因此用 What。",
+    "ielts_upgrade": "What is of paramount importance is not the volume of knowledge acquired, but its practical application."
+  },
+  {
+    "id": "gk-exp-15",
+    "stage": "gaokao",
+    "category": "名词性从句",
+    "topic": "that 引导同位语从句",
+    "sentence_parts": [
+      { "text": "The news ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " our team won the championship spread across the campus quickly.", "role": "normal" }
+    ],
+    "options": ["which", "what", "that", "whether"],
+    "answer": 2,
+    "rule": "同位语从句用来解释抽象名词（news, fact, idea, belief）的具体内容，且从句成分完整时用 that（不可省略，也不用 which）。",
+    "explanation": "our team won the championship 完整解释了 news 的内容，不缺成分，选 that。",
+    "ielts_upgrade": "Word that our squad had clinched the championship rapidly circulated throughout the campus."
+  },
+  {
+    "id": "gk-exp-16",
+    "stage": "gaokao",
+    "category": "名词性从句",
+    "topic": "It is + 形容词 + that 形式主语",
+    "sentence_parts": [
+      { "text": "It is obvious ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " regular exercise benefits both physical and mental health.", "role": "normal" }
+    ],
+    "options": ["what", "that", "which", "whether"],
+    "answer": 1,
+    "rule": "It is + adj. + that... 中，It 为形式主语，that 引导真正的主语从句且不作成分。",
+    "explanation": "从句结构完整、语义明确，用 that 引导主语从句。",
+    "ielts_upgrade": "It is self-evident that consistent physical activity yields substantial benefits for both body and mind."
+  },
+  {
+    "id": "gk-exp-17",
+    "stage": "gaokao",
+    "category": "名词性从句",
+    "topic": "whether 引导主语从句置于句首",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " we will hold the outdoor concert depends on the weather.", "role": "normal" }
+    ],
+    "options": ["If", "Whether", "That", "What"],
+    "answer": 1,
+    "rule": "主语从句位于句首表达“是否”时，只能用 Whether，不能用 If。",
+    "explanation": "depends on 说明从句存在不确定性，意为“是否举办”，且位于句首，选 Whether。",
+    "ielts_upgrade": "Whether the open-air concert proceeds as planned hinges entirely on weather conditions."
+  },
+  {
+    "id": "gk-exp-18",
+    "stage": "gaokao",
+    "category": "名词性从句",
+    "topic": "表语从句中的 because 与 why",
+    "sentence_parts": [
+      { "text": "Tom overslept this morning; that was ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " he was late for school.", "role": "normal" }
+    ],
+    "options": ["because", "why", "that", "what"],
+    "answer": 1,
+    "rule": "That is why + 结果（那就是……的原因）；That is because + 原因（那是因为……）。",
+    "explanation": "前面是原因（睡过头），后面是结果（上学迟到），故用 that was why。",
+    "ielts_upgrade": "Tom overslept this morning, which directly accounted for his tardiness at school."
+  },
+  {
+    "id": "gk-exp-19",
+    "stage": "gaokao",
+    "category": "虚拟语气",
+    "topic": "对过去事实的虚拟条件句",
+    "sentence_parts": [
+      { "text": "If you had followed my advice earlier, you ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " such a serious mistake.", "role": "normal" }
+    ],
+    "options": ["wouldn't make", "won't make", "wouldn't have made", "hadn't made"],
+    "answer": 2,
+    "rule": "对过去事实虚拟：从句用 had done，主句用 would/could/might + have done。",
+    "explanation": "从句是 had followed（对过去虚拟），主句应用 wouldn't have made。",
+    "ielts_upgrade": "Had you heeded my counsel earlier, you would have averted such a costly error."
+  },
+  {
+    "id": "gk-exp-20",
+    "stage": "gaokao",
+    "category": "虚拟语气",
+    "topic": "对现在事实的虚拟条件句",
+    "sentence_parts": [
+      { "text": "If I ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " you, I would seize this valuable opportunity to study abroad.", "role": "normal" }
+    ],
+    "options": ["am", "was", "were", "have been"],
+    "answer": 2,
+    "rule": "对现在事实虚拟的条件句中，be 动词无论人称均用 were。",
+    "explanation": "If I were you... 为标准虚拟条件句，选 were。",
+    "ielts_upgrade": "Were I in your position, I would readily capitalize on this opportunity to study overseas."
+  },
+  {
+    "id": "gk-exp-21",
+    "stage": "gaokao",
+    "category": "虚拟语气",
+    "topic": "suggest / insist 等动词后的虚拟语气",
+    "sentence_parts": [
+      { "text": "The doctor suggested that he ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " more vegetables and avoid staying up late.", "role": "normal" }
+    ],
+    "options": ["eats", "ate", "eat", "would eat"],
+    "answer": 2,
+    "rule": "suggest, advise, insist, order, demand 等表示“建议、命令、要求”的词后的宾语从句用 (should) + 动词原形。",
+    "explanation": "suggest 表示“建议”，从句用虚拟语气 (should) eat，主语为 he 也不用加 s。",
+    "ielts_upgrade": "The physician recommended that he incorporate more vegetables into his diet and avoid late nights."
+  },
+  {
+    "id": "gk-exp-22",
+    "stage": "gaokao",
+    "category": "虚拟语气",
+    "topic": "wish 后的虚拟语气",
+    "sentence_parts": [
+      { "text": "I wish I ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " speak fluent French when I visited Paris last summer.", "role": "normal" }
+    ],
+    "options": ["can", "could", "could have", "may"],
+    "answer": 1,
+    "rule": "wish 后的宾语从句表示与现在愿望相反用过去时，与过去相反用 had done / could have done；这里看语境或搭配。",
+    "explanation": "注意后面动词原形 speak，若用 could have 则需接 spoken，因此此处只有 could 能接动词原形 speak。",
+    "ielts_upgrade": "I sincerely regret not having possessed greater fluency in French during my trip to Paris last summer."
+  },
+  {
+    "id": "gk-exp-23",
+    "stage": "gaokao",
+    "category": "虚拟语气",
+    "topic": "without / but for 含蓄虚拟",
+    "sentence_parts": [
+      { "text": "Without your timely help, we ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " the project on schedule yesterday.", "role": "normal" }
+    ],
+    "options": ["couldn't finish", "couldn't have finished", "can't finish", "didn't finish"],
+    "answer": 1,
+    "rule": "without / but for 表示含蓄虚拟；结合 yesterday（对过去虚拟），主句用 would/couldn't + have done。",
+    "explanation": "yesterday 提示是对过去事实的假设，“没有你的帮助我们昨天本无法按时完成”，选 couldn't have finished。",
+    "ielts_upgrade": "Were it not for your prompt assistance, we would have been unable to meet yesterday's deadline."
+  },
+  {
+    "id": "gk-exp-24",
+    "stage": "gaokao",
+    "category": "倒装与强调",
+    "topic": "Not only 位于句首的部分倒装",
+    "sentence_parts": [
+      { "text": "Not only ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " good at math, but she also plays the violin wonderfully.", "role": "normal" }
+    ],
+    "options": ["she is", "is she", "does she", "she does"],
+    "answer": 1,
+    "rule": "Not only...but also... 连接两个分句且 Not only 置于句首时，前句部分倒装（助动词/系动词提前），后句不倒装。",
+    "explanation": "形容词短语 good at math 需搭配系动词 is，部分倒装将 is 提到 she 前面，选 is she。",
+    "ielts_upgrade": "Not only does she excel in mathematics, but she also demonstrates remarkable talent on the violin."
+  },
+  {
+    "id": "gk-exp-25",
+    "stage": "gaokao",
+    "category": "倒装与强调",
+    "topic": "Only + 状语置于句首的部分倒装",
+    "sentence_parts": [
+      { "text": "Only in this way ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " solve the problem completely.", "role": "normal" }
+    ],
+    "options": ["we can", "can we", "we will", "do we"],
+    "answer": 1,
+    "rule": "Only 修饰副词、介词短语或状语从句并置于句首时，主句要部分倒装（情态动词/助动词提前）。",
+    "explanation": "Only in this way（介词短语作状语）置于句首，后面用 can we 部分倒装。",
+    "ielts_upgrade": "Only through such a concerted approach can we eradicate the issue entirely."
+  },
+  {
+    "id": "gk-exp-26",
+    "stage": "gaokao",
+    "category": "倒装与强调",
+    "topic": "强调句型 It is...that...",
+    "sentence_parts": [
+      { "text": "It was in the library ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " I found the lost notebook yesterday.", "role": "normal" }
+    ],
+    "options": ["where", "which", "that", "when"],
+    "answer": 2,
+    "rule": "强调句基本结构为 It is/was + 被强调部分 + that/who + 其余部分；去掉 It is/was 和 that 句子依然完整。",
+    "explanation": "被强调部分是地点状语 in the library，易误选 where；去掉 It was...that 后为 I found the lost notebook in the library yesterday，完整通顺，故必选 that。",
+    "ielts_upgrade": "It was precisely inside the library that I located my misplaced notebook yesterday."
+  },
+  {
+    "id": "gk-exp-27",
+    "stage": "gaokao",
+    "category": "倒装与强调",
+    "topic": "Hardly / Seldom 否定词句首倒装",
+    "sentence_parts": [
+      { "text": "Seldom ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " such a breathtaking sunset over the sea.", "role": "normal" }
+    ],
+    "options": ["I have seen", "have I seen", "I saw", "did I saw"],
+    "answer": 1,
+    "rule": "never, seldom, rarely, hardly, little 等否定或半否定副词置于句首时，句子部分倒装。",
+    "explanation": "Seldom 在句首，将助动词 have 提到主语 I 之前，选 have I seen。",
+    "ielts_upgrade": "Rarely have I witnessed a coastal sunset of such extraordinary beauty."
+  },
+  {
+    "id": "gk-exp-28",
+    "stage": "gaokao",
+    "category": "倒装与强调",
+    "topic": "So + adj. 位于句首倒装",
+    "sentence_parts": [
+      { "text": "So fast ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " that no one could catch up with him.", "role": "normal" }
+    ],
+    "options": ["he ran", "did he run", "ran he", "does he run"],
+    "answer": 1,
+    "rule": "在 so...that... 句型中，将 so + 形容词/副词 置于句首时，主句部分倒装。",
+    "explanation": "由 could 可知时态为一般过去时，借助助动词 did 倒装，选 did he run。",
+    "ielts_upgrade": "So rapidly did he sprint that none of the other competitors could keep pace."
+  },
+  {
+    "id": "gk-exp-29",
+    "stage": "gaokao",
+    "category": "时态与主谓一致",
+    "topic": "现在完成进行时",
+    "sentence_parts": [
+      { "text": "I'm exhausted. I ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " the report all morning and still haven't finished it.", "role": "normal" }
+    ],
+    "options": ["wrote", "have been writing", "am writing", "had written"],
+    "answer": 1,
+    "rule": "动作从过去开始持续到现在，并且还在继续（all morning + still haven't finished），用现在完成进行时 have/has been doing。",
+    "explanation": "一整个上午一直在写报告且尚未写完，强调持续过程，选 have been writing。",
+    "ielts_upgrade": "Having been drafting this report continuously all morning, I am feeling rather drained."
+  },
+  {
+    "id": "gk-exp-30",
+    "stage": "gaokao",
+    "category": "时态与主谓一致",
+    "topic": "过去完成时（by the end of + 过去时间）",
+    "sentence_parts": [
+      { "text": "By the end of last year, we ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " over 3,000 English words.", "role": "normal" }
+    ],
+    "options": ["learned", "have learned", "had learned", "would learn"],
+    "answer": 2,
+    "rule": "by the end of + 过去时间点（last year），表示“到过去某个时间为止已经完成”，用过去完成时 had done。",
+    "explanation": "到去年年底为止已经掌握 3,000 词，属于“过去的过去”，选 had learned。",
+    "ielts_upgrade": "By the conclusion of the previous year, our vocabulary repertoire had exceeded 3,000 words."
+  },
+  {
+    "id": "gk-exp-31",
+    "stage": "gaokao",
+    "category": "时态与主谓一致",
+    "topic": "as well as 就远原则",
+    "sentence_parts": [
+      { "text": "Professor Li, as well as his students, ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " invited to the international forum yesterday.", "role": "normal" }
+    ],
+    "options": ["was", "were", "has", "have"],
+    "answer": 0,
+    "rule": "A + as well as / together with / along with + B 作主语时，谓语动词与前面的 A 保持一致（就远原则）。",
+    "explanation": "主语是单数 Professor Li，时间状语 yesterday，故用 was。",
+    "ielts_upgrade": "Professor Li, along with several of his research fellows, received an invitation to yesterday's symposium."
+  },
+  {
+    "id": "gk-exp-32",
+    "stage": "gaokao",
+    "category": "时态与主谓一致",
+    "topic": "the + 形容词表示一类人",
+    "sentence_parts": [
+      { "text": "The elderly ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " supposed to be treated with patience and respect.", "role": "normal" }
+    ],
+    "options": ["is", "are", "was", "has been"],
+    "answer": 1,
+    "rule": "“the + 形容词”（the elderly, the young, the poor）表示一类人时，作主语谓语动词用复数。",
+    "explanation": "The elderly 指老年人群体，表复数概念，陈述普遍道理用一般现在时 are。",
+    "ielts_upgrade": "Senior citizens ought to be accorded utmost patience and respect within society."
+  },
+  {
+    "id": "gk-exp-33",
+    "stage": "gaokao",
+    "category": "情态动词与推测",
+    "topic": "should have done 本该做而未做",
+    "sentence_parts": [
+      { "text": "You ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " the instructions carefully before operating the machine; now it's broken.", "role": "normal" }
+    ],
+    "options": ["should read", "must have read", "should have read", "needn't have read"],
+    "answer": 2,
+    "rule": "should have done 表示“过去本应该做某事却没有做”，常含责备或遗憾语气。",
+    "explanation": "机器已经坏了，说明操作前“本该仔细看说明书却没看”，选 should have read。",
+    "ielts_upgrade": "You ought to have consulted the manual thoroughly prior to operating the equipment."
+  },
+  {
+    "id": "gk-exp-34",
+    "stage": "gaokao",
+    "category": "情态动词与推测",
+    "topic": "must have done 对过去的肯定推测",
+    "sentence_parts": [
+      { "text": "The ground is completely wet. It ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " heavily last night.", "role": "normal" }
+    ],
+    "options": ["must rain", "must have rained", "should have rained", "can't have rained"],
+    "answer": 1,
+    "rule": "must have done 表示对过去已经发生事情的肯定推测，意为“昨晚一定下过大雨”。",
+    "explanation": "地面全湿是昨晚下雨的依据，对过去肯定推测用 must have rained。",
+    "ielts_upgrade": "Judging by the saturated ground, there must have been a heavy downpour overnight."
+  },
+  {
+    "id": "gk-exp-35",
+    "stage": "gaokao",
+    "category": "状语从句与连词",
+    "topic": "while 表对比“然而”",
+    "sentence_parts": [
+      { "text": "Some people prefer living in big cities, ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " others enjoy the quiet life in the countryside.", "role": "normal" }
+    ],
+    "options": ["when", "while", "since", "unless"],
+    "answer": 1,
+    "rule": "while 作为并列连词可连接两个对比鲜明的分句，意为“然而、而”。",
+    "explanation": "城市生活与乡村安静生活形成对比，选 while。",
+    "ielts_upgrade": "Some individuals gravitate toward metropolitan life, whereas others favor the tranquility of rural areas."
+  },
+  {
+    "id": "gk-exp-36",
+    "stage": "gaokao",
+    "category": "状语从句与连词",
+    "topic": "as / though 引导让步状语从句倒装",
+    "sentence_parts": [
+      { "text": "Young ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " he is, he knows how to deal with complex situations.", "role": "normal" }
+    ],
+    "options": ["although", "as", "even if", "however"],
+    "answer": 1,
+    "rule": "as / though 引导让步状语从句时，可将表语（形容词、单数可数名词不加冠词）提前至句首；although 不可这样倒装。",
+    "explanation": "形容词 Young 置于句首形成倒装让步，“尽管他很年轻”，选 as。",
+    "ielts_upgrade": "Despite his relative youth, he demonstrates remarkable composure when handling intricate situations."
+  },
+  {
+    "id": "gk-exp-37",
+    "stage": "gaokao",
+    "category": "状语从句与连词",
+    "topic": "before 引导时间状语从句（还没来得及……就……）",
+    "sentence_parts": [
+      { "text": "It won't be long ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " we graduate from high school.", "role": "normal" }
+    ],
+    "options": ["when", "after", "before", "since"],
+    "answer": 2,
+    "rule": "固定句型 It won't be long before...（不久之后就会……）；主句将来时，before 从句一般现在时。",
+    "explanation": "“不久之后我们就要高中毕业了”，固定搭配 It won't be long before...，选 before。",
+    "ielts_upgrade": "Before long, we will reach the milestone of graduating from senior high school."
+  },
+  {
+    "id": "gk-exp-38",
+    "stage": "gaokao",
+    "category": "非谓语动词",
+    "topic": "remain + 形容词 / done",
+    "sentence_parts": [
+      { "text": "Despite several rounds of talks, many key issues still remain ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": ".", "role": "normal" }
+    ],
+    "options": ["to solve", "unsolved", "solving", "unsolving"],
+    "answer": 1,
+    "rule": "remain 作为系动词，后接形容词或过去分词（unsolved / to be solved）表示“仍然处于……状态”。",
+    "explanation": "“仍未被解决”用形容词化的过去分词 unsolved（若用不定式则需用 to be solved）。",
+    "ielts_upgrade": "Notwithstanding multiple rounds of negotiations, several pivotal issues remain unresolved."
+  },
+  {
+    "id": "gk-exp-39",
+    "stage": "gaokao",
+    "category": "非谓语动词",
+    "topic": "be absorbed in / seated 等过去分词作状语",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " in his reading, he didn't notice someone enter the room.", "role": "normal" }
+    ],
+    "options": ["Absorbing", "Absorbed", "To absorb", "Absorb"],
+    "answer": 1,
+    "rule": "be absorbed in（全神贯注于……）作状语时省略 be 动词，直接用过去分词 Absorbed。",
+    "explanation": "固定搭配 (be) absorbed in，作状语选 Absorbed。",
+    "ielts_upgrade": "Completely engrossed in his reading, he remained oblivious to someone entering the room."
+  },
+  {
+    "id": "gk-exp-40",
+    "stage": "gaokao",
+    "category": "介词与固定搭配",
+    "topic": "in spite of / despite 接名词短语",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " the heavy rain, the volunteers continued helping the local residents.", "role": "normal" }
+    ],
+    "options": ["Although", "Though", "Despite", "Even though"],
+    "answer": 2,
+    "rule": "Despite 和 in spite of 为介词（短语），后接名词或动名词；although / though 为连词，后接完整句子。",
+    "explanation": "the heavy rain 是名词短语而非从句，因此必须用介词 Despite。",
+    "ielts_upgrade": "Notwithstanding the torrential downpour, the volunteers persisted in assisting local residents."
+  },
+  {
+    "id": "gk-exp-41",
+    "stage": "gaokao",
+    "category": "固定句型",
+    "topic": "It is no use doing",
+    "sentence_parts": [
+      { "text": "It is no use ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " over spilt milk; let's focus on how to fix it.", "role": "normal" }
+    ],
+    "options": ["cry", "to cry", "crying", "cried"],
+    "answer": 2,
+    "rule": "It is no use / no good doing sth. 为固定句型，动名词作真正主语。",
+    "explanation": "谚语“覆水难收，哭也无用”，固定用 crying。",
+    "ielts_upgrade": "Dwelling on past setbacks is counterproductive; our focus should shift toward viable solutions."
+  },
+  {
+    "id": "gk-exp-42",
+    "stage": "gaokao",
+    "category": "固定句型",
+    "topic": "have difficulty (in) doing",
+    "sentence_parts": [
+      { "text": "Many freshmen have some difficulty ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " to the fast pace of high school life.", "role": "normal" }
+    ],
+    "options": ["adapt", "to adapt", "adapting", "adapted"],
+    "answer": 2,
+    "rule": "have difficulty / trouble (in) doing sth. 做某事有困难，其中 in 可省略，动词用 doing。",
+    "explanation": "固定搭配 have difficulty adapting to...，选 adapting。",
+    "ielts_upgrade": "Numerous incoming students encounter initial hurdles when adjusting to the demanding academic pace."
+  },
+  {
+    "id": "gk-exp-43",
+    "stage": "gaokao",
+    "category": "固定句型",
+    "topic": "prefer doing to doing",
+    "sentence_parts": [
+      { "text": "She prefers ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " at home rather than going out on rainy weekends.", "role": "normal" }
+    ],
+    "options": ["stay", "to stay", "staying", "stayed"],
+    "answer": 2,
+    "rule": "prefer doing A to doing B；注意若用 prefer to do A rather than do B 则后者用原形，本题后半句是 going out，需保持对称或用 staying。",
+    "explanation": "题干后面是 going out（动名词），前面用 staying 保持动名词结构一致。",
+    "ielts_upgrade": "She exhibits a clear preference for remaining indoors rather than venturing out during inclement weather."
+  },
+  {
+    "id": "gk-exp-44",
+    "stage": "gaokao",
+    "category": "固定句型",
+    "topic": "It is high time that 虚拟句",
+    "sentence_parts": [
+      { "text": "It is high time that we ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " effective measures to protect wildlife.", "role": "normal" }
+    ],
+    "options": ["take", "took", "will take", "have taken"],
+    "answer": 1,
+    "rule": "It is (high/about) time that + 主语 + 动词过去式 / should + 动词原形，意为“早该做某事了”。",
+    "explanation": "固定虚拟句型，选过去式 took。",
+    "ielts_upgrade": "It is imperative that decisive steps be taken immediately to conserve endangered wildlife."
+  },
+  {
+    "id": "ie-exp-01",
+    "stage": "ielts",
+    "category": "学术定语从句",
+    "topic": "介词 + which 引导非限制性定语从句",
+    "sentence_parts": [
+      { "text": "The report examined 50 urban schools, most of ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " had adopted digital textbooks by 2024.", "role": "normal" }
+    ],
+    "options": ["them", "which", "whom", "that"],
+    "answer": 1,
+    "rule": "逗号后无并列连词 and/but 时，不能用代词 them（会造成逗号拼接错误），需用关系代词 which 指代物或 whom 指代人。",
+    "explanation": "先行词为 50 urban schools（物），逗号后无连词，必须使用 most of which 引导非限制性定语从句。",
+    "ielts_upgrade": "The survey evaluated fifty urban institutions, the vast majority of which had transitioned to digital curricula."
+  },
+  {
+    "id": "ie-exp-02",
+    "stage": "ielts",
+    "category": "学术定语从句",
+    "topic": "whereby 表示“凭借该方式/机制”",
+    "sentence_parts": [
+      { "text": "The government introduced a scheme ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " young graduates can receive low-interest housing loans.", "role": "normal" }
+    ],
+    "options": ["which", "whereby", "what", "whom"],
+    "answer": 1,
+    "rule": "whereby（= by which / through which）常用于雅思学术写作中修饰 system, scheme, process 等名词，表示“借此机制/通过该方案”。",
+    "explanation": "从句成分完整，表示“通过该方案年轻毕业生可以获得贷款”，用高级关系副词 whereby。",
+    "ielts_upgrade": "Authorities implemented a subsidy framework whereby recent graduates qualify for low-interest mortgages."
+  },
+  {
+    "id": "ie-exp-03",
+    "stage": "ielts",
+    "category": "学术定语从句",
+    "topic": "which 指代前文整句作评价",
+    "sentence_parts": [
+      { "text": "Over-reliance on private vehicles increases congestion, ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " inevitably undermines urban air quality.", "role": "normal" }
+    ],
+    "options": ["what", "that", "which", "it"],
+    "answer": 2,
+    "rule": "雅思大作文 Task 2 常用“主句, which + 动词”对前文现象的后果或影响进行递进评价。",
+    "explanation": "逗号后缺少主语并指代前面“增加拥堵”这一整件事，选 which。",
+    "ielts_upgrade": "Excessive dependence on private automobiles exacerbates traffic congestion, which invariably degrades urban air quality."
+  },
+  {
+    "id": "ie-exp-04",
+    "stage": "ielts",
+    "category": "学术定语从句",
+    "topic": "whose 修饰无生命事物（的……）",
+    "sentence_parts": [
+      { "text": "Governments should invest in public transport, ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " long-term environmental benefits far outweigh the initial costs.", "role": "normal" }
+    ],
+    "options": ["which", "whose", "its", "that"],
+    "answer": 1,
+    "rule": "whose 不仅可指人，也可指物，表示“该事物的……”，在雅思写作中非常紧凑地道。",
+    "explanation": "意为“公共交通的长期环境效益”，用 whose 修饰后面的名词短语。",
+    "ielts_upgrade": "Policymakers ought to prioritize mass transit infrastructure, whose ecological dividends substantially exceed upfront expenditure."
+  },
+  {
+    "id": "ie-exp-05",
+    "stage": "ielts",
+    "category": "学术倒装与强调",
+    "topic": "Not until... 倒装句（GRA 7.5+）",
+    "sentence_parts": [
+      { "text": "Not until strict regulations were enforced ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " to decline.", "role": "normal" }
+    ],
+    "options": [
+      "industrial pollution began",
+      "did industrial pollution begin",
+      "began industrial pollution",
+      "has industrial pollution begun"
+    ],
+    "answer": 1,
+    "rule": "Not until + 时间状语/从句置于句首时，主句必须部分倒装（助动词提前），从句不倒装。",
+    "explanation": "主句为一般过去时，将 did 提到主语 industrial pollution 之前，动词还原为 begin。",
+    "ielts_upgrade": "Not until stringent environmental legislation was enacted did industrial emissions begin to subside."
+  },
+  {
+    "id": "ie-exp-06",
+    "stage": "ielts",
+    "category": "学术倒装与强调",
+    "topic": "Under no circumstances 句首倒装",
+    "sentence_parts": [
+      { "text": "Under no circumstances ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " compromise public safety for short-term economic gain.", "role": "normal" }
+    ],
+    "options": ["should a city", "a city should", "a city must", "is a city"],
+    "answer": 0,
+    "rule": "Under no circumstances / By no means / On no account 等否定介词短语置于句首时，句子需部分倒装。",
+    "explanation": "将情态动词 should 提前至主语 a city 之前，表示“无论如何都不应”。",
+    "ielts_upgrade": "Under no circumstances should municipal authorities jeopardize public welfare for transient economic returns."
+  },
+  {
+    "id": "ie-exp-07",
+    "stage": "ielts",
+    "category": "学术倒装与强调",
+    "topic": "What 引导主语从句强调核心观点",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " truly distinguishes successful learners is their capacity for self-reflection.", "role": "normal" }
+    ],
+    "options": ["That", "What", "Which", "How"],
+    "answer": 1,
+    "rule": "What + 谓语... is... 属于裂变句（Wh-cleft），是雅思写作与口语 Part 3 高分强调结构。",
+    "explanation": "主语从句缺少主语，意为“真正区分优秀学习者的因素”，选 What。",
+    "ielts_upgrade": "What fundamentally sets high-achieving learners apart is their sustained capacity for critical self-evaluation."
+  },
+  {
+    "id": "ie-exp-08",
+    "stage": "ielts",
+    "category": "学术倒装与强调",
+    "topic": "Little / Rarely 倒装",
+    "sentence_parts": [
+      { "text": "Little ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " how profoundly artificial intelligence would reshape the job market.", "role": "normal" }
+    ],
+    "options": [
+      "did people realize",
+      "people realized",
+      "have people realize",
+      "were people realize"
+    ],
+    "answer": 0,
+    "rule": "Little 置于句首表“几乎没有、丝毫未”时，需用部分倒装。",
+    "explanation": "由 reshape 的过去时语境 would reshape 可知用一般过去时倒装 did people realize。",
+    "ielts_upgrade": "Few observers anticipated the profound extent to which automation would restructure the labor market."
+  },
+  {
+    "id": "ie-exp-09",
+    "stage": "ielts",
+    "category": "分词与独立结构",
+    "topic": "Compared with 过去分词作状语",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " with traditional print media, online platforms update information almost instantaneously.", "role": "normal" }
+    ],
+    "options": ["Comparing", "Compared", "To compare", "Having compared"],
+    "answer": 1,
+    "rule": "主句主语 online platforms 与 compare 为被动关系（线上平台被拿来与传统纸媒对比），Task 1/2 常用 Compared with...。",
+    "explanation": "线上平台“被对比”，用过去分词 Compared。",
+    "ielts_upgrade": "Relative to conventional print outlets, digital platforms disseminate updates virtually instantaneously."
+  },
+  {
+    "id": "ie-exp-10",
+    "stage": "ielts",
+    "category": "分词与独立结构",
+    "topic": "Given that 引导前提条件",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " urban populations are aging rapidly, healthcare funding must be expanded.", "role": "normal" }
+    ],
+    "options": ["Giving", "Given that", "To give", "Having given"],
+    "answer": 1,
+    "rule": "Given that + 完整从句（鉴于；考虑到），是雅思写作极为常见的因果/前提引导结构。",
+    "explanation": "后接完整句子 urban populations are aging rapidly，用 Given that。",
+    "ielts_upgrade": "In light of the rapid demographic aging in urban centers, public healthcare budgets warrant substantial expansion."
+  },
+  {
+    "id": "ie-exp-11",
+    "stage": "ielts",
+    "category": "分词与独立结构",
+    "topic": "现在分词作结果状语（thereby doing）",
+    "sentence_parts": [
+      { "text": "Remote work eliminates daily commuting, thereby ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " employees' overall stress levels.", "role": "normal" }
+    ],
+    "options": ["reduces", "reduced", "reducing", "to reduce"],
+    "answer": 2,
+    "rule": "主句结束后用“逗号 + (thereby) + doing”作自然结果状语，是 Task 2 论证逻辑衔接利器。",
+    "explanation": "eliminates 是谓语，后面用 thereby reducing 表示“从而降低了……”。",
+    "ielts_upgrade": "Telecommuting obviates the daily commute, thereby substantially alleviating occupational stress among staff."
+  },
+  {
+    "id": "ie-exp-12",
+    "stage": "ielts",
+    "category": "分词与独立结构",
+    "topic": "Provided that 条件状语",
+    "sentence_parts": [
+      { "text": "Tourism can boost local economies, ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " it is managed in a sustainable manner.", "role": "normal" }
+    ],
+    "options": ["unless", "provided that", "despite", "whereas"],
+    "answer": 1,
+    "rule": "provided that / on condition that 表示“前提是；只要”，比普通的 if 更具学术正式感。",
+    "explanation": "“旅游业能够促进当地经济，前提是它得到可持续管理”，选 provided that。",
+    "ielts_upgrade": "Tourism can serve as a potent economic catalyst, provided that rigorous sustainability safeguards are maintained."
+  },
+  {
+    "id": "ie-exp-13",
+    "stage": "ielts",
+    "category": "学术虚拟与情态",
+    "topic": "Were it not for 倒装虚拟",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " government subsidies, many small museums would be unable to survive.", "role": "normal" }
+    ],
+    "options": ["If it isn't", "Were it not for", "Had it not", "Was it not for"],
+    "answer": 1,
+    "rule": "省略 if 的倒装虚拟条件句：Were it not for + 名词 = If it were not for...（要不是……）。",
+    "explanation": "主句是 would be unable（对现在虚拟），倒装省略 if 应为 Were it not for。",
+    "ielts_upgrade": "Without sustained state patronage, numerous regional museums would struggle to remain financially viable."
+  },
+  {
+    "id": "ie-exp-14",
+    "stage": "ielts",
+    "category": "学术虚拟与情态",
+    "topic": "It is imperative that + (should) be done",
+    "sentence_parts": [
+      { "text": "It is imperative that stricter data privacy laws ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " without delay.", "role": "normal" }
+    ],
+    "options": ["are enacted", "be enacted", "will be enacted", "enacted"],
+    "answer": 1,
+    "rule": "It is imperative / essential / vital that + 主语 + (should) + 动词原形，被动即 (should) be done。",
+    "explanation": "imperative 引导的虚拟语气，被动语态省略 should 后直接用 be enacted。",
+    "ielts_upgrade": "It is of utmost urgency that comprehensive data-protection statutes be instituted promptly."
+  },
+  {
+    "id": "ie-exp-15",
+    "stage": "ielts",
+    "category": "学术虚拟与情态",
+    "topic": "Had + 主语 + done 倒装虚拟",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " earlier, the coastal town could have minimized the flood damage.", "role": "normal" }
+    ],
+    "options": [
+      "If the dam built",
+      "Had the dam been built",
+      "Were the dam built",
+      "Should the dam be built"
+    ],
+    "answer": 1,
+    "rule": "对过去虚拟的条件句省略 if 后，将 Had 提前至主语前；且 dam 与 build 为被动关系，用 Had the dam been built。",
+    "explanation": "could have minimized 表明是对过去虚拟，且大坝“被修建”，选 Had the dam been built。",
+    "ielts_upgrade": "If the flood barrier had been constructed earlier, the coastal municipality would have sustained far less damage."
+  },
+  {
+    "id": "ie-exp-16",
+    "stage": "ielts",
+    "category": "学术衔接与对比",
+    "topic": "Whereas 学术对比（Task 1 & 2）",
+    "sentence_parts": [
+      { "text": "Spending on healthcare rose steadily over the decade, ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " investment in defence experienced a sharp decline.", "role": "normal" }
+    ],
+    "options": ["however", "whereas", "therefore", "moreover"],
+    "answer": 1,
+    "rule": "whereas 是从属连词，可直接用逗号连接两个完整对比分句；however 是副词，不能仅靠逗号连接两个完整句子。",
+    "explanation": "逗号前后均为完整分句，且表示鲜明对比，必须用连词 whereas。",
+    "ielts_upgrade": "Healthcare expenditure climbed steadily across the ten-year span, whereas defense outlays contracted markedly."
+  },
+  {
+    "id": "ie-exp-17",
+    "stage": "ielts",
+    "category": "学术衔接与对比",
+    "topic": "Notwithstanding / Despite + 名词短语",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " the undeniable convenience of online shopping, physical stores still offer irreplaceable social experiences.", "role": "normal" }
+    ],
+    "options": ["Although", "Even though", "Notwithstanding", "However"],
+    "answer": 2,
+    "rule": "Notwithstanding（尽管）为介词，后接名词短语（the undeniable convenience...）；although / even though 后需接完整从句。",
+    "explanation": "空白后为名词短语，选介词 Notwithstanding。",
+    "ielts_upgrade": "Despite the indisputable convenience of e-commerce, brick-and-mortar retailers continue to provide irreplaceable tactile and social value."
+  },
+  {
+    "id": "ie-exp-18",
+    "stage": "ielts",
+    "category": "学术衔接与对比",
+    "topic": "However + 形容词 + 主谓（无论多么……）",
+    "sentence_parts": [
+      { "text": "______", "role": "blank" },
+      { "text": " tempting fast food may appear, excessive consumption poses serious health risks.", "role": "normal" }
+    ],
+    "options": ["Whatever", "However", "Although", "No matter"],
+    "answer": 1,
+    "rule": "However + 形容词/副词 + 主语 + 谓语，意为“无论多么……”；No matter 后需接 how。",
+    "explanation": "空白处直接修饰形容词 tempting，选 However。",
+    "ielts_upgrade": "Regardless of how appealing convenience foods may seem, habitual overconsumption entails severe health hazards."
+  },
+  {
+    "id": "ie-exp-19",
+    "stage": "ielts",
+    "category": "学术衔接与对比",
+    "topic": "lest / in case 引导预防目的从句",
+    "sentence_parts": [
+      { "text": "Researchers should double-check all raw data ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " minor calculation errors distort the final conclusion.", "role": "normal" }
+    ],
+    "options": ["in case", "so that", "unless", "although"],
+    "answer": 0,
+    "rule": "in case（以防万一）引导从句说明防范可能发生的不利情况。",
+    "explanation": "核对原始数据“以防”微小计算错误扭曲最终结论，选 in case。",
+    "ielts_upgrade": "Investigators ought to verify all primary figures thoroughly lest minor arithmetic discrepancies skew the findings."
+  },
+  {
+    "id": "ie-exp-20",
+    "stage": "ielts",
+    "category": "学术衔接与对比",
+    "topic": "not so much A as B（与其说是 A 不如说是 B）",
+    "sentence_parts": [
+      { "text": "The issue lies not so much in a lack of funding ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " in inefficient resource allocation.", "role": "normal" }
+    ],
+    "options": ["than", "as", "but", "like"],
+    "answer": 1,
+    "rule": "固定学术搭配 not so much A as B，意为“与其说是 A，不如说是 B”。",
+    "explanation": "固定结构 not so much...as...，选 as。",
+    "ielts_upgrade": "The bottleneck stems less from insufficient capital than from suboptimal allocation of existing resources."
+  },
+  {
+    "id": "ie-exp-21",
+    "stage": "ielts",
+    "category": "Task 1 图表句型",
+    "topic": "account for / constitute（占据比例）",
+    "sentence_parts": [
+      { "text": "In 2020, renewable sources ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " nearly 40% of the country's total electricity generation.", "role": "normal" }
+    ],
+    "options": ["accounted for", "made up of", "consisted", "occupied for"],
+    "answer": 0,
+    "rule": "account for + 百分比（占……比例）；be made up of / consist of 表示“由……组成”，主语为整体。",
+    "explanation": "可再生能源占总发电量的近 40%，且 2020 为过去时，选 accounted for。",
+    "ielts_upgrade": "By 2020, renewables constituted roughly two-fifths of the nation's aggregate power output."
+  },
+  {
+    "id": "ie-exp-22",
+    "stage": "ielts",
+    "category": "Task 1 图表句型",
+    "topic": "outnumber / exceed（数量超过）",
+    "sentence_parts": [
+      { "text": "By 2015, the number of female graduates ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " that of male graduates by a significant margin.", "role": "normal" }
+    ],
+    "options": ["exceeded", "was exceeded", "surpassed to", "had been rose"],
+    "answer": 0,
+    "rule": "exceed / surpass / outnumber 为及物动词，直接接宾语，不加介词 to。",
+    "explanation": "女生人数“大幅超过”男生人数，主动关系且及物，选 exceeded。",
+    "ielts_upgrade": "By 2015, female degree holders substantially outnumbered their male counterparts."
+  },
+  {
+    "id": "ie-exp-23",
+    "stage": "ielts",
+    "category": "Task 1 图表句型",
+    "topic": "witness / experience（某年份经历了……变化）",
+    "sentence_parts": [
+      { "text": "The period between 2010 and 2020 ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " a dramatic surge in e-commerce sales.", "role": "normal" }
+    ],
+    "options": ["witnessed", "happened", "occurred", "was witnessed"],
+    "answer": 0,
+    "rule": "用时间段或地点作主语 + witness / experience / see + 趋势名词，是雅思 Task 1 高分拟人句型。",
+    "explanation": "“2010 至 2020 年间见证了电商销售额的激增”，主动语态 witnessed。",
+    "ielts_upgrade": "The decade spanning 2010 to 2020 saw an exponential expansion in online retail revenue."
+  },
+  {
+    "id": "ie-exp-24",
+    "stage": "ielts",
+    "category": "Task 1 图表句型",
+    "topic": "倍数表达（twice as high as）",
+    "sentence_parts": [
+      { "text": "Average housing prices in City A were almost twice ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " those in City B.", "role": "normal" }
+    ],
+    "options": ["higher as", "as high as", "so high as", "more high than"],
+    "answer": 1,
+    "rule": "倍数表达：倍数 + as + 形容词原级 + as... 或 倍数 + 比较级 + than...。",
+    "explanation": "twice as high as（是……的两倍高），注意不能把 higher 和 as 混用。",
+    "ielts_upgrade": "Property values in Metropolis A stood at nearly double the level recorded in City B."
+  },
+  {
+    "id": "ie-exp-25",
+    "stage": "ielts",
+    "category": "Task 1 图表句型",
+    "topic": "reach a peak of / level off at",
+    "sentence_parts": [
+      { "text": "After reaching a peak of 85%, the employment rate ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " around 80% for the rest of the decade.", "role": "normal" }
+    ],
+    "options": ["leveled off", "fluctuated to", "peaked down", "plummeted"],
+    "answer": 0,
+    "rule": "level off / plateau at/around... 表示“在……水平趋于平稳”。",
+    "explanation": "由 for the rest of the decade 与 around 80% 可知是在 80% 左右保持平稳，选 leveled off。",
+    "ielts_upgrade": "Following a zenith of 85%, employment stabilized at approximately 80% throughout the remainder of the decade."
+  },
+  {
+    "id": "ie-exp-26",
+    "stage": "ielts",
+    "category": "学术主谓与指代",
+    "topic": "that / those 替代前文同类名词避免重复",
+    "sentence_parts": [
+      { "text": "The air quality in rural districts is generally superior to ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " of densely populated cities.", "role": "normal" }
+    ],
+    "options": ["it", "that", "one", "those"],
+    "answer": 1,
+    "rule": "比较结构中指代前文不可数名词或单数可数名词（the air quality）时用 that；指代复数名词用 those。",
+    "explanation": "air quality 为不可数名词，用 that 指代“密集城市的空气质量”。",
+    "ielts_upgrade": "Ambient air purity in countryside regions markedly surpasses that observed in congested metropolises."
+  },
+  {
+    "id": "ie-exp-27",
+    "stage": "ielts",
+    "category": "学术主谓与指代",
+    "topic": "A growing body of evidence 谓语单复数",
+    "sentence_parts": [
+      { "text": "A growing body of scientific evidence ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " that sleep deprivation impairs cognitive performance.", "role": "normal" }
+    ],
+    "options": ["suggest", "suggests", "are suggesting", "have suggested"],
+    "answer": 1,
+    "rule": "evidence 为不可数名词，且中心词 body 为单数，谓语动词必须用单数 suggests。",
+    "explanation": "“越来越多的科学证据表明……”，主语为单数概念，选 suggests。",
+    "ielts_upgrade": "Accumulating empirical research consistently demonstrates that chronic sleep loss compromises cognitive functioning."
+  },
+  {
+    "id": "ie-exp-28",
+    "stage": "ielts",
+    "category": "学术主谓与指代",
+    "topic": "The percentage of + 复数名词（单数谓语）",
+    "sentence_parts": [
+      { "text": "The proportion of commuters using bicycles ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " steadily over the past five years.", "role": "normal" }
+    ],
+    "options": ["have risen", "has risen", "are rising", "rise"],
+    "answer": 1,
+    "rule": "the proportion / percentage of + 复数名词作主语时，中心词是比例（单数），谓语用单数；over the past five years 用现在完成时。",
+    "explanation": "主语中心词是 The proportion，时间状语是过去五年来，选 has risen。",
+    "ielts_upgrade": "The share of urban commuters opting for cycling has climbed steadily over the preceding five-year span."
+  },
+  {
+    "id": "ie-exp-29",
+    "stage": "ielts",
+    "category": "学术主谓与指代",
+    "topic": "动名词短语作主语用单数谓语",
+    "sentence_parts": [
+      { "text": "Implementing stricter penalties for littering ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " widely regarded as an effective deterrent.", "role": "normal" }
+    ],
+    "options": ["are", "is", "were", "have been"],
+    "answer": 1,
+    "rule": "单个动名词短语（Implementing...）作主语时，谓语动词一律用单数。",
+    "explanation": "虽然宾语 penalties 是复数，但主语是 Implementing... 这件事，故用 is。",
+    "ielts_upgrade": "Enforcing heavier fines for public littering serves as an effective behavioral deterrent."
+  },
+  {
+    "id": "ie-exp-30",
+    "stage": "ielts",
+    "category": "学术固定结构",
+    "topic": "enable / allow + sb. + to do",
+    "sentence_parts": [
+      { "text": "High-speed internet ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " students in remote villages to access top-tier educational resources.", "role": "normal" }
+    ],
+    "options": ["makes", "enables", "lets", "prevents"],
+    "answer": 1,
+    "rule": "enable sb. to do sth.（使某人能够做某事）是雅思写作高频高分动词；make/let 后不带 to。",
+    "explanation": "后接宾语再接带 to 不定式 to access，选 enables。",
+    "ielts_upgrade": "Broadband connectivity empowers pupils in isolated rural communities to tap into premier educational materials."
+  },
+  {
+    "id": "ie-exp-31",
+    "stage": "ielts",
+    "category": "学术固定结构",
+    "topic": "attribute A to B（把 A 归因于 B）",
+    "sentence_parts": [
+      { "text": "Economists largely attribute the rapid recovery ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " sustained consumer confidence.", "role": "normal" }
+    ],
+    "options": ["for", "with", "to", "by"],
+    "answer": 2,
+    "rule": "固定搭配 attribute A to B（把 A 归因于 B）；被动为 A is attributed to B。",
+    "explanation": "“经济学家将快速复苏主要归因于持续的消费信心”，介词用 to。",
+    "ielts_upgrade": "Financial analysts predominantly ascribe the swift rebound to resilient consumer confidence."
+  },
+  {
+    "id": "ie-exp-32",
+    "stage": "ielts",
+    "category": "学术固定结构",
+    "topic": "be conducive to + 名词/doing",
+    "sentence_parts": [
+      { "text": "A well-structured curriculum is highly conducive ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " critical thinking skills.", "role": "normal" }
+    ],
+    "options": ["for", "to developing", "to develop", "with"],
+    "answer": 1,
+    "rule": "be conducive to（有助于……）中的 to 是介词，后接名词或动名词（doing）。",
+    "explanation": "to 为介词，后面接动名词 developing，选 to developing。",
+    "ielts_upgrade": "A thoughtfully designed syllabus strongly fosters the cultivation of analytical reasoning."
+  },
+  {
+    "id": "ie-exp-33",
+    "stage": "ielts",
+    "category": "学术固定结构",
+    "topic": "at the expense of（以……为代价）",
+    "sentence_parts": [
+      { "text": "Economic expansion should never be pursued ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " ecological sustainability.", "role": "normal" }
+    ],
+    "options": ["at the expense of", "in favor of", "on behalf of", "in terms of"],
+    "answer": 0,
+    "rule": "at the expense of（以牺牲……为代价）是雅思环境与社会类议论文核心短语。",
+    "explanation": "“经济增长绝不应以牺牲生态可持续性为代价”，选 at the expense of。",
+    "ielts_upgrade": "Industrial growth ought never to be achieved to the detriment of long-term ecological balance."
+  },
+  {
+    "id": "ie-exp-34",
+    "stage": "ielts",
+    "category": "学术固定结构",
+    "topic": "play a pivotal role in",
+    "sentence_parts": [
+      { "text": "Early childhood education plays a pivotal role ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " shaping lifelong learning habits.", "role": "normal" }
+    ],
+    "options": ["on", "at", "in", "for"],
+    "answer": 2,
+    "rule": "play a crucial/pivotal/vital role in (doing) sth. 在……中起关键作用。",
+    "explanation": "固定介词搭配 in，选 in。",
+    "ielts_upgrade": "Foundational early education is instrumental in cultivating enduring study habits."
+  },
+  {
+    "id": "ie-exp-35",
+    "stage": "ielts",
+    "category": "学术固定结构",
+    "topic": "far from + 形容词/doing（远非……）",
+    "sentence_parts": [
+      { "text": "Technological automation is ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " eliminating all human jobs; rather, it creates new roles.", "role": "normal" }
+    ],
+    "options": ["far from", "close to", "bound to", "liable to"],
+    "answer": 0,
+    "rule": "be far from + doing / adj.（远非……；绝非……），用于雅思反驳绝对化观点。",
+    "explanation": "后半句 rather, it creates new roles 转折说明“远非消灭所有人类工作”，选 far from。",
+    "ielts_upgrade": "Rather than rendering human labor obsolete, automation consistently generates novel occupational niches."
+  },
+  {
+    "id": "ie-exp-36",
+    "stage": "ielts",
+    "category": "学术固定结构",
+    "topic": "it is no exaggeration to say that",
+    "sentence_parts": [
+      { "text": "It is no exaggeration to say ", "role": "normal" },
+      { "text": "______", "role": "blank" },
+      { "text": " clean water is the foundation of public health.", "role": "normal" }
+    ],
+    "options": ["what", "that", "which", "whether"],
+    "answer": 1,
+    "rule": "It is no exaggeration to say that...（毫不夸张地说……）中 that 引导宾语从句，从句结构完整。",
+    "explanation": "clean water is the foundation of public health 为完整陈述句，选 that。",
+    "ielts_upgrade": "It is scarcely an overstatement to assert that potable water underpins societal well-being."
+  }
+]

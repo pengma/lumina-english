@@ -1,0 +1,855 @@
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Loader2, Shuffle, RotateCcw, Award, Sparkles, Volume2, Square } from "lucide-react";
+import { prefetchEnglish, speakEnglish, stopSpeaking, type EnglishAccent } from "@/lib/speech";
+import { SEED_READING_PASSAGE } from "@/data/seed";
+import {
+  clearCloudMasteredIds,
+  fetchCloudMasteredIds,
+  fetchReadingByStage,
+  recordWrongQuestion,
+  upsertCloudMasteredIds,
+} from "@/lib/repository";
+import {
+  addMasteredIds,
+  getMasteredIds,
+  getModulePrefs,
+  pickRandomItems,
+  resetMasteredIds,
+  saveModulePrefs,
+} from "@/lib/mastery";
+import { useLearning } from "@/context/LearningContext";
+import type { DataSource, ReadingParagraph, ReadingPassage, SavedWord } from "@/types/learning";
+
+const READING_TARGETS = [1, 2, 3, 5];
+
+export default function ReadingPage() {
+  const { user, stage, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
+
+  const [allPassages, setAllPassages] = useState<ReadingPassage[]>([SEED_READING_PASSAGE]);
+  const [sessionPassages, setSessionPassages] = useState<ReadingPassage[]>([SEED_READING_PASSAGE]);
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [source, setSource] = useState<DataSource>("seed");
+  const [loading, setLoading] = useState(true);
+
+  const [dailyTarget, setDailyTarget] = useState(1);
+  const [includeMastered, setIncludeMastered] = useState(false);
+  const [masteredIds, setMasteredIds] = useState<string[]>([]);
+
+  const [showGrammar, setShowGrammar] = useState(false);
+  const [activeWord, setActiveWord] = useState<SavedWord | null>(null);
+  const [answers, setAnswers] = useState<Record<string | number, number>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [highlightedEv, setHighlightedEv] = useState<string | null>(null);
+
+  const [isReadingArticle, setIsReadingArticle] = useState(false);
+  const [activeParaId, setActiveParaId] = useState<string | null>(null);
+  const [readStep, setReadStep] = useState<{ current: number; total: number } | null>(null);
+  const [readAccent, setReadAccent] = useState<EnglishAccent>("en-US");
+  const [isAiMode, setIsAiMode] = useState(false);
+  const [aiModelName, setAiModelName] = useState<string | null>(null);
+  const [hasSavedAiDraft, setHasSavedAiDraft] = useState(false);
+  const [aiDraftHint, setAiDraftHint] = useState<string | null>(null);
+  const [showAiGen, setShowAiGen] = useState(false);
+  const [aiTopic, setAiTopic] = useState("");
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiGenError, setAiGenError] = useState<string | null>(null);
+  const [aiExplanations, setAiExplanations] = useState<Record<string, string>>({});
+  const [loadingAiQ, setLoadingAiQ] = useState<Record<string, boolean>>({});
+
+  const aiDraftKey = `lumina_ai_reading_draft_${user?.id || "guest"}_${stage}`;
+  const readActiveRef = useRef(false);
+  const readTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const buildSession = useCallback(
+    (list: ReadingPassage[], target: number, includeOld: boolean) => {
+      const mIds = getMasteredIds("reading", user?.id, stage);
+      setMasteredIds(mIds);
+      const mSet = new Set(mIds);
+      const pool = includeOld ? list : list.filter((p) => !mSet.has(p.id));
+      const picked = pickRandomItems(pool, target);
+      setSessionPassages(picked);
+      setSelectedIdx(0);
+      setAnswers({});
+      setSubmitted(false);
+      setHighlightedEv(null);
+      setActiveWord(null);
+      setAiExplanations({});
+      setLoadingAiQ({});
+      setIsAiMode(false);
+      setAiDraftHint(null);
+    },
+    [user?.id, stage]
+  );
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(aiDraftKey);
+      if (raw) {
+        const draft = JSON.parse(raw) as { passages?: ReadingPassage[] };
+        setHasSavedAiDraft(Array.isArray(draft.passages) && draft.passages.length > 0);
+      } else {
+        setHasSavedAiDraft(false);
+      }
+    } catch {
+      setHasSavedAiDraft(false);
+    }
+  }, [aiDraftKey]);
+
+  useEffect(() => {
+    let active = true;
+    const prefs = getModulePrefs("reading", 1, user?.id);
+    setDailyTarget(prefs.dailyTarget);
+    setIncludeMastered(prefs.includeMastered);
+    setLoading(true);
+
+    Promise.all([
+      fetchReadingByStage(stage),
+      user?.id ? fetchCloudMasteredIds(user.id, "reading", stage) : Promise.resolve([]),
+    ]).then(([{ passages: list, source: src }, cloudIds]) => {
+      if (!active) return;
+      if (user?.id) {
+        if (cloudIds.length > 0) {
+          addMasteredIds("reading", cloudIds, user.id, stage);
+        }
+        const localIds = getMasteredIds("reading", user.id, stage);
+        const cloudSet = new Set(cloudIds);
+        const missingInCloud = localIds.filter((id) => !cloudSet.has(id));
+        if (missingInCloud.length > 0) {
+          void upsertCloudMasteredIds(user.id, "reading", stage, missingInCloud);
+        }
+      }
+      setAllPassages(list);
+      setSource(src);
+      buildSession(list, prefs.dailyTarget, prefs.includeMastered);
+      setLoading(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [stage, user?.id, buildSession]);
+
+  const handleTargetChange = (val: number) => {
+    setDailyTarget(val);
+    saveModulePrefs("reading", { dailyTarget: val, includeMastered }, user?.id);
+    buildSession(allPassages, val, includeMastered);
+  };
+
+  const handleToggleInclude = () => {
+    const next = !includeMastered;
+    setIncludeMastered(next);
+    saveModulePrefs("reading", { dailyTarget, includeMastered: next }, user?.id);
+    buildSession(allPassages, dailyTarget, next);
+  };
+
+  const handleResetAll = () => {
+    resetMasteredIds("reading", user?.id, stage);
+    if (user?.id) {
+      void clearCloudMasteredIds(user.id, "reading", stage);
+    }
+    setIncludeMastered(false);
+    saveModulePrefs("reading", { dailyTarget, includeMastered: false }, user?.id);
+    buildSession(allPassages, dailyTarget, false);
+  };
+
+  const totalCount = allPassages.length;
+  const masteredCount = masteredIds.filter((id) => allPassages.some((p) => p.id === id)).length;
+  const masteryPct = totalCount > 0 ? Math.min(100, Number(((masteredCount / totalCount) * 100).toFixed(1))) : 0;
+  const allMastered = totalCount > 0 && masteredCount >= totalCount;
+
+  const passage = sessionPassages[selectedIdx];
+  const letters = ["A", "B", "C", "D"];
+  const correctCount = passage ? passage.questions.filter((q) => answers[q.id] === q.answer).length : 0;
+
+  const stopArticleReading = useCallback(() => {
+    if (readTimerRef.current) {
+      clearTimeout(readTimerRef.current);
+      readTimerRef.current = null;
+    }
+    readActiveRef.current = false;
+    stopSpeaking();
+    setIsReadingArticle(false);
+    setActiveParaId(null);
+    setReadStep(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopArticleReading();
+    };
+  }, [stopArticleReading, selectedIdx, stage]);
+
+  const startArticleReading = () => {
+    if (!passage) return;
+    setReadingStarted();
+    stopArticleReading();
+
+    const chunks: Array<{ paraId: string; text: string }> = [];
+    for (const para of passage.paragraphs) {
+      const sentences = para.text
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const s of sentences) {
+        if (s.length <= 280) {
+          chunks.push({ paraId: para.id, text: s });
+        } else {
+          const parts = s.match(/[^,;]+[,;]?/g) || [s];
+          for (const pt of parts) {
+            const clean = pt.trim();
+            if (clean) chunks.push({ paraId: para.id, text: clean });
+          }
+        }
+      }
+    }
+    if (chunks.length === 0) return;
+
+    readActiveRef.current = true;
+    setIsReadingArticle(true);
+
+    const playChunk = (idx: number) => {
+      if (!readActiveRef.current || idx >= chunks.length) {
+        stopArticleReading();
+        return;
+      }
+      const item = chunks[idx];
+      const nextItem = chunks[idx + 1];
+      if (nextItem) {
+        prefetchEnglish(nextItem.text, readAccent);
+      }
+      setActiveParaId(item.paraId);
+      setReadStep({ current: idx + 1, total: chunks.length });
+      speakEnglish(item.text, readAccent, {
+        rate: 0.98,
+        onEnd: () => {
+          if (!readActiveRef.current) return;
+          const pauseMs = nextItem && nextItem.paraId !== item.paraId ? 260 : 60;
+          readTimerRef.current = setTimeout(() => {
+            playChunk(idx + 1);
+          }, pauseMs);
+        },
+      });
+    };
+    playChunk(0);
+  };
+
+  const handleClickAiButton = () => {
+    setAiGenError(null);
+    if (!isAiMode) {
+      try {
+        const raw = localStorage.getItem(aiDraftKey);
+        if (raw) {
+          const draft = JSON.parse(raw) as { passages?: ReadingPassage[]; model?: string };
+          if (Array.isArray(draft.passages) && draft.passages.length > 0) {
+            stopArticleReading();
+            setSessionPassages(draft.passages);
+            setSelectedIdx(0);
+            setAnswers({});
+            setSubmitted(false);
+            setHighlightedEv(null);
+            setActiveWord(null);
+            setAiExplanations({});
+            setLoadingAiQ({});
+            setIsAiMode(true);
+            setAiModelName(draft.model || null);
+            setAiDraftHint(`已优先恢复上次未完成的 AI 阅读（共 ${draft.passages.length} 篇），帮你节省 Token`);
+            setShowAiGen(true);
+            return;
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    setAiDraftHint(null);
+    setShowAiGen((v) => !v);
+  };
+
+  const handleGenerateAiReading = async () => {
+    if (generatingAi) return;
+    setGeneratingAi(true);
+    setAiGenError(null);
+    setAiDraftHint(null);
+    try {
+      const res = await fetch("/api/ai/generate-reading", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage, topic: aiTopic, count: dailyTarget }),
+      });
+      const data = await res.json();
+      const generated: ReadingPassage[] = Array.isArray(data.passages)
+        ? data.passages
+        : data.passage
+        ? [data.passage]
+        : [];
+      if (!res.ok || generated.length === 0) {
+        setAiGenError(data.error || "AI 出题失败，请重试");
+        return;
+      }
+      stopArticleReading();
+      setSessionPassages(generated);
+      setIsAiMode(true);
+      setAiModelName(data.model || null);
+      setSelectedIdx(0);
+      setAnswers({});
+      setSubmitted(false);
+      setHighlightedEv(null);
+      setActiveWord(null);
+      setAiExplanations({});
+      setLoadingAiQ({});
+      setShowAiGen(false);
+      setHasSavedAiDraft(true);
+      try {
+        localStorage.setItem(
+          aiDraftKey,
+          JSON.stringify({ passages: generated, submittedIds: [], model: data.model || null })
+        );
+      } catch {
+        // ignore
+      }
+    } catch {
+      setAiGenError("网络异常，AI 出题失败");
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
+
+  const askAiQuestionExplain = async (q: ReadingPassage["questions"][number]) => {
+    if (!passage) return;
+    const key = String(q.id);
+    setLoadingAiQ((prev) => ({ ...prev, [key]: true }));
+    try {
+      const context = passage.paragraphs.map((p) => p.text).join("\n");
+      const chosenIdx = answers[q.id];
+      const res = await fetch("/api/ai/explain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "reading",
+          stage,
+          context,
+          question: q.question,
+          options: q.options,
+          answer: q.options[q.answer],
+          chosen: chosenIdx !== undefined ? q.options[chosenIdx] : undefined,
+        }),
+      });
+      const data = await res.json();
+      setAiExplanations((prev) => ({
+        ...prev,
+        [key]: data.explanation || data.error || q.explanation,
+      }));
+    } catch {
+      setAiExplanations((prev) => ({ ...prev, [key]: q.explanation }));
+    } finally {
+      setLoadingAiQ((prev) => ({ ...prev, [key]: false }));
+    }
+  };
+
+  const locate = (evId: string) => {
+    setHighlightedEv(evId);
+    document.getElementById(evId)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
+  const renderAnnotatedText = (text: string, para: ReadingParagraph, currentPassage: ReadingPassage) => {
+    const dictWords = Object.keys(currentPassage.dictionary);
+    const renderWords = (chunk: string, keyPrefix: string) => {
+      if (dictWords.length === 0) return chunk;
+      const pattern = new RegExp(`\\b(${dictWords.join("|")})\\b`, "gi");
+      const parts = chunk.split(pattern);
+      return parts.map((part, idx) => {
+        const lower = part.toLowerCase();
+        const entry = currentPassage.dictionary[lower];
+        if (entry) {
+          return (
+            <button
+              key={`${keyPrefix}-w-${idx}`}
+              onClick={() => {
+                setReadingStarted();
+                setActiveWord({ word: lower, ipa: entry.ipa, meaning: entry.meaning });
+              }}
+              className="border-b border-dashed border-indigo-400 text-indigo-700 hover:bg-indigo-50"
+            >
+              {part}
+            </button>
+          );
+        }
+        return <React.Fragment key={`${keyPrefix}-t-${idx}`}>{part}</React.Fragment>;
+      });
+    };
+
+    const spans = para.evidence_spans ?? [];
+    if (spans.length === 0) return renderWords(text, para.id);
+
+    let segments: { text: string; evId?: string }[] = [{ text }];
+    for (const sp of spans) {
+      const nextSegments: { text: string; evId?: string }[] = [];
+      for (const seg of segments) {
+        if (seg.evId || !sp.text || !seg.text.includes(sp.text)) {
+          nextSegments.push(seg);
+        } else {
+          const splitIdx = seg.text.indexOf(sp.text);
+          const before = seg.text.slice(0, splitIdx);
+          const after = seg.text.slice(splitIdx + sp.text.length);
+          if (before) nextSegments.push({ text: before });
+          nextSegments.push({ text: sp.text, evId: sp.id });
+          if (after) nextSegments.push({ text: after });
+        }
+      }
+      segments = nextSegments;
+    }
+
+    return segments.map((seg, i) => {
+      const inner = renderWords(seg.text, `${para.id}-${i}`);
+      if (!seg.evId) return <React.Fragment key={i}>{inner}</React.Fragment>;
+      const isEv = highlightedEv === seg.evId;
+      return (
+        <span
+          key={i}
+          id={seg.evId}
+          className={`${isEv ? "rounded bg-yellow-200 px-0.5" : ""} ${
+            showGrammar ? "rounded border-b-2 border-emerald-500 bg-emerald-50 px-0.5" : ""
+          }`}
+        >
+          {inner}
+        </span>
+      );
+    });
+  };
+
+  if (loading) {
+    return (
+      <div className="flex h-full items-center justify-center text-sm text-gray-400">
+        正在随机抽取阅读理解篇目...
+      </div>
+    );
+  }
+
+  if (allMastered && !includeMastered && sessionPassages.length === 0) {
+    return (
+      <div className="mx-auto flex max-w-xl flex-col items-center justify-center px-6 py-20 text-center">
+        <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+          <Award className="h-7 w-7" />
+        </div>
+        <h2 className="text-xl font-semibold text-gray-900">阅读篇目已全部完成（100%）</h2>
+        <p className="mt-2 font-serif text-base italic text-indigo-600">
+          &ldquo;Well done! Deep reading builds lasting comprehension.&rdquo;
+        </p>
+        <p className="mt-2 text-xs text-gray-500">
+          你已完成本阶段全部 {totalCount} 篇阅读理解。可重置进度重新阅读，或勾选「包含已读篇目」。
+        </p>
+        <div className="mt-6 flex gap-3">
+          <button
+            onClick={handleResetAll}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+          >
+            <RotateCcw className="h-4 w-4" />
+            重新开始学习
+          </button>
+          <button
+            onClick={handleToggleInclude}
+            className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
+          >
+            抽取已读篇目
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!passage) return null;
+
+  return (
+    <div className="grid h-full lg:grid-cols-[1.15fr_0.85fr]">
+      {/* Left: Article */}
+      <article className="overflow-y-auto border-r border-gray-200 bg-white px-7 py-6 lg:px-10">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/"
+              className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            >
+              ← 返回首页
+            </Link>
+            <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+              <span className="px-2 text-gray-400">篇数</span>
+              {READING_TARGETS.map((num) => (
+                <button
+                  key={num}
+                  onClick={() => handleTargetChange(num)}
+                  className={`rounded-md px-2 py-0.5 font-mono font-medium ${
+                    dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+                  }`}
+                >
+                  {num}
+                </button>
+              ))}
+            </div>
+            {sessionPassages.length > 1 && (
+              <select
+                value={selectedIdx}
+                onChange={(e) => {
+                  setSelectedIdx(Number(e.target.value));
+                  setAnswers({});
+                  setSubmitted(false);
+                  setHighlightedEv(null);
+                  setActiveWord(null);
+                }}
+                className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700"
+              >
+                {sessionPassages.map((p, idx) => (
+                  <option key={p.id} value={idx}>
+                    篇目 {idx + 1}：{p.title.slice(0, 24)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex overflow-hidden rounded-full border border-gray-200 bg-[#f7f7f8] text-xs">
+              {(["en-US", "en-GB"] as const).map((a) => (
+                <button
+                  key={a}
+                  onClick={() => setReadAccent(a)}
+                  className={`px-2.5 py-1 font-medium ${
+                    readAccent === a ? "bg-white text-gray-900" : "text-gray-500"
+                  }`}
+                >
+                  {a === "en-US" ? "美音" : "英音"}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={() => (isReadingArticle ? stopArticleReading() : startArticleReading())}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                isReadingArticle
+                  ? "border-rose-400 bg-rose-50 text-rose-700"
+                  : "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/70"
+              }`}
+            >
+              {isReadingArticle ? (
+                <>
+                  <Square className="h-3 w-3 fill-current" />
+                  <span>
+                    停止朗读{readStep ? ` (${readStep.current}/${readStep.total})` : ""}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>一键朗读全文</span>
+                </>
+              )}
+            </button>
+
+            <button
+              onClick={() => setShowGrammar((v) => !v)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                showGrammar
+                  ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                  : "border-gray-200 text-gray-600 hover:bg-gray-50"
+              }`}
+            >
+              {showGrammar ? "✓ 长难句拆解已开启" : "开启长难句结构拆解"}
+            </button>
+          </div>
+        </div>
+
+        {/* Mastery Progress Bar */}
+        <div className="mb-5 rounded-xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-2.5 text-xs">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-gray-800">
+              阅读总进度：{masteredCount} / {totalCount} 篇（<span className="text-indigo-600">{masteryPct}%</span>）
+            </span>
+            <div className="flex items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
+                <input
+                  type="checkbox"
+                  checked={includeMastered}
+                  onChange={handleToggleInclude}
+                  className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
+                />
+                <span>包含已读篇目</span>
+              </label>
+              <button
+                onClick={() => buildSession(allPassages, dailyTarget, includeMastered)}
+                className="inline-flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
+              >
+                <Shuffle className="h-3 w-3" />
+                换一篇
+              </button>
+              <button
+                onClick={handleClickAiButton}
+                className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/70"
+              >
+                <Sparkles className="h-3 w-3" />
+                {hasSavedAiDraft && !isAiMode ? "继续 AI 阅读" : "AI 出题"}
+              </button>
+            </div>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${masteryPct}%` }} />
+          </div>
+          {showAiGen && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-white p-2">
+              {aiDraftHint && (
+                <p className="w-full text-[11px] font-medium text-emerald-700">{aiDraftHint}</p>
+              )}
+              <input
+                type="text"
+                value={aiTopic}
+                onChange={(e) => setAiTopic(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleGenerateAiReading()}
+                placeholder="可选：输入阅读话题（如：校园科技、环境保护，留空则随机生成）"
+                className="h-8 min-w-[180px] flex-1 rounded-md border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500"
+              />
+              <button
+                onClick={handleGenerateAiReading}
+                disabled={generatingAi}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {generatingAi ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    AI 生成中...
+                  </>
+                ) : isAiMode || hasSavedAiDraft ? (
+                  `重新让 AI 出 ${dailyTarget} 篇`
+                ) : (
+                  `生成 ${dailyTarget} 篇阅读`
+                )}
+              </button>
+              {aiGenError && <p className="w-full text-[11px] text-rose-600">{aiGenError}</p>}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            {passage.kicker}
+          </span>
+          <span className="text-[11px] text-gray-400">
+            · {isAiMode ? "Generated by AI" : source === "supabase" ? "Supabase 云端篇目" : "本地示例篇目"}
+          </span>
+        </div>
+
+        <h1 className="mt-1.5 font-serif text-2xl font-bold leading-snug text-gray-900">
+          {passage.title}
+        </h1>
+        <p className="mt-2 mb-6 text-xs text-gray-400">
+          字数：约 {passage.wordCount} 词 · 建议用时：{passage.estimatedMinutes} 分钟 · 点击虚线词汇可查义并加入生词本
+        </p>
+
+        {activeWord && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs">
+            <div>
+              <strong className="font-serif text-base text-gray-900">{activeWord.word}</strong>{" "}
+              <span className="font-mono text-gray-500">{activeWord.ipa}</span>
+              <span className="ml-2 text-gray-700">{activeWord.meaning}</span>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => addSavedWord(activeWord)}
+                className="rounded-md bg-gray-900 px-2.5 py-1 font-medium text-white"
+              >
+                + 加入生词本
+              </button>
+              <button
+                onClick={() => setActiveWord(null)}
+                className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-gray-600"
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-5 font-serif text-[17px] leading-[1.9] text-gray-800">
+          {passage.paragraphs.map((para) => (
+            <p
+              key={para.id}
+              className={`rounded-xl transition-colors ${
+                activeParaId === para.id ? "bg-indigo-50/55 px-3 py-2 -mx-3" : ""
+              }`}
+            >
+              {renderAnnotatedText(para.text, para, passage)}
+            </p>
+          ))}
+        </div>
+
+        {showGrammar && passage.grammarNotes.length > 0 && (
+          <div className="mt-6 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs leading-relaxed text-emerald-900">
+            <strong>长难句拆解：</strong>
+            {passage.grammarNotes.map((g, i) => (
+              <p key={i}>
+                {i + 1}. <code>{g.sentence}</code> — {g.note}
+              </p>
+            ))}
+          </div>
+        )}
+      </article>
+
+      {/* Right: Questions */}
+      <aside className="overflow-y-auto bg-[#f7f7f8] p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-gray-900">
+              阅读理解题（{passage.questions.length} 题）
+            </h2>
+            <p className="text-xs text-gray-500">
+              {submitted
+                ? `批改完成：答对 ${correctCount} / ${passage.questions.length} 题（本篇已记为完成）`
+                : "选完后点击底部提交批改"}
+            </p>
+          </div>
+          {submitted && (
+            <button
+              onClick={() => {
+                setAnswers({});
+                setSubmitted(false);
+                setHighlightedEv(null);
+              }}
+              className="rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700"
+            >
+              重新作答
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          {passage.questions.map((q) => {
+            const chosen = answers[q.id];
+            return (
+              <div key={q.id} className="rounded-xl border border-gray-200 bg-white p-4">
+                <span className="mb-1.5 inline-block rounded-full border border-gray-200 bg-[#f7f7f8] px-2 py-0.5 text-[11px] text-gray-500">
+                  {q.type}
+                </span>
+                <p className="mb-3 text-sm font-semibold text-gray-900">{q.question}</p>
+                <div className="space-y-2">
+                  {q.options.map((opt, idx) => {
+                    let style = "border-gray-200 bg-white hover:bg-gray-50";
+                    if (!submitted && chosen === idx) style = "border-indigo-500 bg-indigo-50/70";
+                    if (submitted && idx === q.answer) style = "border-emerald-500 bg-emerald-50";
+                    if (submitted && chosen === idx && chosen !== q.answer) style = "border-rose-500 bg-rose-50";
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => {
+                          if (submitted) return;
+                          setReadingStarted();
+                          setAnswers((prev) => ({ ...prev, [q.id]: idx }));
+                        }}
+                        className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2 text-left text-xs transition ${style}`}
+                      >
+                        <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-gray-100 font-semibold text-gray-700">
+                          {letters[idx]}
+                        </span>
+                        <span className="pt-0.5 text-gray-800">{opt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {submitted && (
+                  <div className="mt-3 space-y-2 rounded-lg border-l-2 border-indigo-500 bg-[#f7f7f8] p-3 text-xs text-gray-600">
+                    <p>
+                      <strong>解析：</strong>
+                      {q.explanation}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {q.evidenceId && (
+                        <button
+                          onClick={() => locate(q.evidenceId)}
+                          className="font-semibold text-indigo-600 hover:underline"
+                        >
+                          ⌖ 定位左侧原文依据句
+                        </button>
+                      )}
+                      <button
+                        onClick={() => askAiQuestionExplain(q)}
+                        disabled={loadingAiQ[String(q.id)]}
+                        className="inline-flex items-center gap-1 font-semibold text-violet-700 hover:underline disabled:opacity-50"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        {loadingAiQ[String(q.id)] ? "AI 正在解析..." : "调用 AI 深度解析"}
+                      </button>
+                    </div>
+                    {aiExplanations[String(q.id)] && (
+                      <div className="rounded-md border border-violet-200 bg-white p-2.5 leading-relaxed text-gray-700">
+                        {aiExplanations[String(q.id)]}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {!submitted && passage.questions.length > 0 && (
+          <div className="mt-5 flex justify-end">
+            <button
+              onClick={() => {
+                if (Object.keys(answers).length < passage.questions.length) return;
+                setSubmitted(true);
+                setReadingDone(true);
+                if (isAiMode) {
+                  try {
+                    const raw = localStorage.getItem(aiDraftKey);
+                    if (raw) {
+                      const draft = JSON.parse(raw) as {
+                        passages?: ReadingPassage[];
+                        submittedIds?: string[];
+                        model?: string;
+                      };
+                      const nextIds = Array.from(new Set([...(draft.submittedIds || []), passage.id]));
+                      if (draft.passages && nextIds.length >= draft.passages.length) {
+                        localStorage.removeItem(aiDraftKey);
+                        setHasSavedAiDraft(false);
+                      } else {
+                        localStorage.setItem(
+                          aiDraftKey,
+                          JSON.stringify({ ...draft, submittedIds: nextIds })
+                        );
+                      }
+                    }
+                  } catch {
+                    // ignore
+                  }
+                }
+                const updated = addMasteredIds("reading", [passage.id], user?.id, stage);
+                setMasteredIds(updated);
+                if (user?.id) {
+                  void upsertCloudMasteredIds(user.id, "reading", stage, [passage.id]);
+                  for (const q of passage.questions) {
+                    if (answers[q.id] !== q.answer) {
+                      void recordWrongQuestion(user.id, {
+                        module: "reading",
+                        stage,
+                        itemId: String(q.id),
+                        title: passage.title,
+                        prompt: q.question,
+                        options: q.options,
+                        correctIndex: q.answer,
+                        chosenIndex: answers[q.id],
+                        explanation: q.explanation,
+                      });
+                    }
+                  }
+                }
+              }}
+              disabled={Object.keys(answers).length < passage.questions.length}
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-40"
+            >
+              提交批改
+            </button>
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}
