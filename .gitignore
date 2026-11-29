@@ -6,6 +6,7 @@ node_modules/
 .env.development
 .env.production
 .DS_Store
+.edgeone/
 *.tsbuildinfo
 npm-debug.log*
 yarn-debug.log*
@@ -16,3 +17,14 @@ build
 coverage
 .idea
 .vscode
+
+# Tencent Cloud EdgeOne
+.env
+.edgeone/*
+.tef_dist/*
+
+# WorkBuddy local state
+.workbuddy/applications.yaml
+.workbuddy/memory/
+.wbapp_*.genie
+  

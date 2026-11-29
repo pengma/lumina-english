@@ -136,9 +136,9 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-7 sm:px-6 sm:py-9">
-      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div>
+    <div className="mx-auto w-full max-w-5xl px-3.5 py-5 sm:px-6 sm:py-9">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-7 sm:gap-4">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-xs font-medium text-slate-400">今日学习计划</p>
             <span
@@ -156,7 +156,7 @@ export default function DashboardPage() {
               </span>
             )}
           </div>
-          <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900">
+          <h1 className="mt-1.5 break-words text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
             你好{user ? `，${user.username}` : ""}，今天保持专注节奏
           </h1>
           <p className="mt-1 text-sm text-slate-500">{meta.subtitle}</p>
@@ -170,9 +170,9 @@ export default function DashboardPage() {
       </div>
 
       {/* Daily Progress */}
-      <div className="mb-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-indigo-50/80 via-white to-emerald-50/70 px-6 py-5 shadow-sm">
-        <div className="min-w-[220px] flex-1">
-          <div className="mb-2 flex items-baseline justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-indigo-50/80 via-white to-emerald-50/70 px-4 py-4 shadow-sm sm:mb-7 sm:gap-4 sm:px-6 sm:py-5">
+        <div className="min-w-0 flex-1">
+          <div className="mb-2 flex items-baseline justify-between gap-2">
             <span className="text-sm font-semibold text-slate-900">
               今日五维学习完成度（{doneCount} / {tasks.length}）
             </span>
@@ -185,13 +185,13 @@ export default function DashboardPage() {
             />
           </div>
         </div>
-        <div className="whitespace-nowrap rounded-xl border border-slate-200/70 bg-white/80 px-3.5 py-2 text-xs text-slate-500">
+        <div className="whitespace-nowrap rounded-xl border border-slate-200/70 bg-white/80 px-3 py-1.5 text-xs text-slate-500 sm:px-3.5 sm:py-2">
           连续打卡 <strong className="text-slate-900">{streakDays} 天</strong>
         </div>
       </div>
 
       {/* Tasks */}
-      <div className="mb-3.5 flex items-center justify-between">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-1.5">
         <h2 className="text-[15px] font-semibold text-slate-900">今日学习清单</h2>
         <span className="text-xs text-slate-400">覆盖词汇、语法、阅读、听力、口语五大模块</span>
       </div>

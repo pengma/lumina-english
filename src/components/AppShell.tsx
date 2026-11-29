@@ -130,7 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-slate-50 text-slate-900">
+    <div className="flex h-dvh w-full max-w-full overflow-hidden bg-slate-50 text-slate-900">
       {/* Desktop Sidebar */}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200/80 bg-slate-100/75 px-3.5 py-5 md:flex">
         <div className="mb-5 flex items-center gap-2.5 px-2">
@@ -231,21 +231,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/90 px-3 backdrop-blur-md sm:px-4 md:px-6">
-          <div className="flex min-w-0 items-center gap-2 text-xs text-slate-400 sm:text-sm">
+      <div className="flex w-full min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/80 bg-white/90 px-2.5 backdrop-blur-md sm:gap-2 sm:px-4 md:px-6">
+          <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm">
             <span className="hidden sm:inline">Lumina</span>
             <span className="hidden sm:inline">/</span>
             <strong className="truncate font-semibold text-slate-900">{pageTitle}</strong>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
             <div className="inline-flex rounded-full border border-slate-200/80 bg-slate-100/80 p-0.5">
               {(["zhongkao", "gaokao", "ielts"] as LearningStage[]).map((key) => (
                 <button
                   key={key}
                   onClick={() => setStage(key)}
-                  className={`rounded-full px-2 py-1 text-[11px] font-medium transition sm:px-3 sm:text-xs ${
+                  className={`rounded-full px-1.5 py-1 text-[11px] font-medium transition sm:px-3 sm:text-xs ${
                     stage === key
                       ? "bg-white text-indigo-700 shadow-sm"
                       : "text-slate-500 hover:text-slate-900"
@@ -268,11 +268,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* 移动端/平板端：管理员、生词本与退出登录快捷入口 */}
-            <div className="flex items-center gap-1.5 md:hidden">
+            <div className="flex items-center gap-1 md:hidden">
               {isAdmin && (
                 <Link
                   href="/admin"
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium ${
+                  className={`inline-flex items-center gap-1 rounded-full border p-1.5 text-xs font-medium sm:px-2.5 ${
                     pathname === "/admin"
                       ? "border-indigo-400 bg-indigo-50 text-indigo-700"
                       : "border-gray-200 bg-white text-indigo-600"
@@ -280,12 +280,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   title="管理后台"
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>后台</span>
+                  <span className="hidden sm:inline">后台</span>
                 </Link>
               )}
               <button
                 onClick={() => setDrawerOpen(true)}
-                className="relative inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700"
+                className="relative inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700"
                 title="我的生词本"
               >
                 <Bookmark className="h-3.5 w-3.5 text-indigo-600" />
@@ -309,7 +309,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto overscroll-y-contain bg-slate-50/70">{children}</main>
+        <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70">{children}</main>
 
         {/* Mobile / Tablet Bottom Navigation Bar */}
         <nav
