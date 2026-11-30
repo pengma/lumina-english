@@ -272,15 +272,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {isAdmin && (
                 <Link
                   href="/admin"
-                  className={`inline-flex items-center gap-1 rounded-full border p-1.5 text-xs font-medium sm:px-2.5 ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-semibold ${
                     pathname === "/admin"
                       ? "border-indigo-400 bg-indigo-50 text-indigo-700"
-                      : "border-gray-200 bg-white text-indigo-600"
+                      : "border-indigo-200 bg-indigo-50/70 text-indigo-700"
                   }`}
                   title="管理后台"
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">后台</span>
+                  <span>后台</span>
                 </Link>
               )}
               <button
@@ -314,7 +314,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Mobile / Tablet Bottom Navigation Bar */}
         <nav
           aria-label="移动端底部导航"
-          className="grid shrink-0 grid-cols-7 border-t border-slate-200/80 bg-white/95 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+          className={`grid shrink-0 border-t border-slate-200/80 bg-white/95 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden ${
+            isAdmin ? "grid-cols-8" : "grid-cols-7"
+          }`}
         >
           {NAV_ITEMS.map(({ href, shortLabel, icon: Icon }) => {
             const active = pathname === href;
@@ -340,6 +342,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
+          {isAdmin && (
+            <Link
+              href="/admin"
+              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition ${
+                pathname === "/admin" ? "text-indigo-600" : "text-indigo-500 hover:text-indigo-700"
+              }`}
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>后台</span>
+            </Link>
+          )}
         </nav>
       </div>
 
