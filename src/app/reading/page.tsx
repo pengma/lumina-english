@@ -820,10 +820,14 @@ export default function ReadingPage() {
                     // ignore
                   }
                 }
-                const updated = addMasteredIds("reading", [passage.id], user?.id, stage);
-                setMasteredIds(updated);
+                if (!isAiMode) {
+                  const updated = addMasteredIds("reading", [passage.id], user?.id, stage);
+                  setMasteredIds(updated);
+                  if (user?.id) {
+                    void upsertCloudMasteredIds(user.id, "reading", stage, [passage.id]);
+                  }
+                }
                 if (user?.id) {
-                  void upsertCloudMasteredIds(user.id, "reading", stage, [passage.id]);
                   for (const q of passage.questions) {
                     if (answers[q.id] !== q.answer) {
                       void recordWrongQuestion(user.id, {
