@@ -532,14 +532,14 @@ export async function fetchReadingByStage(
       .select("id, title, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
       .eq("stage", stage)
       .order("created_at", { ascending: false })
-      .limit(10);
+      .limit(500);
 
     if (!error && (!passageRows || passageRows.length === 0)) {
       const fallbackRes = await supabase
         .from("reading_passages")
         .select("id, title, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
         .order("created_at", { ascending: false })
-        .limit(10);
+        .limit(500);
       passageRows = fallbackRes.data;
       error = fallbackRes.error;
     }
@@ -585,6 +585,138 @@ export async function fetchReadingByStage(
     return { passages, source: "supabase" };
   } catch {
     return { passages: [SEED_READING_PASSAGE], source: "seed" };
+  }
+}
+
+/**
+ * 按需随机抽取指定数量的阅读理解（先查 ID 池并过滤已读，再只拉取选中篇目的正文和题目，秒开省流量）
+ */
+export async function fetchReadingPoolForPractice(params: {
+  stage: LearningStage;
+  dailyTarget: number;
+  includeMastered: boolean;
+  localMasteredIds: string[];
+  userId?: string | null;
+}): Promise<{
+  passages: ReadingPassage[];
+  totalCount: number;
+  masteredIds: string[];
+  source: DataSource;
+}> {
+  const supabase = createClient();
+  const localSet = new Set(params.localMasteredIds);
+
+  if (!supabase) {
+    const all = [SEED_READING_PASSAGE];
+    const masteredIds = all.filter((p) => localSet.has(p.id)).map((p) => p.id);
+    const pool = params.includeMastered ? all : all.filter((p) => !localSet.has(p.id));
+    return {
+      passages: pool.slice(0, params.dailyTarget),
+      totalCount: all.length,
+      masteredIds,
+      source: "seed",
+    };
+  }
+
+  try {
+    const [idRes, cloudMastered] = await Promise.all([
+      supabase.from("reading_passages").select("id").eq("stage", params.stage).limit(1000),
+      params.userId ? fetchCloudMasteredIds(params.userId, "reading", params.stage) : Promise.resolve([]),
+    ]);
+
+    let allIds: string[] = (idRes.data ?? []).map((r) => String(r.id));
+    if (!idRes.error && allIds.length === 0) {
+      const fallbackRes = await supabase.from("reading_passages").select("id").limit(1000);
+      allIds = (fallbackRes.data ?? []).map((r) => String(r.id));
+    }
+
+    if (allIds.length === 0) {
+      return {
+        passages: [SEED_READING_PASSAGE],
+        totalCount: 1,
+        masteredIds: [],
+        source: "seed",
+      };
+    }
+
+    const masteredSet = new Set<string>(localSet);
+    for (const cid of cloudMastered) masteredSet.add(cid);
+
+    const stageIdSet = new Set(allIds);
+    const masteredIds = Array.from(masteredSet).filter((id) => stageIdSet.has(id));
+    const candidateIds = params.includeMastered
+      ? allIds
+      : allIds.filter((id) => !masteredSet.has(id));
+
+    const shuffled = [...candidateIds];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const pickedIds = shuffled.slice(0, params.dailyTarget);
+
+    if (pickedIds.length === 0) {
+      return {
+        passages: [],
+        totalCount: allIds.length,
+        masteredIds,
+        source: "supabase",
+      };
+    }
+
+    const [{ data: passageRows }, { data: questionRows }] = await Promise.all([
+      supabase
+        .from("reading_passages")
+        .select("id, title, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
+        .in("id", pickedIds),
+      supabase
+        .from("reading_questions")
+        .select("id, passage_id, sort_order, question_type, prompt, options, correct_index, evidence_id, explanation")
+        .in("passage_id", pickedIds)
+        .order("sort_order", { ascending: true }),
+    ]);
+
+    const byId = new Map<string, ReadingPassage>();
+    for (const p of passageRows ?? []) {
+      const qs = (questionRows ?? [])
+        .filter((q) => q.passage_id === p.id)
+        .map((q) => ({
+          id: q.id,
+          type: q.question_type,
+          question: q.prompt,
+          options: Array.isArray(q.options) ? q.options : [],
+          answer: q.correct_index,
+          evidenceId: q.evidence_id ?? "",
+          explanation: q.explanation,
+        }));
+      byId.set(String(p.id), {
+        id: p.id,
+        title: p.title,
+        kicker: p.kicker,
+        stage: p.stage as LearningStage,
+        wordCount: p.word_count,
+        estimatedMinutes: p.estimated_minutes,
+        paragraphs: Array.isArray(p.paragraphs) ? p.paragraphs : [],
+        dictionary: (p.dictionary as Record<string, { ipa: string; meaning: string }>) ?? {},
+        grammarNotes: Array.isArray(p.grammar_notes) ? p.grammar_notes : [],
+        questions: qs,
+      });
+    }
+
+    const ordered = pickedIds.map((id) => byId.get(id)).filter((p): p is ReadingPassage => Boolean(p));
+    return {
+      passages: ordered,
+      totalCount: allIds.length,
+      masteredIds,
+      source: "supabase",
+    };
+  } catch {
+    return {
+      passages: [SEED_READING_PASSAGE],
+      totalCount: 1,
+      masteredIds: [],
+      source: "seed",
+    };
   }
 }
 
@@ -702,6 +834,237 @@ export async function fetchListeningByStage(
     return { items: mapped, source: "supabase" };
   } catch {
     return { items: localFallback, source: "seed" };
+  }
+}
+
+/**
+ * 按需随机抽取指定数量的语法题（先查 ID+分类池并过滤已做，再只拉取选中题目的详情）
+ */
+export async function fetchGrammarPoolForPractice(params: {
+  stage: LearningStage;
+  category: string;
+  dailyTarget: number;
+  includeMastered: boolean;
+  localMasteredIds: string[];
+  userId?: string | null;
+}): Promise<{
+  questions: GrammarQuestion[];
+  totalCount: number;
+  categoryTotalCount: number;
+  categories: string[];
+  masteredIds: string[];
+  categoryMasteredCount: number;
+  source: DataSource;
+}> {
+  const supabase = createClient();
+  const localSet = new Set(params.localMasteredIds);
+
+  const fallbackAll = GRAMMAR_QUESTIONS.filter((q) => q.stage === params.stage);
+  const runFallback = () => {
+    const categories = ["全部类型", ...Array.from(new Set(fallbackAll.map((q) => q.category)))];
+    const catPool =
+      params.category === "全部类型"
+        ? fallbackAll
+        : fallbackAll.filter((q) => q.category === params.category);
+    const masteredIds = fallbackAll.filter((q) => localSet.has(q.id)).map((q) => q.id);
+    const catMasteredCount = catPool.filter((q) => localSet.has(q.id)).length;
+    const pool = params.includeMastered ? catPool : catPool.filter((q) => !localSet.has(q.id));
+    const copy = [...pool];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return {
+      questions: copy.slice(0, params.dailyTarget),
+      totalCount: fallbackAll.length,
+      categoryTotalCount: catPool.length,
+      categories,
+      masteredIds,
+      categoryMasteredCount: catMasteredCount,
+      source: "seed" as DataSource,
+    };
+  };
+
+  if (!supabase) return runFallback();
+
+  try {
+    const [metaRes, cloudMastered] = await Promise.all([
+      supabase.from("grammar_questions").select("id, category").eq("stage", params.stage).limit(1000),
+      params.userId ? fetchCloudMasteredIds(params.userId, "grammar", params.stage) : Promise.resolve([]),
+    ]);
+
+    const metaRows = metaRes.data ?? [];
+    if (metaRes.error || metaRows.length === 0) return runFallback();
+
+    const categories = ["全部类型", ...Array.from(new Set(metaRows.map((r) => String(r.category))))];
+    const masteredSet = new Set<string>(localSet);
+    for (const cid of cloudMastered) masteredSet.add(cid);
+
+    const allStageIds = metaRows.map((r) => String(r.id));
+    const stageIdSet = new Set(allStageIds);
+    const masteredIds = Array.from(masteredSet).filter((id) => stageIdSet.has(id));
+
+    const categoryRows =
+      params.category === "全部类型"
+        ? metaRows
+        : metaRows.filter((r) => String(r.category) === params.category);
+    const categoryIds = categoryRows.map((r) => String(r.id));
+    const categoryMasteredCount = categoryIds.filter((id) => masteredSet.has(id)).length;
+    const candidateIds = params.includeMastered
+      ? categoryIds
+      : categoryIds.filter((id) => !masteredSet.has(id));
+
+    const shuffled = [...candidateIds];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const pickedIds = shuffled.slice(0, params.dailyTarget);
+
+    if (pickedIds.length === 0) {
+      return {
+        questions: [],
+        totalCount: allStageIds.length,
+        categoryTotalCount: categoryIds.length,
+        categories,
+        masteredIds,
+        categoryMasteredCount,
+        source: "supabase",
+      };
+    }
+
+    const { data: qRows } = await supabase
+      .from("grammar_questions")
+      .select("id, stage, category, topic, sentence_parts, options, answer, rule, explanation, ielts_upgrade")
+      .in("id", pickedIds);
+
+    const byId = new Map<string, GrammarQuestion>();
+    for (const row of qRows ?? []) {
+      byId.set(String(row.id), {
+        id: row.id,
+        stage: row.stage as LearningStage,
+        category: row.category,
+        topic: row.topic,
+        sentenceParts: row.sentence_parts,
+        options: row.options,
+        answer: row.answer,
+        rule: row.rule,
+        explanation: row.explanation,
+        ieltsUpgrade: row.ielts_upgrade,
+      });
+    }
+    const ordered = pickedIds.map((id) => byId.get(id)).filter((q): q is GrammarQuestion => Boolean(q));
+
+    return {
+      questions: ordered,
+      totalCount: allStageIds.length,
+      categoryTotalCount: categoryIds.length,
+      categories,
+      masteredIds,
+      categoryMasteredCount,
+      source: "supabase",
+    };
+  } catch {
+    return runFallback();
+  }
+}
+
+/**
+ * 按需随机抽取指定数量的听力素材（先查 ID 池并过滤已听，再只拉取选中篇目的对话详情）
+ */
+export async function fetchListeningPoolForPractice(params: {
+  stage: LearningStage;
+  dailyTarget: number;
+  includeMastered: boolean;
+  localMasteredIds: string[];
+  userId?: string | null;
+}): Promise<{
+  items: ListeningItem[];
+  totalCount: number;
+  masteredIds: string[];
+  source: DataSource;
+}> {
+  const supabase = createClient();
+  const localSet = new Set(params.localMasteredIds);
+  const fallbackAll = LISTENING_DIALOGUES.filter((d) => d.stage === params.stage);
+
+  const runFallback = () => {
+    const masteredIds = fallbackAll.filter((d) => localSet.has(d.id)).map((d) => d.id);
+    const pool = params.includeMastered ? fallbackAll : fallbackAll.filter((d) => !localSet.has(d.id));
+    const copy = [...pool];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return {
+      items: copy.slice(0, params.dailyTarget),
+      totalCount: fallbackAll.length,
+      masteredIds,
+      source: "seed" as DataSource,
+    };
+  };
+
+  if (!supabase) return runFallback();
+
+  try {
+    const [idRes, cloudMastered] = await Promise.all([
+      supabase.from("listening_dialogues").select("id").eq("stage", params.stage).limit(1000),
+      params.userId ? fetchCloudMasteredIds(params.userId, "listening", params.stage) : Promise.resolve([]),
+    ]);
+
+    const allIds = (idRes.data ?? []).map((r) => String(r.id));
+    if (idRes.error || allIds.length === 0) return runFallback();
+
+    const masteredSet = new Set<string>(localSet);
+    for (const cid of cloudMastered) masteredSet.add(cid);
+
+    const stageIdSet = new Set(allIds);
+    const masteredIds = Array.from(masteredSet).filter((id) => stageIdSet.has(id));
+    const candidateIds = params.includeMastered
+      ? allIds
+      : allIds.filter((id) => !masteredSet.has(id));
+
+    const shuffled = [...candidateIds];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const pickedIds = shuffled.slice(0, params.dailyTarget);
+
+    if (pickedIds.length === 0) {
+      return {
+        items: [],
+        totalCount: allIds.length,
+        masteredIds,
+        source: "supabase",
+      };
+    }
+
+    const { data: rows } = await supabase
+      .from("listening_dialogues")
+      .select("id, stage, title, topic, lines")
+      .in("id", pickedIds);
+
+    const byId = new Map<string, ListeningItem>();
+    for (const row of rows ?? []) {
+      byId.set(String(row.id), {
+        id: row.id,
+        stage: row.stage as LearningStage,
+        title: row.title,
+        topic: row.topic,
+        lines: row.lines,
+      });
+    }
+    const ordered = pickedIds.map((id) => byId.get(id)).filter((d): d is ListeningItem => Boolean(d));
+
+    return {
+      items: ordered,
+      totalCount: allIds.length,
+      masteredIds,
+      source: "supabase",
+    };
+  } catch {
+    return runFallback();
   }
 }
 

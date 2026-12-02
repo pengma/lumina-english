@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Loader2, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
-import { GRAMMAR_QUESTIONS, type GrammarQuestion } from "@/data/modules";
+import type { GrammarQuestion } from "@/data/modules";
 import {
   clearCloudMasteredIds,
-  fetchCloudMasteredIds,
-  fetchGrammarByStage,
+  fetchGrammarPoolForPractice,
   recordWrongQuestion,
   upsertCloudMasteredIds,
 } from "@/lib/repository";
@@ -15,7 +14,6 @@ import {
   addMasteredIds,
   getMasteredIds,
   getModulePrefs,
-  pickRandomItems,
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
@@ -37,10 +35,11 @@ export default function GrammarPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("全部类型");
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
-  const [stageQuestions, setStageQuestions] = useState<GrammarQuestion[]>(() =>
-    GRAMMAR_QUESTIONS.filter((q) => q.stage === stage)
-  );
+  const [categories, setCategories] = useState<string[]>(["全部类型"]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [masteredCount, setMasteredCount] = useState(0);
   const [sessionQuestions, setSessionQuestions] = useState<GrammarQuestion[]>([]);
+  const [loadingPool, setLoadingPool] = useState(true);
 
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
@@ -60,51 +59,33 @@ export default function GrammarPage() {
 
   const aiDraftKey = `lumina_ai_grammar_draft_${user?.id || "guest"}_${stage}`;
 
-  useEffect(() => {
-    let active = true;
-    setSelectedCategory("全部类型");
-    Promise.all([
-      fetchGrammarByStage(stage),
-      user?.id ? fetchCloudMasteredIds(user.id, "grammar", stage) : Promise.resolve([]),
-    ]).then(([{ questions }, cloudIds]) => {
-      if (!active) return;
+  const loadSession = useCallback(
+    async (target: number, category: string, includeOld: boolean) => {
+      setLoadingPool(true);
+      const localIds = getMasteredIds("grammar", user?.id, stage);
+      const res = await fetchGrammarPoolForPractice({
+        stage,
+        category,
+        dailyTarget: target,
+        includeMastered: includeOld,
+        localMasteredIds: localIds,
+        userId: user?.id,
+      });
       if (user?.id) {
-        if (cloudIds.length > 0) {
-          addMasteredIds("grammar", cloudIds, user.id, stage);
+        if (res.masteredIds.length > 0) {
+          addMasteredIds("grammar", res.masteredIds, user.id, stage);
         }
-        const localIds = getMasteredIds("grammar", user.id, stage);
-        const cloudSet = new Set(cloudIds);
-        const missingInCloud = localIds.filter((id) => !cloudSet.has(id));
+        const localSet = new Set(localIds);
+        const missingInCloud = Array.from(localSet).filter((id) => !res.masteredIds.includes(id));
         if (missingInCloud.length > 0) {
           void upsertCloudMasteredIds(user.id, "grammar", stage, missingInCloud);
         }
       }
-      setStageQuestions(questions);
-    });
-    return () => {
-      active = false;
-    };
-  }, [stage, user?.id]);
-
-  const categories = useMemo(() => {
-    const set = new Set(stageQuestions.map((q) => q.category));
-    return ["全部类型", ...Array.from(set)];
-  }, [stageQuestions]);
-
-  const loadSession = useCallback(
-    (target: number, category: string, includeOld: boolean) => {
-      const mIds = getMasteredIds("grammar", user?.id, stage);
-      setMasteredIds(mIds);
-      const mSet = new Set(mIds);
-
-      const categoryPool =
-        category === "全部类型"
-          ? stageQuestions
-          : stageQuestions.filter((q) => q.category === category);
-
-      const pool = includeOld ? categoryPool : categoryPool.filter((q) => !mSet.has(q.id));
-      const picked = pickRandomItems(pool, target);
-      setSessionQuestions(picked);
+      setCategories(res.categories);
+      setTotalCount(res.categoryTotalCount);
+      setMasteredIds(res.masteredIds);
+      setMasteredCount(res.categoryMasteredCount);
+      setSessionQuestions(res.questions);
       setIndex(0);
       setSelected(null);
       setChecked(false);
@@ -113,9 +94,14 @@ export default function GrammarPage() {
       setAiNote(null);
       setIsAiMode(false);
       setAiDraftHint(null);
+      setLoadingPool(false);
     },
-    [user?.id, stage, stageQuestions]
+    [user?.id, stage]
   );
+
+  useEffect(() => {
+    setSelectedCategory("全部类型");
+  }, [stage]);
 
   useEffect(() => {
     try {
@@ -136,20 +122,20 @@ export default function GrammarPage() {
     const validTarget = GRAMMAR_TARGETS.includes(prefs.dailyTarget) ? prefs.dailyTarget : 10;
     setDailyTarget(validTarget);
     setIncludeMastered(prefs.includeMastered);
-    loadSession(validTarget, selectedCategory, prefs.includeMastered);
+    void loadSession(validTarget, selectedCategory, prefs.includeMastered);
   }, [user?.id, stage, selectedCategory, loadSession]);
 
   const handleTargetChange = (val: number) => {
     setDailyTarget(val);
     saveModulePrefs("grammar", { dailyTarget: val, includeMastered }, user?.id);
-    loadSession(val, selectedCategory, includeMastered);
+    void loadSession(val, selectedCategory, includeMastered);
   };
 
   const handleToggleInclude = () => {
     const next = !includeMastered;
     setIncludeMastered(next);
     saveModulePrefs("grammar", { dailyTarget, includeMastered: next }, user?.id);
-    loadSession(dailyTarget, selectedCategory, next);
+    void loadSession(dailyTarget, selectedCategory, next);
   };
 
   const handleResetAll = () => {
@@ -159,16 +145,9 @@ export default function GrammarPage() {
     }
     setIncludeMastered(false);
     saveModulePrefs("grammar", { dailyTarget, includeMastered: false }, user?.id);
-    loadSession(dailyTarget, selectedCategory, false);
+    void loadSession(dailyTarget, selectedCategory, false);
   };
 
-  const activePoolForStats =
-    selectedCategory === "全部类型"
-      ? stageQuestions
-      : stageQuestions.filter((q) => q.category === selectedCategory);
-  const totalCount = activePoolForStats.length;
-  const masteredSet = new Set(masteredIds);
-  const masteredCount = activePoolForStats.filter((q) => masteredSet.has(q.id)).length;
   const masteryPct = totalCount > 0 ? Math.min(100, Number(((masteredCount / totalCount) * 100).toFixed(1))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
 
@@ -188,8 +167,12 @@ export default function GrammarPage() {
     setChecked(true);
     if (selected === q.answer) {
       setScore((s) => s + 1);
+      const wasMastered = masteredIds.includes(q.id);
       const updated = addMasteredIds("grammar", [q.id], user?.id, stage);
       setMasteredIds(updated);
+      if (!wasMastered && !isAiMode) {
+        setMasteredCount((c) => Math.min(totalCount, c + 1));
+      }
       if (user?.id) {
         void upsertCloudMasteredIds(user.id, "grammar", stage, [q.id]);
       }
@@ -485,7 +468,11 @@ export default function GrammarPage() {
         </div>
       </div>
 
-      {allMastered && !includeMastered && sessionQuestions.length === 0 ? (
+      {loadingPool ? (
+        <div className="flex min-h-[360px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 shadow-sm">
+          正在从题库随机抽取语法题目...
+        </div>
+      ) : allMastered && !includeMastered && sessionQuestions.length === 0 ? (
         <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
           <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
             <Award className="h-7 w-7" />

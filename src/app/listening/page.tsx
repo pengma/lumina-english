@@ -3,18 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Play, Repeat, Eye, EyeOff, Volume2, CheckCircle2, Shuffle, RotateCcw, Award } from "lucide-react";
-import { LISTENING_DIALOGUES, type ListeningItem } from "@/data/modules";
+import type { ListeningItem } from "@/data/modules";
 import {
   clearCloudMasteredIds,
-  fetchCloudMasteredIds,
-  fetchListeningByStage,
+  fetchListeningPoolForPractice,
   upsertCloudMasteredIds,
 } from "@/lib/repository";
 import {
   addMasteredIds,
   getMasteredIds,
   getModulePrefs,
-  pickRandomItems,
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
@@ -35,11 +33,10 @@ export default function ListeningPage() {
   const [dailyTarget, setDailyTarget] = useState(1);
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
-  const [stageItems, setStageItems] = useState<ListeningItem[]>(() =>
-    LISTENING_DIALOGUES.filter((d) => d.stage === stage)
-  );
+  const [totalCount, setTotalCount] = useState(0);
   const [source, setSource] = useState<DataSource>("seed");
   const [sessionItems, setSessionItems] = useState<ListeningItem[]>([]);
+  const [loadingPool, setLoadingPool] = useState(true);
   const [selectedIdx, setSelectedIdx] = useState(0);
 
   const [accent, setAccent] = useState<"en-US" | "en-GB">("en-US");
@@ -55,61 +52,56 @@ export default function ListeningPage() {
   const playAllActiveRef = useRef(false);
 
   const loadSession = useCallback(
-    (poolSource: ListeningItem[], target: number, includeOld: boolean) => {
-      const mIds = getMasteredIds("listening", user?.id, stage);
-      setMasteredIds(mIds);
-      const mSet = new Set(mIds);
-      const pool = includeOld ? poolSource : poolSource.filter((d) => !mSet.has(d.id));
-      const picked = pickRandomItems(pool, target);
-      setSessionItems(picked);
+    async (target: number, includeOld: boolean) => {
+      setLoadingPool(true);
+      const localIds = getMasteredIds("listening", user?.id, stage);
+      const res = await fetchListeningPoolForPractice({
+        stage,
+        dailyTarget: target,
+        includeMastered: includeOld,
+        localMasteredIds: localIds,
+        userId: user?.id,
+      });
+      if (user?.id) {
+        if (res.masteredIds.length > 0) {
+          addMasteredIds("listening", res.masteredIds, user.id, stage);
+        }
+        const localSet = new Set(localIds);
+        const missingInCloud = Array.from(localSet).filter((id) => !res.masteredIds.includes(id));
+        if (missingInCloud.length > 0) {
+          void upsertCloudMasteredIds(user.id, "listening", stage, missingInCloud);
+        }
+      }
+      setTotalCount(res.totalCount);
+      setMasteredIds(res.masteredIds);
+      setSource(res.source);
+      setSessionItems(res.items);
       setSelectedIdx(0);
       setInputs({});
       setVerified(false);
+      setLoadingPool(false);
     },
     [user?.id, stage]
   );
 
   useEffect(() => {
-    let active = true;
     const prefs = getModulePrefs("listening", 1, user?.id);
     setDailyTarget(prefs.dailyTarget);
     setIncludeMastered(prefs.includeMastered);
-    Promise.all([
-      fetchListeningByStage(stage),
-      user?.id ? fetchCloudMasteredIds(user.id, "listening", stage) : Promise.resolve([]),
-    ]).then(([{ items, source: src }, cloudIds]) => {
-      if (!active) return;
-      if (user?.id) {
-        if (cloudIds.length > 0) {
-          addMasteredIds("listening", cloudIds, user.id, stage);
-        }
-        const localIds = getMasteredIds("listening", user.id, stage);
-        const cloudSet = new Set(cloudIds);
-        const missingInCloud = localIds.filter((id) => !cloudSet.has(id));
-        if (missingInCloud.length > 0) {
-          void upsertCloudMasteredIds(user.id, "listening", stage, missingInCloud);
-        }
-      }
-      setStageItems(items);
-      setSource(src);
-      loadSession(items, prefs.dailyTarget, prefs.includeMastered);
-    });
-    return () => {
-      active = false;
-    };
+    void loadSession(prefs.dailyTarget, prefs.includeMastered);
   }, [stage, user?.id, loadSession]);
 
   const handleTargetChange = (val: number) => {
     setDailyTarget(val);
     saveModulePrefs("listening", { dailyTarget: val, includeMastered }, user?.id);
-    loadSession(stageItems, val, includeMastered);
+    void loadSession(val, includeMastered);
   };
 
   const handleToggleInclude = () => {
     const next = !includeMastered;
     setIncludeMastered(next);
     saveModulePrefs("listening", { dailyTarget, includeMastered: next }, user?.id);
-    loadSession(stageItems, dailyTarget, next);
+    void loadSession(dailyTarget, next);
   };
 
   const handleResetAll = () => {
@@ -119,12 +111,10 @@ export default function ListeningPage() {
     }
     setIncludeMastered(false);
     saveModulePrefs("listening", { dailyTarget, includeMastered: false }, user?.id);
-    loadSession(stageItems, dailyTarget, false);
+    void loadSession(dailyTarget, false);
   };
 
-  const totalCount = stageItems.length;
-  const masteredSet = new Set(masteredIds);
-  const masteredCount = stageItems.filter((it) => masteredSet.has(it.id)).length;
+  const masteredCount = masteredIds.length;
   const masteryPct = totalCount > 0 ? Math.min(100, Number(((masteredCount / totalCount) * 100).toFixed(1))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
 
@@ -335,7 +325,7 @@ export default function ListeningPage() {
             <button
               onClick={() => {
                 stopAudio();
-                loadSession(stageItems, dailyTarget, includeMastered);
+                void loadSession(dailyTarget, includeMastered);
               }}
               className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
             >
@@ -349,7 +339,11 @@ export default function ListeningPage() {
         </div>
       </div>
 
-      {allMastered && !includeMastered && !dialogue ? (
+      {loadingPool ? (
+        <div className="flex min-h-[340px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 shadow-sm">
+          正在从题库随机抽取听力素材...
+        </div>
+      ) : allMastered && !includeMastered && !dialogue ? (
         <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
           <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
             <Award className="h-7 w-7" />

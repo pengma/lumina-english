@@ -7,8 +7,7 @@ import { prefetchEnglish, speakEnglish, stopSpeaking, type EnglishAccent } from 
 import { SEED_READING_PASSAGE } from "@/data/seed";
 import {
   clearCloudMasteredIds,
-  fetchCloudMasteredIds,
-  fetchReadingByStage,
+  fetchReadingPoolForPractice,
   recordWrongQuestion,
   upsertCloudMasteredIds,
 } from "@/lib/repository";
@@ -16,7 +15,6 @@ import {
   addMasteredIds,
   getMasteredIds,
   getModulePrefs,
-  pickRandomItems,
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
@@ -28,7 +26,7 @@ const READING_TARGETS = [1, 2, 3, 5];
 export default function ReadingPage() {
   const { user, stage, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
 
-  const [allPassages, setAllPassages] = useState<ReadingPassage[]>([SEED_READING_PASSAGE]);
+  const [totalCount, setTotalCount] = useState(1);
   const [sessionPassages, setSessionPassages] = useState<ReadingPassage[]>([SEED_READING_PASSAGE]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [source, setSource] = useState<DataSource>("seed");
@@ -63,14 +61,31 @@ export default function ReadingPage() {
   const readActiveRef = useRef(false);
   const readTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const buildSession = useCallback(
-    (list: ReadingPassage[], target: number, includeOld: boolean) => {
-      const mIds = getMasteredIds("reading", user?.id, stage);
-      setMasteredIds(mIds);
-      const mSet = new Set(mIds);
-      const pool = includeOld ? list : list.filter((p) => !mSet.has(p.id));
-      const picked = pickRandomItems(pool, target);
-      setSessionPassages(picked);
+  const loadPool = useCallback(
+    async (target: number, includeOld: boolean) => {
+      setLoading(true);
+      const localIds = getMasteredIds("reading", user?.id, stage);
+      const res = await fetchReadingPoolForPractice({
+        stage,
+        dailyTarget: target,
+        includeMastered: includeOld,
+        localMasteredIds: localIds,
+        userId: user?.id,
+      });
+      if (user?.id) {
+        if (res.masteredIds.length > 0) {
+          addMasteredIds("reading", res.masteredIds, user.id, stage);
+        }
+        const localSet = new Set(localIds);
+        const missingInCloud = Array.from(localSet).filter((id) => !res.masteredIds.includes(id));
+        if (missingInCloud.length > 0) {
+          void upsertCloudMasteredIds(user.id, "reading", stage, missingInCloud);
+        }
+      }
+      setTotalCount(res.totalCount);
+      setMasteredIds(res.masteredIds);
+      setSource(res.source);
+      setSessionPassages(res.passages);
       setSelectedIdx(0);
       setAnswers({});
       setSubmitted(false);
@@ -80,6 +95,7 @@ export default function ReadingPage() {
       setLoadingAiQ({});
       setIsAiMode(false);
       setAiDraftHint(null);
+      setLoading(false);
     },
     [user?.id, stage]
   );
@@ -99,50 +115,23 @@ export default function ReadingPage() {
   }, [aiDraftKey]);
 
   useEffect(() => {
-    let active = true;
     const prefs = getModulePrefs("reading", 1, user?.id);
     setDailyTarget(prefs.dailyTarget);
     setIncludeMastered(prefs.includeMastered);
-    setLoading(true);
-
-    Promise.all([
-      fetchReadingByStage(stage),
-      user?.id ? fetchCloudMasteredIds(user.id, "reading", stage) : Promise.resolve([]),
-    ]).then(([{ passages: list, source: src }, cloudIds]) => {
-      if (!active) return;
-      if (user?.id) {
-        if (cloudIds.length > 0) {
-          addMasteredIds("reading", cloudIds, user.id, stage);
-        }
-        const localIds = getMasteredIds("reading", user.id, stage);
-        const cloudSet = new Set(cloudIds);
-        const missingInCloud = localIds.filter((id) => !cloudSet.has(id));
-        if (missingInCloud.length > 0) {
-          void upsertCloudMasteredIds(user.id, "reading", stage, missingInCloud);
-        }
-      }
-      setAllPassages(list);
-      setSource(src);
-      buildSession(list, prefs.dailyTarget, prefs.includeMastered);
-      setLoading(false);
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [stage, user?.id, buildSession]);
+    void loadPool(prefs.dailyTarget, prefs.includeMastered);
+  }, [stage, user?.id, loadPool]);
 
   const handleTargetChange = (val: number) => {
     setDailyTarget(val);
     saveModulePrefs("reading", { dailyTarget: val, includeMastered }, user?.id);
-    buildSession(allPassages, val, includeMastered);
+    void loadPool(val, includeMastered);
   };
 
   const handleToggleInclude = () => {
     const next = !includeMastered;
     setIncludeMastered(next);
     saveModulePrefs("reading", { dailyTarget, includeMastered: next }, user?.id);
-    buildSession(allPassages, dailyTarget, next);
+    void loadPool(dailyTarget, next);
   };
 
   const handleResetAll = () => {
@@ -152,11 +141,10 @@ export default function ReadingPage() {
     }
     setIncludeMastered(false);
     saveModulePrefs("reading", { dailyTarget, includeMastered: false }, user?.id);
-    buildSession(allPassages, dailyTarget, false);
+    void loadPool(dailyTarget, false);
   };
 
-  const totalCount = allPassages.length;
-  const masteredCount = masteredIds.filter((id) => allPassages.some((p) => p.id === id)).length;
+  const masteredCount = masteredIds.length;
   const masteryPct = totalCount > 0 ? Math.min(100, Number(((masteredCount / totalCount) * 100).toFixed(1))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
 
@@ -577,7 +565,7 @@ export default function ReadingPage() {
                 <span>包含已读篇目</span>
               </label>
               <button
-                onClick={() => buildSession(allPassages, dailyTarget, includeMastered)}
+                onClick={() => void loadPool(dailyTarget, includeMastered)}
                 className="inline-flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
               >
                 <Shuffle className="h-3 w-3" />
