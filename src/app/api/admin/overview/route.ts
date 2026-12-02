@@ -109,7 +109,12 @@ export async function GET(req: Request) {
     })
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-  // 3. 拉取每日打卡数据并按日期聚合去重用户数
+  const userMap = new Map<string, string>();
+  for (const u of users) {
+    userMap.set(u.id, u.username);
+  }
+
+  // 3. 拉取每日打卡数据并按日期聚合用户完成明细
   const { data: logsData, error: logsErr } = await admin
     .from("daily_study_logs")
     .select("study_date, user_id, vocab_done, grammar_done, reading_done, listening_done, speaking_done");
@@ -118,31 +123,80 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: logsErr.message }, { status: 500 });
   }
 
-  const dailyUserSets = new Map<string, Set<string>>();
+  type DayUserStatus = {
+    vocab: boolean;
+    grammar: boolean;
+    reading: boolean;
+    listening: boolean;
+    speaking: boolean;
+  };
+
+  const dailyUserDetails = new Map<string, Map<string, DayUserStatus>>();
   for (const row of logsData ?? []) {
-    const hasCheckIn = Boolean(
-      row.vocab_done ||
-        row.grammar_done ||
-        row.reading_done ||
-        row.listening_done ||
-        row.speaking_done
-    );
-    if (!hasCheckIn || !row.study_date || !row.user_id) continue;
-    const set = dailyUserSets.get(row.study_date) ?? new Set<string>();
-    set.add(row.user_id);
-    dailyUserSets.set(row.study_date, set);
+    if (!row.study_date || !row.user_id) continue;
+    const vocab = Boolean(row.vocab_done);
+    const grammar = Boolean(row.grammar_done);
+    const reading = Boolean(row.reading_done);
+    const listening = Boolean(row.listening_done);
+    const speaking = Boolean(row.speaking_done);
+    if (!vocab && !grammar && !reading && !listening && !speaking) continue;
+
+    const dayMap = dailyUserDetails.get(row.study_date) ?? new Map<string, DayUserStatus>();
+    const prev = dayMap.get(row.user_id);
+    dayMap.set(row.user_id, {
+      vocab: Boolean(prev?.vocab || vocab),
+      grammar: Boolean(prev?.grammar || grammar),
+      reading: Boolean(prev?.reading || reading),
+      listening: Boolean(prev?.listening || listening),
+      speaking: Boolean(prev?.speaking || speaking),
+    });
+    dailyUserDetails.set(row.study_date, dayMap);
   }
 
-  const dailyCheckIns = Array.from(dailyUserSets.entries())
-    .map(([date, set]) => ({ date, count: set.size }))
+  const dailyCheckIns = Array.from(dailyUserDetails.entries())
+    .map(([date, dayMap]) => {
+      const checkInUsers = Array.from(dayMap.entries())
+        .map(([userId, st]) => {
+          const modules: string[] = [];
+          if (st.vocab) modules.push("单词");
+          if (st.grammar) modules.push("语法");
+          if (st.reading) modules.push("阅读");
+          if (st.listening) modules.push("听力");
+          if (st.speaking) modules.push("口语");
+          const completedCount = modules.length;
+          return {
+            userId,
+            username: userMap.get(userId) || `用户_${userId.slice(0, 6)}`,
+            completedCount,
+            isFull: completedCount === 5,
+            modules,
+          };
+        })
+        .sort((a, b) => {
+          if (a.isFull !== b.isFull) return a.isFull ? -1 : 1;
+          if (b.completedCount !== a.completedCount) return b.completedCount - a.completedCount;
+          return a.username.localeCompare(b.username, "zh-CN");
+        });
+
+      const fullCount = checkInUsers.filter((u) => u.isFull).length;
+      return {
+        date,
+        count: checkInUsers.length,
+        fullCount,
+        users: checkInUsers,
+      };
+    })
     .sort((a, b) => b.date.localeCompare(a.date));
 
   const today = getTodayDateString();
-  const todayCheckInCount = dailyUserSets.get(today)?.size ?? 0;
+  const todaySummary = dailyCheckIns.find((d) => d.date === today);
+  const todayCheckInCount = todaySummary?.count ?? 0;
+  const todayFullCount = todaySummary?.fullCount ?? 0;
 
   return NextResponse.json({
     totalUsers: users.length,
     todayCheckInCount,
+    todayFullCount,
     users,
     dailyCheckIns,
   });

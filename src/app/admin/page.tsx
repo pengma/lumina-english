@@ -23,14 +23,25 @@ interface AdminUserRow {
   lastSignInAt: string | null;
 }
 
+interface DailyCheckInUser {
+  userId: string;
+  username: string;
+  completedCount: number;
+  isFull: boolean;
+  modules: string[];
+}
+
 interface DailyCheckInRow {
   date: string;
   count: number;
+  fullCount: number;
+  users: DailyCheckInUser[];
 }
 
 interface AdminOverviewData {
   totalUsers: number;
   todayCheckInCount: number;
+  todayFullCount?: number;
   users: AdminUserRow[];
   dailyCheckIns: DailyCheckInRow[];
 }
@@ -246,10 +257,17 @@ export default function AdminPage() {
             <span>今日打卡用户数</span>
             <CalendarCheck2 className="h-4 w-4 text-emerald-600" />
           </div>
-          <div className="mt-2 font-mono text-3xl font-bold text-emerald-600">
-            {loading ? "—" : data?.todayCheckInCount ?? 0}
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="font-mono text-3xl font-bold text-emerald-600">
+              {loading ? "—" : data?.todayCheckInCount ?? 0}
+            </span>
+            {!loading && (data?.todayFullCount ?? 0) > 0 && (
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                完整打卡 {data?.todayFullCount} 人
+              </span>
+            )}
           </div>
-          <p className="mt-1 text-[11px] text-gray-400">今日至少完成 1 项模块练习的用户</p>
+          <p className="mt-1 text-[11px] text-gray-400">今日至少完成 1 项模块练习的用户（完整打卡需 5/5）</p>
         </div>
 
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -315,9 +333,18 @@ export default function AdminPage() {
       <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
         {/* Daily Check-ins */}
         <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-900">每天打卡用户数</h2>
-            <span className="text-[11px] text-gray-400">按日期倒序</span>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-gray-900">每日打卡用户明细</h2>
+            <div className="flex items-center gap-2 text-[10px] text-gray-500">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                完整打卡(5/5)
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-indigo-400" />
+                部分打卡
+              </span>
+            </div>
           </div>
 
           {loading ? (
@@ -325,24 +352,56 @@ export default function AdminPage() {
           ) : !data || data.dailyCheckIns.length === 0 ? (
             <p className="py-10 text-center text-xs text-gray-400">暂无打卡记录</p>
           ) : (
-            <div className="max-h-[440px] space-y-2.5 overflow-y-auto pr-1">
+            <div className="max-h-[440px] space-y-3 overflow-y-auto pr-1">
               {data.dailyCheckIns.map((row) => {
                 const pct = Math.round((row.count / maxDailyCount) * 100);
                 return (
                   <div
                     key={row.date}
-                    className="rounded-xl border border-gray-100 bg-[#f7f7f8] px-3.5 py-2.5"
+                    className="rounded-xl border border-gray-100 bg-[#f7f7f8] px-3.5 py-3"
                   >
-                    <div className="mb-1.5 flex items-center justify-between text-xs">
-                      <span className="font-mono font-medium text-gray-800">{row.date}</span>
-                      <span className="font-semibold text-emerald-700">{row.count} 人打卡</span>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-semibold text-gray-800">{row.date}</span>
+                      <div className="flex items-center gap-2">
+                        {row.fullCount > 0 && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                            完整打卡 {row.fullCount} 人
+                          </span>
+                        )}
+                        <span className="font-semibold text-gray-600">共 {row.count} 人打卡</span>
+                      </div>
                     </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+                    <div className="mb-2.5 h-1.5 overflow-hidden rounded-full bg-gray-200">
                       <div
                         className="h-full rounded-full bg-emerald-500 transition-all"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
+                    {row.users && row.users.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {row.users.map((u) => (
+                          <span
+                            key={u.userId}
+                            title={`已完成（${u.completedCount}/5）：${u.modules.join("、")}`}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                              u.isFull
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : "border-indigo-200/80 bg-white text-slate-700"
+                            }`}
+                          >
+                            {u.isFull ? (
+                              <span className="font-bold text-emerald-600">✓</span>
+                            ) : (
+                              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+                            )}
+                            <span>{u.username}</span>
+                            <span className="font-mono text-[10px] opacity-75">
+                              {u.completedCount}/5
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })}
