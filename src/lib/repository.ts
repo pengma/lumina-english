@@ -146,6 +146,7 @@ export async function fetchVocabPoolForPractice(params: {
             .select("word_id")
             .eq("user_id", params.userId)
             .eq("state", "review")
+            .limit(10000)
         : Promise.resolve({ data: [] as { word_id: string }[], error: null }),
     ]);
 
@@ -1070,6 +1071,23 @@ export async function fetchListeningPoolForPractice(params: {
 
 export type CloudMasteryModule = "grammar" | "reading" | "listening";
 
+export async function fetchCloudVocabMasteredIds(userId: string): Promise<string[]> {
+  const supabase = createClient();
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from("user_vocab_progress")
+      .select("word_id")
+      .eq("user_id", userId)
+      .eq("state", "review")
+      .limit(10000);
+    if (error || !data) return [];
+    return data.map((r) => String(r.word_id));
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchCloudMasteredIds(
   userId: string,
   module: CloudMasteryModule,
@@ -1083,7 +1101,8 @@ export async function fetchCloudMasteredIds(
       .select("item_id")
       .eq("user_id", userId)
       .eq("module", module)
-      .eq("stage", stage);
+      .eq("stage", stage)
+      .limit(5000);
     if (error || !data) return [];
     return data.map((r) => String(r.item_id));
   } catch {

@@ -7,6 +7,7 @@ import { STAGE_CONFIG } from "@/data/seed";
 import gradeUnitsRaw from "@/data/grade-units.json";
 import { scheduleNextReview } from "@/lib/fsrs";
 import {
+  fetchCloudVocabMasteredIds,
   fetchVocabPoolForPractice,
   resetStageVocabProgress,
   saveVocabReviewProgress,
@@ -179,6 +180,21 @@ export default function VocabPage() {
         setSource(cached.source);
         setRevealed(false);
         setLoading(false);
+
+        if (user?.id) {
+          void fetchCloudVocabMasteredIds(user.id).then((cloudIds) => {
+            if (cloudIds.length === 0) return;
+            const cloudSet = new Set(cloudIds);
+            const merged = Array.from(new Set([...cached.masteredIds, ...cloudIds]));
+            if (merged.length > cached.masteredIds.length) {
+              addMasteredIds("vocab", cloudIds, user.id, stage);
+              setMasteredIds(merged);
+              if (!includeMastered) {
+                setQueue((prev) => prev.filter((w) => !cloudSet.has(w.id)));
+              }
+            }
+          });
+        }
         return;
       }
     }
