@@ -463,9 +463,9 @@ export default function ReadingPage() {
   if (!passage) return null;
 
   return (
-    <div className="grid h-full lg:grid-cols-[1.15fr_0.85fr]">
+    <div className="min-h-full lg:grid lg:h-full lg:grid-cols-[1.15fr_0.85fr]">
       {/* Left: Article */}
-      <article className="overflow-y-auto border-r border-gray-200 bg-white px-7 py-6 lg:px-10">
+      <article id="reading-article-panel" className="border-b border-gray-200 bg-white px-4 py-5 sm:px-7 sm:py-6 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-10">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -695,8 +695,8 @@ export default function ReadingPage() {
       </article>
 
       {/* Right: Questions */}
-      <aside className="overflow-y-auto bg-[#f7f7f8] p-6">
-        <div className="mb-4 flex items-center justify-between">
+      <aside className="bg-[#f7f7f8] p-4 sm:p-6 lg:overflow-y-auto">
+        <div className="mb-4 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-gray-900">
               阅读理解题（{passage.questions.length} 题）
@@ -707,18 +707,29 @@ export default function ReadingPage() {
                 : "选完后点击底部提交批改"}
             </p>
           </div>
-          {submitted && (
+          <div className="flex items-center gap-2">
             <button
-              onClick={() => {
-                setAnswers({});
-                setSubmitted(false);
-                setHighlightedEv(null);
-              }}
-              className="rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700"
+              type="button"
+              onClick={() =>
+                document.getElementById("reading-article-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+              className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 lg:hidden"
             >
-              重新作答
+              ↑ 看文章
             </button>
-          )}
+            {submitted && (
+              <button
+                onClick={() => {
+                  setAnswers({});
+                  setSubmitted(false);
+                  setHighlightedEv(null);
+                }}
+                className="rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700"
+              >
+                重新作答
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="space-y-4">
