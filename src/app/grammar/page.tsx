@@ -613,7 +613,7 @@ export default function GrammarPage() {
             {translateError && <p className="text-xs text-rose-600">{translateError}</p>}
             {showTranslation && currentTranslation && (
               <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold leading-relaxed text-gray-900">
-                <span className="mr-1 text-gray-900">中文参考：</span>
+                <span className="mr-1 text-indigo-600">中文参考：</span>
                 {currentTranslation}
               </div>
             )}
