@@ -21,15 +21,9 @@ import { useLearning } from "@/context/LearningContext";
 import type { DataSource, LearningStage } from "@/types/learning";
 
 const LISTENING_TARGETS = [1, 2, 3];
-const STAGE_TABS: { id: LearningStage; label: string }[] = [
-  { id: "xiaoxue", label: "小学" },
-  { id: "zhongkao", label: "初中" },
-  { id: "gaokao", label: "高中" },
-  { id: "ielts", label: "雅思" },
-];
 
 export default function ListeningPage() {
-  const { user, stage, setStage, setListeningDone, setListeningStarted } = useLearning();
+  const { user, stage, setListeningDone, setListeningStarted } = useLearning();
 
   const [dailyTarget, setDailyTarget] = useState(1);
   const [includeMastered, setIncludeMastered] = useState(false);
@@ -245,7 +239,7 @@ export default function ListeningPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-7">
+    <div className="mx-auto max-w-3xl px-4 py-5 sm:px-6 sm:py-7">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">
           <Link
@@ -254,23 +248,6 @@ export default function ListeningPage() {
           >
             ← 返回首页
           </Link>
-
-          <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-            {STAGE_TABS.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => {
-                  stopAudio();
-                  setStage(t.id);
-                }}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  stage === t.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

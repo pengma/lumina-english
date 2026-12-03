@@ -1150,7 +1150,11 @@ export async function fetchListeningPoolForPractice(params: {
 
 export type CloudMasteryModule = "grammar" | "reading" | "listening";
 
-export async function fetchCloudVocabMasteredIds(userId: string): Promise<string[]> {
+export async function fetchCloudVocabMasteredIds(
+  userId: string,
+  stage?: LearningStage,
+  maxGrade?: number
+): Promise<string[]> {
   const supabase = createClient();
   if (!supabase) return [];
   try {
@@ -1160,8 +1164,23 @@ export async function fetchCloudVocabMasteredIds(userId: string): Promise<string
       .eq("user_id", userId)
       .eq("state", "review")
       .limit(10000);
-    if (error || !data) return [];
-    return data.map((r) => String(r.word_id));
+    if (error || !data || data.length === 0) return [];
+    const rawIds = data.map((r) => String(r.word_id));
+    if (!stage) return rawIds;
+
+    const matchedIds: string[] = [];
+    for (let i = 0; i < rawIds.length; i += 300) {
+      const chunk = rawIds.slice(i, i + 300);
+      let q = supabase.from("vocab_words").select("id").in("id", chunk).eq("stage", stage);
+      if (stage === "xiaoxue" && typeof maxGrade === "number") {
+        q = q.or(`grade_level.lte.${maxGrade},grade_level.is.null`);
+      }
+      const { data: wordRows } = await q;
+      if (wordRows) {
+        for (const w of wordRows) matchedIds.push(String(w.id));
+      }
+    }
+    return matchedIds;
   } catch {
     return [];
   }

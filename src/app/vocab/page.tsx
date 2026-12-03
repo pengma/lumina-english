@@ -29,13 +29,6 @@ const TARGET_OPTIONS = [20, 30, 50, 80, 100];
 const GRADE_UNITS = gradeUnitsRaw as Record<string, string>;
 const XIAOXUE_GRADE_UNITS = xiaoxueGradeUnitsRaw as Record<string, string>;
 
-const STAGE_TABS: { id: LearningStage; label: string }[] = [
-  { id: "xiaoxue", label: "小学" },
-  { id: "zhongkao", label: "初中" },
-  { id: "gaokao", label: "高中" },
-  { id: "ielts", label: "雅思" },
-];
-
 interface CachedVocabSession {
   date: string;
   stage: LearningStage;
@@ -118,7 +111,7 @@ function extractEnglishForSpeech(text: string): string {
 }
 
 export default function VocabPage() {
-  const { user, stage, setStage, effectiveXiaoxueMaxGrade, savedWords, addSavedWord, setVocabDone, setVocabStarted } = useLearning();
+  const { user, stage, effectiveXiaoxueMaxGrade, savedWords, addSavedWord, setVocabDone, setVocabStarted } = useLearning();
   const activeMaxGrade = stage === "xiaoxue" ? effectiveXiaoxueMaxGrade : undefined;
 
   const [dailyTarget, setDailyTarget] = useState(30);
@@ -223,17 +216,30 @@ export default function VocabPage() {
         setLoading(false);
 
         if (user?.id) {
-          void fetchCloudVocabMasteredIds(user.id).then((cloudIds) => {
-            if (cloudIds.length === 0) return;
+          void fetchCloudVocabMasteredIds(user.id, stage, activeMaxGrade).then((cloudIds) => {
             const cloudSet = new Set(cloudIds);
-            const merged = Array.from(new Set([...cached.masteredIds, ...cloudIds]));
-            if (merged.length > cached.masteredIds.length) {
+            resetMasteredIds("vocab", user.id, stage);
+            if (cloudIds.length > 0) {
               addMasteredIds("vocab", cloudIds, user.id, stage);
-              setMasteredIds(merged);
-              if (!includeMastered) {
-                setQueue((prev) => prev.filter((w) => !cloudSet.has(w.id)));
-              }
             }
+            setMasteredIds(cloudIds);
+            if (!includeMastered && cloudIds.length > 0) {
+              setQueue((prev) => prev.filter((w) => !cloudSet.has(w.id)));
+            }
+            writeCachedSession(
+              user.id,
+              {
+                date: getTodayDateStr(),
+                stage,
+                includeMastered,
+                queue: !includeMastered && cloudIds.length > 0 ? slicedQueue.filter((w) => !cloudSet.has(w.id)) : slicedQueue,
+                todayStudiedIds: doneToday,
+                totalCount: cached.totalCount,
+                masteredIds: cloudIds,
+                source: cached.source,
+              },
+              activeMaxGrade
+            );
           });
         }
         return;
@@ -403,20 +409,6 @@ export default function VocabPage() {
           >
             ← 返回首页
           </Link>
-
-          <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-            {STAGE_TABS.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setStage(t.id)}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  stage === t.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

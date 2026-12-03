@@ -127,7 +127,8 @@ async function backfillGrammar(supabase, stageFilter) {
     const sentences = batch.map((q) => {
       const parts = Array.isArray(q.sentence_parts) ? q.sentence_parts : [];
       const opts = Array.isArray(q.options) ? q.options : [];
-      const ans = opts[q.answer] || "______";
+      const rawAns = String(opts[q.answer] || "______");
+      const ans = rawAns.replace(/^[A-Da-d][.、:：\s]\s*/, "").trim() || rawAns;
       return parts.map((p) => (p.role === "blank" ? ans : p.text || "")).join("");
     });
     try {

@@ -23,15 +23,12 @@ import type { LearningStage } from "@/types/learning";
 
 const GRAMMAR_TARGETS = [10, 20, 30];
 
-const STAGE_TABS: { id: LearningStage; label: string }[] = [
-  { id: "xiaoxue", label: "小学" },
-  { id: "zhongkao", label: "初中" },
-  { id: "gaokao", label: "高中" },
-  { id: "ielts", label: "雅思" },
-];
+function stripOptionPrefix(opt: string): string {
+  return opt.replace(/^[A-Da-d][.、:：\s]\s*/, "").trim() || opt;
+}
 
 export default function GrammarPage() {
-  const { user, stage, setStage, effectiveXiaoxueMaxGrade, setGrammarDone, setGrammarStarted } = useLearning();
+  const { user, stage, effectiveXiaoxueMaxGrade, setGrammarDone, setGrammarStarted } = useLearning();
   const activeMaxGrade = stage === "xiaoxue" ? effectiveXiaoxueMaxGrade : undefined;
 
   const [dailyTarget, setDailyTarget] = useState(10);
@@ -346,7 +343,7 @@ export default function GrammarPage() {
     }
   };
 
-  const translationKey = q ? `${q.id}-${checked ? "full" : "blank"}` : "";
+  const translationKey = q ? `${q.id}-full` : "";
   const currentTranslation = q?.sentenceZh?.trim() || (translationKey ? translations[translationKey] : "");
 
   const handleToggleTranslate = async () => {
@@ -360,8 +357,9 @@ export default function GrammarPage() {
       setShowTranslation(true);
       return;
     }
+    const answerText = stripOptionPrefix(q.options[q.answer] || "");
     const sentence = q.sentenceParts
-      .map((p) => (p.role === "blank" ? (checked ? q.options[q.answer] : "______") : p.text))
+      .map((p) => (p.role === "blank" ? answerText : p.text))
       .join("");
     setTranslating(true);
     try {
@@ -386,7 +384,7 @@ export default function GrammarPage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-7">
+    <div className="mx-auto max-w-2xl px-4 py-5 sm:px-6 sm:py-7">
       {/* Top Bar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">
@@ -396,20 +394,6 @@ export default function GrammarPage() {
           >
             ← 返回首页
           </Link>
-
-          <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-            {STAGE_TABS.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setStage(t.id)}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  stage === t.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
         </div>
 
         <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
@@ -604,7 +588,7 @@ export default function GrammarPage() {
                   key={i}
                   className="mx-1.5 inline-block min-w-[84px] border-b-2 border-indigo-600 px-2 text-center font-semibold text-indigo-600"
                 >
-                  {selected !== null ? q.options[selected] : "\u00A0"}
+                  {selected !== null ? stripOptionPrefix(q.options[selected]) : "\u00A0"}
                 </span>
               ) : (
                 <span key={i}>{part.text}</span>
@@ -654,7 +638,7 @@ export default function GrammarPage() {
                   <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-gray-100 text-xs font-semibold text-gray-700">
                     {letters[idx]}
                   </span>
-                  <span className="font-serif text-base text-gray-900">{opt}</span>
+                  <span className="font-serif text-base text-gray-900">{stripOptionPrefix(opt)}</span>
                 </button>
               );
             })}
