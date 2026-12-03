@@ -514,7 +514,7 @@ export default function ListeningPage() {
                   )}
 
                   {showZh && (line.zh?.trim() || lineTranslations[dialogue.id]?.[line.id]) && (
-                    <p className="mt-2 text-xs text-gray-500">
+                    <p className="mt-2 text-sm font-bold leading-relaxed text-gray-900">
                       {line.zh?.trim() || lineTranslations[dialogue.id]?.[line.id]}
                     </p>
                   )}

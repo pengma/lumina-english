@@ -700,7 +700,7 @@ export default function ReadingPage() {
           {passage.title}
         </h1>
         {showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
-          <p className="mt-1 text-sm font-medium text-indigo-700">
+          <p className="mt-1 text-base font-bold text-gray-900">
             {passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh}
           </p>
         )}
@@ -744,7 +744,7 @@ export default function ReadingPage() {
               >
                 <p>{renderAnnotatedText(para.text, para, passage)}</p>
                 {showTranslation && paraZh && (
-                  <p className="mt-1.5 font-sans text-[14px] leading-relaxed text-gray-500">{paraZh}</p>
+                  <p className="mt-1.5 font-sans text-[15px] font-bold leading-relaxed text-gray-900">{paraZh}</p>
                 )}
               </div>
             );

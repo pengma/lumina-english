@@ -612,8 +612,8 @@ export default function GrammarPage() {
             </button>
             {translateError && <p className="text-xs text-rose-600">{translateError}</p>}
             {showTranslation && currentTranslation && (
-              <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs leading-relaxed text-gray-700">
-                <span className="font-medium text-indigo-700">中文参考：</span>
+              <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold leading-relaxed text-gray-900">
+                <span className="mr-1 text-gray-900">中文参考：</span>
                 {currentTranslation}
               </div>
             )}
