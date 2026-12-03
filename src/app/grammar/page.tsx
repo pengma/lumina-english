@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Loader2, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
+import { Check, Languages, Loader2, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
 import type { GrammarQuestion } from "@/data/modules";
 import {
   clearCloudMasteredIds,
@@ -59,6 +59,10 @@ export default function GrammarPage() {
   const [generatingAi, setGeneratingAi] = useState(false);
   const [aiGenError, setAiGenError] = useState<string | null>(null);
   const [aiDraftHint, setAiDraftHint] = useState<string | null>(null);
+  const [translations, setTranslations] = useState<Record<string, string>>({});
+  const [showTranslation, setShowTranslation] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState<string | null>(null);
 
   const aiDraftKey = `lumina_ai_grammar_draft_${user?.id || "guest"}_${stage}`;
 
@@ -98,6 +102,8 @@ export default function GrammarPage() {
       setAiNote(null);
       setIsAiMode(false);
       setAiDraftHint(null);
+      setShowTranslation(false);
+      setTranslateError(null);
       setLoadingPool(false);
     },
     [user?.id, stage, activeMaxGrade]
@@ -214,6 +220,8 @@ export default function GrammarPage() {
     setSelected(null);
     setChecked(false);
     setAiNote(null);
+    setShowTranslation(false);
+    setTranslateError(null);
     if (isAiMode) {
       try {
         localStorage.setItem(
@@ -335,6 +343,45 @@ export default function GrammarPage() {
       setAiNote(q.explanation);
     } finally {
       setLoadingAi(false);
+    }
+  };
+
+  const translationKey = q ? `${q.id}-${checked ? "full" : "blank"}` : "";
+  const currentTranslation = q?.sentenceZh?.trim() || (translationKey ? translations[translationKey] : "");
+
+  const handleToggleTranslate = async () => {
+    if (!q) return;
+    if (showTranslation) {
+      setShowTranslation(false);
+      return;
+    }
+    setTranslateError(null);
+    if (q.sentenceZh?.trim() || translations[translationKey]) {
+      setShowTranslation(true);
+      return;
+    }
+    const sentence = q.sentenceParts
+      .map((p) => (p.role === "blank" ? (checked ? q.options[q.answer] : "______") : p.text))
+      .join("");
+    setTranslating(true);
+    try {
+      const res = await fetch("/api/ai/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texts: [sentence], stage }),
+      });
+      const data = await res.json();
+      const zh = Array.isArray(data.translations) ? data.translations[0] : "";
+      if (!res.ok || !zh) {
+        setTranslateError(data.error || "翻译失败，请稍后重试");
+        return;
+      }
+      setTranslations((prev) => ({ ...prev, [translationKey]: zh }));
+      setShowTranslation(true);
+    } catch {
+      setTranslateError("网络异常，翻译失败");
+    } finally {
+      setTranslating(false);
     }
   };
 
@@ -550,7 +597,7 @@ export default function GrammarPage() {
           </div>
 
           {/* 干净、无杂色干扰的题干，且填空处只有一条单下划线 */}
-          <p className="mb-7 font-serif text-xl leading-relaxed text-gray-900">
+          <p className="mb-4 font-serif text-xl leading-relaxed text-gray-900">
             {q.sentenceParts.map((part, i) =>
               part.role === "blank" ? (
                 <span
@@ -564,6 +611,29 @@ export default function GrammarPage() {
               )
             )}
           </p>
+
+          <div className="mb-6 space-y-2">
+            <button
+              type="button"
+              onClick={handleToggleTranslate}
+              disabled={translating}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                showTranslation
+                  ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                  : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+              } disabled:opacity-50`}
+            >
+              {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+              {translating ? "正在翻译..." : showTranslation ? "隐藏中文翻译" : "一键中文翻译"}
+            </button>
+            {translateError && <p className="text-xs text-rose-600">{translateError}</p>}
+            {showTranslation && currentTranslation && (
+              <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs leading-relaxed text-gray-700">
+                <span className="font-medium text-indigo-700">中文参考：</span>
+                {currentTranslation}
+              </div>
+            )}
+          </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">
             {q.options.map((opt, idx) => {

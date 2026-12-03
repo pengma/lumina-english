@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Play, Repeat, Eye, EyeOff, Volume2, CheckCircle2, Shuffle, RotateCcw, Award } from "lucide-react";
+import { Play, Repeat, Eye, EyeOff, Volume2, CheckCircle2, Shuffle, RotateCcw, Award, Languages, Loader2 } from "lucide-react";
 import type { ListeningItem } from "@/data/modules";
 import {
   clearCloudMasteredIds,
@@ -44,6 +44,9 @@ export default function ListeningPage() {
   const [rate, setRate] = useState<number>(0.95);
   const [showTranscript, setShowTranscript] = useState(true);
   const [showZh, setShowZh] = useState(false);
+  const [lineTranslations, setLineTranslations] = useState<Record<string, Record<number, string>>>({});
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState<string | null>(null);
   const [activeLineId, setActiveLineId] = useState<number | null>(null);
   const [loopLineId, setLoopLineId] = useState<number | null>(null);
   const [inputs, setInputs] = useState<Record<number, string>>({});
@@ -200,6 +203,47 @@ export default function ListeningPage() {
       ).length
     : 0;
 
+  const handleToggleZh = async () => {
+    if (showZh) {
+      setShowZh(false);
+      return;
+    }
+    setTranslateError(null);
+    if (!dialogue) return;
+    const cached = lineTranslations[dialogue.id] || {};
+    const missingLines = dialogue.lines.filter((l) => !l.zh?.trim() && !cached[l.id]);
+    if (missingLines.length === 0) {
+      setShowZh(true);
+      return;
+    }
+    setTranslating(true);
+    try {
+      const res = await fetch("/api/ai/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          texts: missingLines.map((l) => l.text),
+          stage,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.translations)) {
+        setTranslateError(data.error || "翻译失败，请稍后重试");
+        return;
+      }
+      const merged = { ...cached };
+      missingLines.forEach((l, i) => {
+        if (data.translations[i]) merged[l.id] = data.translations[i];
+      });
+      setLineTranslations((prev) => ({ ...prev, [dialogue.id]: merged }));
+      setShowZh(true);
+    } catch {
+      setTranslateError("网络异常，翻译失败");
+    } finally {
+      setTranslating(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-3xl px-6 py-7">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
@@ -278,10 +322,16 @@ export default function ListeningPage() {
           </button>
 
           <button
-            onClick={() => setShowZh((v) => !v)}
-            className="rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            onClick={handleToggleZh}
+            disabled={translating}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition ${
+              showZh
+                ? "border-indigo-400 bg-indigo-50 text-indigo-700"
+                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+            } disabled:opacity-50`}
           >
-            {showZh ? "隐中文" : "译文"}
+            {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+            {translating ? "翻译中..." : showZh ? "隐藏中文译文" : "一键中文翻译"}
           </button>
         </div>
       </div>
@@ -405,6 +455,12 @@ export default function ListeningPage() {
             </div>
           </div>
 
+          {translateError && (
+            <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {translateError}
+            </div>
+          )}
+
           <div className="space-y-3">
             {dialogue.lines.map((line) => {
               const parts = line.text.split(new RegExp(`(${line.blankWord})`, "i"));
@@ -480,7 +536,11 @@ export default function ListeningPage() {
                     <p className="text-xs italic text-gray-400">盲听模式已开启，点击右侧「单句播放」专注听辨细节。</p>
                   )}
 
-                  {showZh && <p className="mt-2 text-xs text-gray-500">{line.zh}</p>}
+                  {showZh && (line.zh?.trim() || lineTranslations[dialogue.id]?.[line.id]) && (
+                    <p className="mt-2 text-xs text-gray-500">
+                      {line.zh?.trim() || lineTranslations[dialogue.id]?.[line.id]}
+                    </p>
+                  )}
                 </div>
               );
             })}

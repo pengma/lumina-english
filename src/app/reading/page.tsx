@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Loader2, Shuffle, RotateCcw, Award, Sparkles, Volume2, Square } from "lucide-react";
+import { Languages, Loader2, Shuffle, RotateCcw, Award, Sparkles, Volume2, Square } from "lucide-react";
 import { prefetchEnglish, speakEnglish, stopSpeaking, type EnglishAccent } from "@/lib/speech";
 import { SEED_READING_PASSAGE } from "@/data/seed";
 import {
@@ -56,6 +56,12 @@ export default function ReadingPage() {
   const [aiGenError, setAiGenError] = useState<string | null>(null);
   const [aiExplanations, setAiExplanations] = useState<Record<string, string>>({});
   const [loadingAiQ, setLoadingAiQ] = useState<Record<string, boolean>>({});
+  const [passageTranslations, setPassageTranslations] = useState<
+    Record<string, { titleZh: string; paragraphsZh: string[] }>
+  >({});
+  const [showTranslation, setShowTranslation] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState<string | null>(null);
 
   const aiDraftKey = `lumina_ai_reading_draft_${user?.id || "guest"}_${stage}`;
   const readActiveRef = useRef(false);
@@ -95,6 +101,8 @@ export default function ReadingPage() {
       setLoadingAiQ({});
       setIsAiMode(false);
       setAiDraftHint(null);
+      setShowTranslation(false);
+      setTranslateError(null);
       setLoading(false);
     },
     [user?.id, stage]
@@ -337,6 +345,47 @@ export default function ReadingPage() {
     }
   };
 
+  const handleToggleTranslate = async () => {
+    if (!passage) return;
+    if (showTranslation) {
+      setShowTranslation(false);
+      return;
+    }
+    setTranslateError(null);
+    const hasStaticTranslations =
+      Boolean(passage.titleZh?.trim()) && passage.paragraphs.every((p) => Boolean(p.zh?.trim()));
+    if (hasStaticTranslations || passageTranslations[passage.id]) {
+      setShowTranslation(true);
+      return;
+    }
+    setTranslating(true);
+    try {
+      const texts = [passage.title, ...passage.paragraphs.map((p) => p.text)];
+      const res = await fetch("/api/ai/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texts, stage }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.translations) || data.translations.length === 0) {
+        setTranslateError(data.error || "翻译失败，请稍后重试");
+        return;
+      }
+      setPassageTranslations((prev) => ({
+        ...prev,
+        [passage.id]: {
+          titleZh: data.translations[0] || "",
+          paragraphsZh: data.translations.slice(1),
+        },
+      }));
+      setShowTranslation(true);
+    } catch {
+      setTranslateError("网络异常，翻译失败");
+    } finally {
+      setTranslating(false);
+    }
+  };
+
   const locate = (evId: string) => {
     setHighlightedEv(evId);
     document.getElementById(evId)?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -485,6 +534,8 @@ export default function ReadingPage() {
                   setSubmitted(false);
                   setHighlightedEv(null);
                   setActiveWord(null);
+                  setShowTranslation(false);
+                  setTranslateError(null);
                 }}
                 className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700"
               >
@@ -536,6 +587,19 @@ export default function ReadingPage() {
             </button>
 
             <button
+              onClick={handleToggleTranslate}
+              disabled={translating}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                showTranslation
+                  ? "border-indigo-500 bg-indigo-50 text-indigo-700"
+                  : "border-gray-200 text-gray-600 hover:bg-gray-50"
+              } disabled:opacity-50`}
+            >
+              {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+              <span>{translating ? "翻译中..." : showTranslation ? "隐藏中文译文" : "一键中文翻译"}</span>
+            </button>
+
+            <button
               onClick={() => setShowGrammar((v) => !v)}
               className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
                 showGrammar
@@ -547,6 +611,12 @@ export default function ReadingPage() {
             </button>
           </div>
         </div>
+
+        {translateError && (
+          <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {translateError}
+          </div>
+        )}
 
         {/* Mastery Progress Bar */}
         <div className="mb-5 rounded-xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-2.5 text-xs">
@@ -629,6 +699,11 @@ export default function ReadingPage() {
         <h1 className="mt-1.5 font-serif text-2xl font-bold leading-snug text-gray-900">
           {passage.title}
         </h1>
+        {showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
+          <p className="mt-1 text-sm font-medium text-indigo-700">
+            {passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh}
+          </p>
+        )}
         <p className="mt-2 mb-6 text-xs text-gray-400">
           字数：约 {passage.wordCount} 词 · 建议用时：{passage.estimatedMinutes} 分钟 · 点击虚线词汇可查义并加入生词本
         </p>
@@ -658,16 +733,22 @@ export default function ReadingPage() {
         )}
 
         <div className="space-y-5 font-serif text-[17px] leading-[1.9] text-gray-800">
-          {passage.paragraphs.map((para) => (
-            <p
-              key={para.id}
-              className={`rounded-xl transition-colors ${
-                activeParaId === para.id ? "bg-indigo-50/55 px-3 py-2 -mx-3" : ""
-              }`}
-            >
-              {renderAnnotatedText(para.text, para, passage)}
-            </p>
-          ))}
+          {passage.paragraphs.map((para, pIdx) => {
+            const paraZh = para.zh?.trim() || passageTranslations[passage.id]?.paragraphsZh?.[pIdx];
+            return (
+              <div
+                key={para.id}
+                className={`rounded-xl transition-colors ${
+                  activeParaId === para.id ? "bg-indigo-50/55 px-3 py-2 -mx-3" : ""
+                }`}
+              >
+                <p>{renderAnnotatedText(para.text, para, passage)}</p>
+                {showTranslation && paraZh && (
+                  <p className="mt-1.5 font-sans text-[14px] leading-relaxed text-gray-500">{paraZh}</p>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {showGrammar && passage.grammarNotes.length > 0 && (

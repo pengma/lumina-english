@@ -12,6 +12,7 @@ export interface GrammarQuestion {
   rule: string;
   explanation: string;
   ieltsUpgrade: string;
+  sentenceZh?: string;
 }
 
 export interface ListeningLine {

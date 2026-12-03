@@ -38,6 +38,7 @@ export interface EvidenceSpan {
 export interface ReadingParagraph {
   id: string;
   text: string;
+  zh?: string;
   evidence_spans?: EvidenceSpan[];
 }
 
@@ -59,6 +60,7 @@ export interface ReadingQuestion {
 export interface ReadingPassage {
   id: string;
   title: string;
+  titleZh?: string;
   kicker: string;
   stage: LearningStage;
   gradeLevel?: number;

@@ -547,15 +547,26 @@ export async function fetchReadingByStage(
   try {
     let { data: passageRows, error } = await supabase
       .from("reading_passages")
-      .select("id, title, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
+      .select("id, title, title_zh, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
       .eq("stage", stage)
       .order("created_at", { ascending: false })
       .limit(500);
 
+    if (error) {
+      const compatRes = await supabase
+        .from("reading_passages")
+        .select("id, title, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
+        .eq("stage", stage)
+        .order("created_at", { ascending: false })
+        .limit(500);
+      passageRows = compatRes.data as typeof passageRows;
+      error = compatRes.error;
+    }
+
     if (!error && (!passageRows || passageRows.length === 0)) {
       const fallbackRes = await supabase
         .from("reading_passages")
-        .select("id, title, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
+        .select("id, title, title_zh, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
         .order("created_at", { ascending: false })
         .limit(500);
       passageRows = fallbackRes.data;
@@ -589,6 +600,7 @@ export async function fetchReadingByStage(
       return {
         id: p.id,
         title: p.title,
+        titleZh: (p as { title_zh?: string | null }).title_zh ?? undefined,
         kicker: p.kicker,
         stage: p.stage as LearningStage,
         wordCount: p.word_count,
@@ -688,10 +700,10 @@ export async function fetchReadingPoolForPractice(params: {
       };
     }
 
-    const [{ data: passageRows }, { data: questionRows }] = await Promise.all([
+    const [passageRes, { data: questionRows }] = await Promise.all([
       supabase
         .from("reading_passages")
-        .select("id, title, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
+        .select("id, title, title_zh, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
         .in("id", pickedIds),
       supabase
         .from("reading_questions")
@@ -699,6 +711,14 @@ export async function fetchReadingPoolForPractice(params: {
         .in("passage_id", pickedIds)
         .order("sort_order", { ascending: true }),
     ]);
+    let passageRows = passageRes.data;
+    if (passageRes.error) {
+      const compat = await supabase
+        .from("reading_passages")
+        .select("id, title, kicker, stage, word_count, estimated_minutes, paragraphs, dictionary, grammar_notes")
+        .in("id", pickedIds);
+      passageRows = compat.data as typeof passageRows;
+    }
 
     const byId = new Map<string, ReadingPassage>();
     for (const p of passageRows ?? []) {
@@ -716,6 +736,7 @@ export async function fetchReadingPoolForPractice(params: {
       byId.set(String(p.id), {
         id: p.id,
         title: p.title,
+        titleZh: (p as { title_zh?: string | null }).title_zh ?? undefined,
         kicker: p.kicker,
         stage: p.stage as LearningStage,
         wordCount: p.word_count,
@@ -799,10 +820,19 @@ export async function fetchGrammarByStage(
   }
 
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("grammar_questions")
-      .select("id, stage, category, topic, sentence_parts, options, answer, rule, explanation, ielts_upgrade")
+      .select("id, stage, category, topic, sentence_parts, options, answer, rule, explanation, ielts_upgrade, sentence_zh")
       .eq("stage", stage);
+
+    if (error) {
+      const compat = await supabase
+        .from("grammar_questions")
+        .select("id, stage, category, topic, sentence_parts, options, answer, rule, explanation, ielts_upgrade")
+        .eq("stage", stage);
+      data = compat.data as typeof data;
+      error = compat.error;
+    }
 
     if (error || !data || data.length === 0) {
       return { questions: localFallback, source: "seed" };
@@ -819,6 +849,7 @@ export async function fetchGrammarByStage(
       rule: row.rule,
       explanation: row.explanation,
       ieltsUpgrade: row.ielts_upgrade,
+      sentenceZh: (row as { sentence_zh?: string | null }).sentence_zh ?? undefined,
     }));
     return { questions: mapped, source: "supabase" };
   } catch {
@@ -965,10 +996,18 @@ export async function fetchGrammarPoolForPractice(params: {
       };
     }
 
-    const { data: qRows } = await supabase
+    const qRes = await supabase
       .from("grammar_questions")
-      .select("id, stage, category, topic, sentence_parts, options, answer, rule, explanation, ielts_upgrade")
+      .select("id, stage, category, topic, sentence_parts, options, answer, rule, explanation, ielts_upgrade, sentence_zh")
       .in("id", pickedIds);
+    let qRows = qRes.data;
+    if (qRes.error) {
+      const compat = await supabase
+        .from("grammar_questions")
+        .select("id, stage, category, topic, sentence_parts, options, answer, rule, explanation, ielts_upgrade")
+        .in("id", pickedIds);
+      qRows = compat.data as typeof qRows;
+    }
 
     const byId = new Map<string, GrammarQuestion>();
     for (const row of qRows ?? []) {
@@ -983,6 +1022,7 @@ export async function fetchGrammarPoolForPractice(params: {
         rule: row.rule,
         explanation: row.explanation,
         ieltsUpgrade: row.ielts_upgrade,
+        sentenceZh: (row as { sentence_zh?: string | null }).sentence_zh ?? undefined,
       });
     }
     const ordered = pickedIds.map((id) => byId.get(id)).filter((q): q is GrammarQuestion => Boolean(q));
