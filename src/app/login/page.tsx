@@ -36,6 +36,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [guidedFromLogin, setGuidedFromLogin] = useState(false);
 
   const supabase = createClient();
 
@@ -172,6 +173,28 @@ export default function LoginPage() {
 
       if (signInErr) {
         if (signInErr.message.toLowerCase().includes("invalid login")) {
+          if (mode === "login") {
+            try {
+              const checkRes = await fetch("/api/auth/check-username", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username: cleanName }),
+              });
+              if (checkRes.ok) {
+                const checkData = (await checkRes.json()) as { exists?: boolean | null };
+                if (checkData.exists === false) {
+                  setGuidedFromLogin(true);
+                  setMode("signup");
+                  setConfirmPassword("");
+                  setError("");
+                  setNotice("该用户名不存在，请先注册。已保留刚才输入的用户名和密码，只需再输入第二次密码并设置密保即可。");
+                  return;
+                }
+              }
+            } catch {
+              // 检查接口异常时回退为通用提示
+            }
+          }
           throw new Error("用户名或密码错误");
         }
         throw signInErr;
@@ -212,6 +235,7 @@ export default function LoginPage() {
             type="button"
             onClick={() => {
               setMode("login");
+              setGuidedFromLogin(false);
               setError("");
               setNotice("");
               setResetQuestion("");
@@ -228,6 +252,7 @@ export default function LoginPage() {
             type="button"
             onClick={() => {
               setMode("signup");
+              setGuidedFromLogin(false);
               setError("");
               setNotice("");
               setResetQuestion("");
@@ -241,58 +266,80 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-gray-700">
-              用户名（支持中文、英文、数字，2-30 位）
-            </label>
-            <input
-              type="text"
-              required
-              minLength={2}
-              maxLength={30}
-              disabled={mode === "reset" && Boolean(resetQuestion)}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="例如：小明、xiaoming 或 mark"
-              className="h-10 w-full rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-indigo-500 disabled:bg-gray-50 disabled:text-gray-500"
-            />
-          </div>
+          {mode === "signup" && guidedFromLogin ? (
+            <div className="flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5 text-xs">
+              <div className="space-y-0.5">
+                <div className="font-medium text-gray-900">用户名：{username.trim()}</div>
+                <div className="text-gray-500">首次密码已保留，只需输入第二次密码和密保</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setGuidedFromLogin(false);
+                  setNotice("");
+                }}
+                className="shrink-0 font-medium text-indigo-600 hover:underline"
+              >
+                修改
+              </button>
+            </div>
+          ) : (
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-gray-700">
+                用户名（支持中文、英文、数字，2-30 位）
+              </label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={30}
+                disabled={mode === "reset" && Boolean(resetQuestion)}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="例如：小明、xiaoming 或 mark"
+                className="h-10 w-full rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-indigo-500 disabled:bg-gray-50 disabled:text-gray-500"
+              />
+            </div>
+          )}
 
           {mode !== "reset" ? (
             <>
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="block text-xs font-medium text-gray-700">
-                    密码（纯数字或字母数字组合，至少 6 位）
-                  </label>
-                  {mode === "login" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode("reset");
-                        setError("");
-                        setNotice("");
-                        setResetQuestion("");
-                        setResetAnswer("");
-                        setNewPassword("");
-                        setConfirmNewPassword("");
-                      }}
-                      className="text-xs font-medium text-indigo-600 hover:underline"
-                    >
-                      忘记密码？
-                    </button>
-                  )}
+              {!(mode === "signup" && guidedFromLogin) && (
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="block text-xs font-medium text-gray-700">
+                      密码（纯数字或字母数字组合，至少 6 位）
+                    </label>
+                    {mode === "login" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode("reset");
+                          setGuidedFromLogin(false);
+                          setError("");
+                          setNotice("");
+                          setResetQuestion("");
+                          setResetAnswer("");
+                          setNewPassword("");
+                          setConfirmNewPassword("");
+                        }}
+                        className="text-xs font-medium text-indigo-600 hover:underline"
+                      >
+                        忘记密码？
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="例如：123456 或 abc123"
+                    className="h-10 w-full rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-indigo-500"
+                  />
                 </div>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="例如：123456 或 abc123"
-                  className="h-10 w-full rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-indigo-500"
-                />
-              </div>
+              )}
 
               {mode === "signup" && (
                 <>

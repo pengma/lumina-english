@@ -82,6 +82,24 @@ function getGradeUnitLabel(word: string, stage: LearningStage): string {
   return "雅思核心学术词库";
 }
 
+function splitSpeakableItems(raw: string): string[] {
+  return raw
+    .split(/[/;；\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function extractEnglishForSpeech(text: string): string {
+  return text
+    .replace(/（[^）]*）/g, " ")
+    .replace(/\([^)]*[\u4e00-\u9fff][^)]*\)/g, " ")
+    .replace(/[\u4e00-\u9fff，。、：！？《》【】]+/g, " ")
+    .replace(/\bsb\./gi, "somebody")
+    .replace(/\bsth\./gi, "something")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export default function VocabPage() {
   const { user, stage, setStage, savedWords, addSavedWord, setVocabDone, setVocabStarted } = useLearning();
 
@@ -595,18 +613,58 @@ export default function VocabPage() {
 
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     <div className="rounded-lg border border-slate-200/80 p-3 text-xs">
-                      <div className="mb-1 text-[11px] font-semibold uppercase text-slate-400">高频搭配</div>
-                      <div className="font-serif text-slate-800">{current.collocation || "暂无搭配记录"}</div>
+                      <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-400">高频搭配</div>
+                      {current.collocation ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {splitSpeakableItems(current.collocation).map((item, idx) => {
+                            const speakText = extractEnglishForSpeech(item);
+                            return (
+                              <button
+                                key={`${item}-${idx}`}
+                                type="button"
+                                onClick={() => speakText && speak(speakText)}
+                                disabled={!speakText}
+                                title={speakText ? `朗读：${speakText}` : undefined}
+                                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/90 bg-slate-50/70 px-2 py-1 text-left font-serif text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-700 disabled:cursor-default disabled:opacity-70"
+                              >
+                                <span>{item}</span>
+                                {speakText && <Volume2 className="h-3 w-3 shrink-0 text-slate-400" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="font-serif text-slate-500">暂无搭配记录</div>
+                      )}
                     </div>
                     <div
                       className={`rounded-lg border p-3 text-xs ${
                         stage === "ielts" ? "border-indigo-300 bg-indigo-50/60" : "border-slate-200/80"
                       }`}
                     >
-                      <div className="mb-1 text-[11px] font-semibold uppercase text-slate-400">雅思同义替换</div>
-                      <div className="font-serif text-slate-800">
-                        {current.ieltsSynonyms.length > 0 ? current.ieltsSynonyms.join(" / ") : "—"}
-                      </div>
+                      <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-400">雅思同义替换</div>
+                      {current.ieltsSynonyms.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {current.ieltsSynonyms.map((syn, idx) => {
+                            const speakText = extractEnglishForSpeech(syn);
+                            return (
+                              <button
+                                key={`${syn}-${idx}`}
+                                type="button"
+                                onClick={() => speakText && speak(speakText)}
+                                disabled={!speakText}
+                                title={speakText ? `朗读：${speakText}` : undefined}
+                                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/90 bg-white/80 px-2 py-1 text-left font-serif text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/80 hover:text-indigo-700 disabled:cursor-default disabled:opacity-70"
+                              >
+                                <span>{syn}</span>
+                                {speakText && <Volume2 className="h-3 w-3 shrink-0 text-slate-400" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="font-serif text-slate-500">—</div>
+                      )}
                     </div>
                   </div>
                 </div>
