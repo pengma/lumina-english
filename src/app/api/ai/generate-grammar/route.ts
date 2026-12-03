@@ -4,6 +4,8 @@ import type { GrammarQuestion } from "@/data/modules";
 import type { LearningStage } from "@/types/learning";
 
 const STAGE_DESC: Record<LearningStage, string> = {
+  xiaoxue:
+    "中国小学1-6年级英语水平（参考陕西西安陕旅版小学英语教材，核心语法：be动词am/is/are、人称与物主代词、名词单复数、冠词a/an/the、常见方位与时间介词、There be句型、一般现在时与三单、现在进行时、一般过去时、一般将来时be going to/will、情态动词can/should、形容词比较级、特殊疑问句）",
   zhongkao: "中国初中中考英语水平（核心语法：时态语态、宾语从句、状语从句、简单定语从句、非谓语基础、情态动词）",
   gaokao: "中国高中高考英语水平（核心语法：非谓语动词、定语从句、名词性从句、倒装与虚拟语气、时态语态进阶）",
   ielts: "雅思（IELTS）学术英语水平（重点考察高分复杂句式 GRA：非限制性定语从句、虚拟倒装、分词结果状语、让步对比衔接）",
@@ -27,11 +29,13 @@ export async function POST(req: Request) {
     category = "全部类型",
     count = 5,
     topic = "",
+    maxGrade,
   } = (await req.json()) as {
     stage?: LearningStage;
     category?: string;
     count?: number;
     topic?: string;
+    maxGrade?: number;
   };
 
   const cfg = getLLMConfig();
@@ -43,13 +47,17 @@ export async function POST(req: Request) {
   }
 
   const safeCount = Math.min(Math.max(Number(count) || 10, 1), 30);
+  const gradeLimitHint =
+    stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 2 && maxGrade <= 6
+      ? `（当前限定小学 1-${maxGrade} 年级范围，请严格控制词汇与语法难度不超过 ${maxGrade} 年级）`
+      : "";
   const focusHint = topic.trim()
     ? `请围绕用户指定考点/主题「${topic.trim()}」出题。`
     : category && category !== "全部类型"
     ? `请全部围绕语法分类「${category}」出题。`
     : "请覆盖该学段常见核心语法类型。";
 
-  const systemPrompt = `你是一位经验丰富的英语命题专家。请根据「${STAGE_DESC[stage]}」生成 ${safeCount} 道高质量英文单项选择语法填空题。
+  const systemPrompt = `你是一位经验丰富的英语命题专家。请根据「${STAGE_DESC[stage]}${gradeLimitHint}」生成 ${safeCount} 道高质量英文单项选择语法填空题。
 ${focusHint}
 你必须严格输出合法 JSON（不要包含 Markdown 代码块），格式如下：
 {

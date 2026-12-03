@@ -65,7 +65,7 @@ export default function DashboardPage() {
       href: "/vocab",
       title: "单词记忆卡片",
       meta: `当前阶段 ${summary.vocabCount} 词 · FSRS 记忆`,
-      desc: "覆盖初中、高中与雅思全阶段词库，支持自定义词量、随机抽词、教材单元溯源与英美音朗读。",
+      desc: "覆盖小学、初中、高中与雅思全阶段词库，支持自定义词量、随机抽词、教材单元溯源与英美音朗读。",
       cta: "去背词 →",
       done: vocabDone,
       started: vocabStarted,

@@ -18,7 +18,7 @@ interface ChatMessage {
 }
 
 export default function SpeakingPage() {
-  const { stage, setSpeakingDone, setSpeakingStarted } = useLearning();
+  const { stage, effectiveXiaoxueMaxGrade, setSpeakingDone, setSpeakingStarted } = useLearning();
   const [scenarioId, setScenarioId] = useState<string>(SPEAKING_SCENARIOS[0].id);
   const [customTopic, setCustomTopic] = useState("");
   const [activeFreeTopic, setActiveFreeTopic] = useState("自由英文对话");
@@ -142,6 +142,7 @@ export default function SpeakingPage() {
           stage,
           scenarioTitle: isFreeMode ? activeFreeTopic : scenario.title,
           isFreeMode,
+          maxGrade: stage === "xiaoxue" ? effectiveXiaoxueMaxGrade : undefined,
         }),
       });
       const data = await res.json();
@@ -257,7 +258,7 @@ export default function SpeakingPage() {
               }`}
             >
               <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-600">
-                {sc.stage === "ielts" ? "雅思口语" : "中考听说"}
+                {sc.stage === "xiaoxue" ? "小学口语" : sc.stage === "ielts" ? "雅思口语" : "中考听说"}
               </span>
               <div className="mt-1.5 text-xs font-semibold text-gray-900">{sc.title}</div>
               <p className="mt-1 text-[11px] leading-relaxed text-gray-500">{sc.description}</p>

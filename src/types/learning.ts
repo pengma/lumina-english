@@ -1,4 +1,4 @@
-export type LearningStage = "zhongkao" | "gaokao" | "ielts";
+export type LearningStage = "xiaoxue" | "zhongkao" | "gaokao" | "ielts";
 
 export type DataSource = "supabase" | "seed";
 
@@ -21,6 +21,7 @@ export interface VocabWord {
   collocation: string;
   ieltsSynonyms: string[];
   stage: LearningStage;
+  gradeLevel?: number;
 }
 
 export interface SavedWord {
@@ -60,6 +61,7 @@ export interface ReadingPassage {
   title: string;
   kicker: string;
   stage: LearningStage;
+  gradeLevel?: number;
   wordCount: number;
   estimatedMinutes: number;
   paragraphs: ReadingParagraph[];

@@ -1,6 +1,13 @@
 import type { LearningStage, ReadingPassage, SavedWord, StageMeta, VocabWord } from "@/types/learning";
 
 export const STAGE_CONFIG: Record<LearningStage, StageMeta> = {
+  xiaoxue: {
+    id: "xiaoxue",
+    label: "小学（1-6年级）",
+    subtitle: "当前目标：西安小学（陕旅版/课标）1-6年级核心词汇 + 基础语法与听说读写",
+    radarLabel: "小学课标",
+    vocabBadge: "小学词汇",
+  },
   zhongkao: {
     id: "zhongkao",
     label: "初中（中考）",
@@ -25,6 +32,58 @@ export const STAGE_CONFIG: Record<LearningStage, StageMeta> = {
 };
 
 export const SEED_VOCAB: VocabWord[] = [
+  {
+    id: "xx-v1",
+    word: "morning",
+    ipa: "/ˈmɔːrnɪŋ/",
+    pos: "n.",
+    meaning: "早晨；上午",
+    exampleEn: "Good morning, Miss White! Let's read English together.",
+    exampleZh: "早上好，怀特老师！我们一起读英语吧。",
+    collocation: "good morning / in the morning",
+    ieltsSynonyms: ["daybreak", "early day"],
+    stage: "xiaoxue",
+    gradeLevel: 1,
+  },
+  {
+    id: "xx-v2",
+    word: "spring",
+    ipa: "/sprɪŋ/",
+    pos: "n.",
+    meaning: "春天；春季",
+    exampleEn: "In spring, the trees turn green and we fly kites in Xi'an.",
+    exampleZh: "在春天，树变绿了，我们在西安放风筝。",
+    collocation: "in spring / spring outing",
+    ieltsSynonyms: ["warm season", "blossom time"],
+    stage: "xiaoxue",
+    gradeLevel: 3,
+  },
+  {
+    id: "xx-v3",
+    word: "library",
+    ipa: "/ˈlaɪbreri/",
+    pos: "n.",
+    meaning: "图书馆",
+    exampleEn: "There is a big library on the second floor of our school.",
+    exampleZh: "我们学校二楼有一个大图书馆。",
+    collocation: "school library / go to the library",
+    ieltsSynonyms: ["reading room", "book hall"],
+    stage: "xiaoxue",
+    gradeLevel: 4,
+  },
+  {
+    id: "xx-v4",
+    word: "travel",
+    ipa: "/ˈtrævl/",
+    pos: "v. / n.",
+    meaning: "旅行；游览",
+    exampleEn: "My family will travel to Mount Hua during the summer holiday.",
+    exampleZh: "暑假期间我们一家将去华山旅行。",
+    collocation: "travel to / go on a trip",
+    ieltsSynonyms: ["trip", "journey"],
+    stage: "xiaoxue",
+    gradeLevel: 6,
+  },
   {
     id: "v1",
     word: "encourage",

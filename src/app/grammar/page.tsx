@@ -17,19 +17,22 @@ import {
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
+import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
 import { useLearning } from "@/context/LearningContext";
 import type { LearningStage } from "@/types/learning";
 
 const GRAMMAR_TARGETS = [10, 20, 30];
 
 const STAGE_TABS: { id: LearningStage; label: string }[] = [
+  { id: "xiaoxue", label: "小学" },
   { id: "zhongkao", label: "初中" },
   { id: "gaokao", label: "高中" },
   { id: "ielts", label: "雅思" },
 ];
 
 export default function GrammarPage() {
-  const { user, stage, setStage, setGrammarDone, setGrammarStarted } = useLearning();
+  const { user, stage, setStage, effectiveXiaoxueMaxGrade, setGrammarDone, setGrammarStarted } = useLearning();
+  const activeMaxGrade = stage === "xiaoxue" ? effectiveXiaoxueMaxGrade : undefined;
 
   const [dailyTarget, setDailyTarget] = useState(10);
   const [selectedCategory, setSelectedCategory] = useState<string>("全部类型");
@@ -70,6 +73,7 @@ export default function GrammarPage() {
         includeMastered: includeOld,
         localMasteredIds: localIds,
         userId: user?.id,
+        maxGrade: activeMaxGrade,
       });
       if (user?.id) {
         if (res.masteredIds.length > 0) {
@@ -96,7 +100,7 @@ export default function GrammarPage() {
       setAiDraftHint(null);
       setLoadingPool(false);
     },
-    [user?.id, stage]
+    [user?.id, stage, activeMaxGrade]
   );
 
   useEffect(() => {
@@ -273,6 +277,7 @@ export default function GrammarPage() {
           category: selectedCategory,
           count: dailyTarget,
           topic: aiTopic,
+          maxGrade: activeMaxGrade,
         }),
       });
       const data = await res.json();
@@ -375,6 +380,8 @@ export default function GrammarPage() {
           ))}
         </div>
       </div>
+
+      <XiaoxueGradeControl className="mb-4" />
 
       {/* Grammar Category Filter */}
       <div className="mb-4 flex flex-wrap items-center gap-1.5">
@@ -593,14 +600,16 @@ export default function GrammarPage() {
                 {q.rule}
               </p>
               <p className="text-gray-600">{q.explanation}</p>
-              <div
-                className={`rounded-lg border p-2.5 ${
-                  stage === "ielts" ? "border-indigo-300 bg-indigo-50/70 text-indigo-900" : "border-gray-200 bg-white text-gray-600"
-                }`}
-              >
-                <strong>雅思句型进阶：</strong>
-                {q.ieltsUpgrade}
-              </div>
+              {q.ieltsUpgrade && (
+                <div
+                  className={`rounded-lg border p-2.5 ${
+                    stage === "ielts" ? "border-indigo-300 bg-indigo-50/70 text-indigo-900" : "border-gray-200 bg-white text-gray-600"
+                  }`}
+                >
+                  <strong>{stage === "xiaoxue" ? "拓展例句参考：" : "雅思句型进阶："}</strong>
+                  {q.ieltsUpgrade}
+                </div>
+              )}
 
               <div className="pt-1">
                 <button

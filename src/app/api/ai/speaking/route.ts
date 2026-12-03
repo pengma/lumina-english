@@ -9,12 +9,23 @@ interface SpeakingRequest {
   scenarioTitle?: string;
 }
 
-function buildSystemPrompt(stage: LearningStage, scenarioTitle: string, isFreeMode?: boolean): string {
+function buildSystemPrompt(
+  stage: LearningStage,
+  scenarioTitle: string,
+  isFreeMode?: boolean,
+  maxGrade?: number
+): string {
+  const gradeHint =
+    stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 2 && maxGrade <= 6
+      ? `（当前学生处于小学 1-${maxGrade} 年级水平，请控制用词不超过 ${maxGrade} 年级难度）`
+      : "";
   const stageGuideline =
     stage === "ielts"
       ? "你正在扮演一位友好的雅思口语考官（IELTS Speaking Examiner），按雅思流利度、词汇多样性（Lexical Resource）、语法准确性（GRA）给建议，并用自然英式或学术口语继续追问。"
       : stage === "gaokao"
       ? "你是一位高中英语口语学伴，鼓励学生使用更丰富的从句和逻辑连接词（however, furthermore, personally），给出简明中文点评并继续用英文追问。"
+      : stage === "xiaoxue"
+      ? `你是一位温柔活泼的小学英语口语老师（熟悉陕西西安小学1-6年级教材话题）${gradeHint}。请用小学生能看懂的简短英文（每句不超过12词）鼓励回复并自然提一个简单问题，同时用温暖简短的中文表扬孩子并给出1句更地道的简单示范句。`
       : "你是一位亲切的中考英语口语考官/学伴。请用初中生能听懂的简单自然英文回复并追问 1 个相关问题，同时用简短中文指出可改进之处和 1 句更地道的示范句。";
 
   const contextLine = isFreeMode
@@ -41,7 +52,8 @@ export async function POST(req: Request) {
     stage = "zhongkao",
     scenarioTitle = "日常对话",
     isFreeMode = false,
-  } = (await req.json()) as SpeakingRequest & { isFreeMode?: boolean };
+    maxGrade,
+  } = (await req.json()) as SpeakingRequest & { isFreeMode?: boolean; maxGrade?: number };
 
   if (!message?.trim()) {
     return NextResponse.json({ error: "message is required" }, { status: 400 });
@@ -74,7 +86,7 @@ export async function POST(req: Request) {
   try {
     const recentHistory = history.slice(-8);
     const { text, provider, model } = await generateLLMText({
-      systemPrompt: buildSystemPrompt(stage, scenarioTitle, isFreeMode),
+      systemPrompt: buildSystemPrompt(stage, scenarioTitle, isFreeMode, maxGrade),
       messages: [...recentHistory, { role: "user", content: message }],
       jsonMode: true,
       temperature: 0.65,

@@ -22,6 +22,7 @@ import type { DataSource, LearningStage } from "@/types/learning";
 
 const LISTENING_TARGETS = [1, 2, 3];
 const STAGE_TABS: { id: LearningStage; label: string }[] = [
+  { id: "xiaoxue", label: "小学" },
   { id: "zhongkao", label: "初中" },
   { id: "gaokao", label: "高中" },
   { id: "ielts", label: "雅思" },

@@ -4,6 +4,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import type { LearningStage, SavedWord } from "@/types/learning";
 import { INITIAL_SAVED_WORDS } from "@/data/seed";
 import { createClient } from "@/lib/supabase/client";
+import { getDefaultMaxGrade, normalizeXiaoxueGrade, type XiaoxueGrade } from "@/lib/xiaoxue-grade";
 import {
   buildEmptyHeatmap14Days,
   deleteUserSavedWord,
@@ -29,6 +30,11 @@ interface LearningContextValue {
   signOut: () => Promise<void>;
   stage: LearningStage;
   setStage: (stage: LearningStage) => void;
+  xiaoxueGrade: XiaoxueGrade;
+  setXiaoxueGrade: (grade: XiaoxueGrade) => void;
+  xiaoxueMaxGradeOverride: XiaoxueGrade | null;
+  setXiaoxueMaxGradeOverride: (grade: XiaoxueGrade | null) => void;
+  effectiveXiaoxueMaxGrade: XiaoxueGrade;
   savedWords: SavedWord[];
   addSavedWord: (item: SavedWord) => boolean;
   removeSavedWord: (word: string) => void;
@@ -78,6 +84,8 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [stage, setStage] = useState<LearningStage>("zhongkao");
+  const [xiaoxueGrade, setXiaoxueGradeState] = useState<XiaoxueGrade>(3);
+  const [xiaoxueMaxGradeOverride, setXiaoxueMaxGradeOverrideState] = useState<XiaoxueGrade | null>(null);
   const [savedWords, setSavedWords] = useState<SavedWord[]>(INITIAL_SAVED_WORDS);
   const [todayProgress, setTodayProgress] = useState<DailyProgressState>(EMPTY_TODAY);
   const [todayStarted, setTodayStarted] = useState<DailyProgressState>(EMPTY_TODAY);
@@ -271,6 +279,50 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   };
 
+  useEffect(() => {
+    const uid = user?.id || "guest";
+    try {
+      const rawGrade = localStorage.getItem(`lumina_xiaoxue_grade_${uid}`);
+      if (rawGrade) setXiaoxueGradeState(normalizeXiaoxueGrade(rawGrade, 3));
+      const rawOver = localStorage.getItem(`lumina_xiaoxue_max_override_${uid}`);
+      if (rawOver) {
+        setXiaoxueMaxGradeOverrideState(normalizeXiaoxueGrade(rawOver, 6));
+      } else {
+        setXiaoxueMaxGradeOverrideState(null);
+      }
+    } catch {
+      // ignore
+    }
+  }, [user?.id]);
+
+  const setXiaoxueGrade = (grade: XiaoxueGrade) => {
+    const uid = user?.id || "guest";
+    setXiaoxueGradeState(grade);
+    setXiaoxueMaxGradeOverrideState(null);
+    try {
+      localStorage.setItem(`lumina_xiaoxue_grade_${uid}`, String(grade));
+      localStorage.removeItem(`lumina_xiaoxue_max_override_${uid}`);
+    } catch {
+      // ignore
+    }
+  };
+
+  const setXiaoxueMaxGradeOverride = (grade: XiaoxueGrade | null) => {
+    const uid = user?.id || "guest";
+    setXiaoxueMaxGradeOverrideState(grade);
+    try {
+      if (grade === null) {
+        localStorage.removeItem(`lumina_xiaoxue_max_override_${uid}`);
+      } else {
+        localStorage.setItem(`lumina_xiaoxue_max_override_${uid}`, String(grade));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const effectiveXiaoxueMaxGrade = xiaoxueMaxGradeOverride ?? getDefaultMaxGrade(xiaoxueGrade);
+
   return (
     <LearningContext.Provider
       value={{
@@ -280,6 +332,11 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         signOut,
         stage,
         setStage,
+        xiaoxueGrade,
+        setXiaoxueGrade,
+        xiaoxueMaxGradeOverride,
+        setXiaoxueMaxGradeOverride,
+        effectiveXiaoxueMaxGrade,
         savedWords,
         addSavedWord,
         removeSavedWord,

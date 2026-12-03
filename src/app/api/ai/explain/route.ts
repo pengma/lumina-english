@@ -3,12 +3,15 @@ import { generateLLMText, getLLMConfig } from "@/lib/llm";
 import type { LearningStage } from "@/types/learning";
 
 const STAGE_LABEL: Record<LearningStage, string> = {
+  xiaoxue: "小学（1-6年级）",
   zhongkao: "初中中考",
   gaokao: "高中高考",
   ielts: "雅思（IELTS）",
 };
 
 const STAGE_SYSTEM_PROMPTS: Record<LearningStage, string> = {
+  xiaoxue:
+    "你是一位亲切、善于启发孩子的陕西西安小学英语老师。请用小学生能轻松听懂的温暖中文，简明讲清下面这个句子或题目的核心规律、正确答案原因以及一个小口诀（150字以内，通俗易懂）。",
   zhongkao:
     "你是一位耐心、清晰的中国初中英语名师。请用初三学生听得懂的中文，简明拆解下面这个英语句子或题目，讲清主干结构、核心考点、正确答案依据及常见易错点（180字以内，分点清晰）。",
   gaokao:

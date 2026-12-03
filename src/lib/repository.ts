@@ -14,6 +14,7 @@ interface VocabRow {
   collocation: string | null;
   ielts_synonyms: string[] | null;
   stage: LearningStage;
+  grade_level?: number | null;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,6 +31,7 @@ function mapVocabRow(row: VocabRow): VocabWord {
     collocation: row.collocation ?? "",
     ieltsSynonyms: row.ielts_synonyms ?? [],
     stage: row.stage,
+    gradeLevel: row.grade_level ?? undefined,
   };
 }
 
@@ -106,6 +108,7 @@ export async function fetchVocabByStage(
  */
 export async function fetchVocabPoolForPractice(params: {
   stage: LearningStage;
+  maxGrade?: number;
   dailyTarget: number;
   includeMastered: boolean;
   localMasteredIds: string[];
@@ -118,9 +121,16 @@ export async function fetchVocabPoolForPractice(params: {
 }> {
   const supabase = createClient();
   const localSet = new Set(params.localMasteredIds);
+  const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
+
+  const filterLocal = () => {
+    const stageSeed = SEED_VOCAB.filter((w) => w.stage === params.stage);
+    const base = stageSeed.length > 0 ? stageSeed : SEED_VOCAB;
+    return isXiaoxueFiltered ? base.filter((w) => (w.gradeLevel ?? 3) <= params.maxGrade!) : base;
+  };
 
   if (!supabase) {
-    const all = SEED_VOCAB;
+    const all = filterLocal();
     const masteredIds = all.filter((w) => localSet.has(w.id)).map((w) => w.id);
     const pool = params.includeMastered ? all : all.filter((w) => !localSet.has(w.id));
     const copy = [...pool];
@@ -138,8 +148,12 @@ export async function fetchVocabPoolForPractice(params: {
 
   try {
     // 并行拉取第 1 页词条 ID（含总数）以及用户云端已掌握词条（单次查询，大幅提速）
+    let idQuery = supabase.from("vocab_words").select("id", { count: "exact" }).eq("stage", params.stage);
+    if (isXiaoxueFiltered) {
+      idQuery = idQuery.or(`grade_level.lte.${params.maxGrade},grade_level.is.null`);
+    }
     const [firstPageRes, progRes] = await Promise.all([
-      supabase.from("vocab_words").select("id", { count: "exact" }).eq("stage", params.stage).range(0, 999),
+      idQuery.range(0, 999),
       params.userId
         ? supabase
             .from("user_vocab_progress")
@@ -156,9 +170,11 @@ export async function fetchVocabPoolForPractice(params: {
     if (totalStageCount > 1000) {
       const extraPromises = [];
       for (let offset = 1000; offset < totalStageCount; offset += 1000) {
-        extraPromises.push(
-          supabase.from("vocab_words").select("id").eq("stage", params.stage).range(offset, offset + 999)
-        );
+        let nextQ = supabase.from("vocab_words").select("id").eq("stage", params.stage);
+        if (isXiaoxueFiltered) {
+          nextQ = nextQ.or(`grade_level.lte.${params.maxGrade},grade_level.is.null`);
+        }
+        extraPromises.push(nextQ.range(offset, offset + 999));
       }
       const extraResults = await Promise.all(extraPromises);
       for (const res of extraResults) {
@@ -169,9 +185,10 @@ export async function fetchVocabPoolForPractice(params: {
     }
 
     if (allStageIds.length === 0) {
+      const local = filterLocal();
       return {
-        words: SEED_VOCAB.slice(0, params.dailyTarget),
-        totalCount: SEED_VOCAB.length,
+        words: local.slice(0, params.dailyTarget),
+        totalCount: local.length,
         masteredIds: [],
         source: "seed",
       };
@@ -594,6 +611,7 @@ export async function fetchReadingByStage(
  */
 export async function fetchReadingPoolForPractice(params: {
   stage: LearningStage;
+  maxGrade?: number;
   dailyTarget: number;
   includeMastered: boolean;
   localMasteredIds: string[];
@@ -606,6 +624,7 @@ export async function fetchReadingPoolForPractice(params: {
 }> {
   const supabase = createClient();
   const localSet = new Set(params.localMasteredIds);
+  const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
 
   if (!supabase) {
     const all = [SEED_READING_PASSAGE];
@@ -620,8 +639,12 @@ export async function fetchReadingPoolForPractice(params: {
   }
 
   try {
+    let idQuery = supabase.from("reading_passages").select("id").eq("stage", params.stage);
+    if (isXiaoxueFiltered) {
+      idQuery = idQuery.or(`grade_level.lte.${params.maxGrade},grade_level.is.null`);
+    }
     const [idRes, cloudMastered] = await Promise.all([
-      supabase.from("reading_passages").select("id").eq("stage", params.stage).limit(1000),
+      idQuery.limit(1000),
       params.userId ? fetchCloudMasteredIds(params.userId, "reading", params.stage) : Promise.resolve([]),
     ]);
 
@@ -843,6 +866,7 @@ export async function fetchListeningByStage(
  */
 export async function fetchGrammarPoolForPractice(params: {
   stage: LearningStage;
+  maxGrade?: number;
   category: string;
   dailyTarget: number;
   includeMastered: boolean;
@@ -859,8 +883,11 @@ export async function fetchGrammarPoolForPractice(params: {
 }> {
   const supabase = createClient();
   const localSet = new Set(params.localMasteredIds);
+  const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
 
-  const fallbackAll = GRAMMAR_QUESTIONS.filter((q) => q.stage === params.stage);
+  const fallbackAll = GRAMMAR_QUESTIONS.filter(
+    (q) => q.stage === params.stage && (!isXiaoxueFiltered || (q.gradeLevel ?? 3) <= params.maxGrade!)
+  );
   const runFallback = () => {
     const categories = ["全部类型", ...Array.from(new Set(fallbackAll.map((q) => q.category)))];
     const catPool =
@@ -889,8 +916,12 @@ export async function fetchGrammarPoolForPractice(params: {
   if (!supabase) return runFallback();
 
   try {
+    let metaQuery = supabase.from("grammar_questions").select("id, category").eq("stage", params.stage);
+    if (isXiaoxueFiltered) {
+      metaQuery = metaQuery.or(`grade_level.lte.${params.maxGrade},grade_level.is.null`);
+    }
     const [metaRes, cloudMastered] = await Promise.all([
-      supabase.from("grammar_questions").select("id, category").eq("stage", params.stage).limit(1000),
+      metaQuery.limit(1000),
       params.userId ? fetchCloudMasteredIds(params.userId, "grammar", params.stage) : Promise.resolve([]),
     ]);
 
@@ -975,6 +1006,7 @@ export async function fetchGrammarPoolForPractice(params: {
  */
 export async function fetchListeningPoolForPractice(params: {
   stage: LearningStage;
+  maxGrade?: number;
   dailyTarget: number;
   includeMastered: boolean;
   localMasteredIds: string[];
@@ -987,7 +1019,10 @@ export async function fetchListeningPoolForPractice(params: {
 }> {
   const supabase = createClient();
   const localSet = new Set(params.localMasteredIds);
-  const fallbackAll = LISTENING_DIALOGUES.filter((d) => d.stage === params.stage);
+  const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
+  const fallbackAll = LISTENING_DIALOGUES.filter(
+    (d) => d.stage === params.stage && (!isXiaoxueFiltered || (d.gradeLevel ?? 3) <= params.maxGrade!)
+  );
 
   const runFallback = () => {
     const masteredIds = fallbackAll.filter((d) => localSet.has(d.id)).map((d) => d.id);
@@ -1008,8 +1043,12 @@ export async function fetchListeningPoolForPractice(params: {
   if (!supabase) return runFallback();
 
   try {
+    let idQuery = supabase.from("listening_dialogues").select("id").eq("stage", params.stage);
+    if (isXiaoxueFiltered) {
+      idQuery = idQuery.or(`grade_level.lte.${params.maxGrade},grade_level.is.null`);
+    }
     const [idRes, cloudMastered] = await Promise.all([
-      supabase.from("listening_dialogues").select("id").eq("stage", params.stage).limit(1000),
+      idQuery.limit(1000),
       params.userId ? fetchCloudMasteredIds(params.userId, "listening", params.stage) : Promise.resolve([]),
     ]);
 

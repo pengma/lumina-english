@@ -3,6 +3,7 @@ import type { LearningStage } from "@/types/learning";
 export interface GrammarQuestion {
   id: string;
   stage: LearningStage;
+  gradeLevel?: number;
   category: string;
   topic: string;
   sentenceParts: { text: string; role?: "subject" | "verb" | "clause" | "blank" }[];
@@ -24,6 +25,7 @@ export interface ListeningLine {
 export interface ListeningItem {
   id: string;
   stage: LearningStage;
+  gradeLevel?: number;
   title: string;
   topic: string;
   lines: ListeningLine[];
@@ -40,6 +42,144 @@ export interface SpeakingScenario {
 }
 
 export const GRAMMAR_QUESTIONS: GrammarQuestion[] = [
+  // ================= 小学（xiaoxue · 西安陕旅版1-6年级） =================
+  {
+    id: "xx-g1",
+    stage: "xiaoxue",
+    gradeLevel: 1,
+    category: "Be动词与代词",
+    topic: "Be动词用法 · am / is / are",
+    sentenceParts: [
+      { text: "My name is Li Ming. I ", role: "subject" },
+      { text: "", role: "blank" },
+      { text: " from Xi'an, Shaanxi.", role: "clause" },
+    ],
+    options: ["am", "is", "are", "be"],
+    answer: 0,
+    rule: "口诀：我(I)用 am，你(you)用 are，is 连着他(he)她(she)它(it)。",
+    explanation: "主语是第一人称单数 I，后面的 be 动词固定用 am。",
+    ieltsUpgrade: "I am a primary school student from the ancient city of Xi'an.",
+  },
+  {
+    id: "xx-g2",
+    stage: "xiaoxue",
+    gradeLevel: 2,
+    category: "名词与冠词",
+    topic: "不定冠词 · a / an",
+    sentenceParts: [
+      { text: "Look! There is ", role: "subject" },
+      { text: "", role: "blank" },
+      { text: " elephant and two pandas in the zoo.", role: "clause" },
+    ],
+    options: ["a", "an", "the", "/"],
+    answer: 1,
+    rule: "元音音素开头的单数可数名词前用 an，辅音音素开头用 a。",
+    explanation: "elephant 以元音音素 /e/ 开头，表示“一头大象”要用 an。",
+    ieltsUpgrade: "We saw an elephant eating bananas at Qinling Wildlife Park.",
+  },
+  {
+    id: "xx-g3",
+    stage: "xiaoxue",
+    gradeLevel: 3,
+    category: "There be 句型",
+    topic: "There be · 就近原则",
+    sentenceParts: [
+      { text: "There ", role: "subject" },
+      { text: "", role: "blank" },
+      { text: " a pen and three books on my desk.", role: "clause" },
+    ],
+    options: ["is", "are", "am", "have"],
+    answer: 0,
+    rule: "There be 句型遵循“就近原则”，be 动词由紧挨着它的第一个名词的单复数决定。",
+    explanation: "紧挨着空格的是单数名词 a pen，所以用 is，不用 are，也不能用 have。",
+    ieltsUpgrade: "There is a dictionary and some storybooks on the shelf.",
+  },
+  {
+    id: "xx-g4",
+    stage: "xiaoxue",
+    gradeLevel: 3,
+    category: "一般现在时",
+    topic: "一般现在时 · 第三人称单数",
+    sentenceParts: [
+      { text: "My sister ", role: "subject" },
+      { text: "", role: "blank" },
+      { text: " to school by bus every morning.", role: "clause" },
+    ],
+    options: ["go", "goes", "going", "went"],
+    answer: 1,
+    rule: "一般现在时中，主语是第三人称单数（he/she/it/单个人名）时，动词要加 -s 或 -es。",
+    explanation: "every morning 表示经常发生的动作，主语 My sister 是第三人称单数，go 变为 goes。",
+    ieltsUpgrade: "She usually takes the subway to school on weekdays.",
+  },
+  {
+    id: "xx-g5",
+    stage: "xiaoxue",
+    gradeLevel: 4,
+    category: "现在进行时",
+    topic: "现在进行时 · be + doing",
+    sentenceParts: [
+      { text: "Listen! The birds ", role: "subject" },
+      { text: "", role: "blank" },
+      { text: " happily in the big tree.", role: "clause" },
+    ],
+    options: ["sing", "sings", "are singing", "sang"],
+    answer: 2,
+    rule: "句首出现 Look! / Listen! 或句末有 now 时，常用现在进行时（am/is/are + 动词-ing）。",
+    explanation: "Listen! 提示动作正在发生，主语 The birds 为复数，故选 are singing。",
+    ieltsUpgrade: "The children are flying kites near the Big Wild Goose Pagoda.",
+  },
+  {
+    id: "xx-g6",
+    stage: "xiaoxue",
+    gradeLevel: 5,
+    category: "一般过去时",
+    topic: "一般过去时 · 过去时间状语",
+    sentenceParts: [
+      { text: "We ", role: "subject" },
+      { text: "", role: "blank" },
+      { text: " the Xi'an City Wall with our parents last Sunday.", role: "clause" },
+    ],
+    options: ["visit", "visits", "visited", "will visit"],
+    answer: 2,
+    rule: "句子中出现 yesterday / last week / last Sunday 等过去时间时，动词用过去式。",
+    explanation: "last Sunday 表示上周日（过去时间），规则动词 visit 的过去式为 visited。",
+    ieltsUpgrade: "Last weekend, my family rode bikes along the ancient City Wall.",
+  },
+  {
+    id: "xx-g7",
+    stage: "xiaoxue",
+    gradeLevel: 5,
+    category: "一般将来时",
+    topic: "一般将来时 · be going to",
+    sentenceParts: [
+      { text: "Tom is going to ", role: "subject" },
+      { text: "", role: "blank" },
+      { text: " a picnic in the park tomorrow.", role: "clause" },
+    ],
+    options: ["have", "has", "having", "had"],
+    answer: 0,
+    rule: "be going to + 动词原形，表示“打算/计划做某事”。",
+    explanation: "is going to 后面必须跟动词原形，因此选 have。",
+    ieltsUpgrade: "We are going to visit the Terracotta Warriors during the holiday.",
+  },
+  {
+    id: "xx-g8",
+    stage: "xiaoxue",
+    gradeLevel: 6,
+    category: "形容词比较级",
+    topic: "比较级 · than 的标志",
+    sentenceParts: [
+      { text: "The giraffe is much ", role: "subject" },
+      { text: "", role: "blank" },
+      { text: " than the monkey.", role: "clause" },
+    ],
+    options: ["tall", "taller", "tallest", "the tallest"],
+    answer: 1,
+    rule: "句子中出现 than（比）时，形容词要用比较级（单音节词一般直接加 -er）。",
+    explanation: "句中有比较级标志词 than，tall 的比较级为 taller。",
+    ieltsUpgrade: "Summer in Xi'an is usually hotter than spring.",
+  },
+
   // ================= 初中（zhongkao） =================
   {
     id: "zk-g1",
@@ -401,6 +541,103 @@ export const GRAMMAR_QUESTIONS: GrammarQuestion[] = [
 
 export const LISTENING_DIALOGUES: ListeningItem[] = [
   {
+    id: "xx-l1",
+    stage: "xiaoxue",
+    gradeLevel: 5,
+    title: "Visiting the Big Wild Goose Pagoda",
+    topic: "小学听力精听（西安） · 周末出游与计划",
+    lines: [
+      {
+        id: 1,
+        speaker: "Su Nan",
+        text: "Hi, Kitty! What are you going to do this Saturday?",
+        zh: "嗨，Kitty！这个周六你打算做什么？",
+        blankWord: "Saturday",
+      },
+      {
+        id: 2,
+        speaker: "Kitty",
+        text: "I am going to visit the Big Wild Goose Pagoda with my parents.",
+        zh: "我打算和爸爸妈妈一起去参观大雁塔。",
+        blankWord: "visit",
+      },
+      {
+        id: 3,
+        speaker: "Su Nan",
+        text: "That sounds great! How will you go there?",
+        zh: "听起来太棒了！你们打算怎么去那里？",
+        blankWord: "great",
+      },
+      {
+        id: 4,
+        speaker: "Kitty",
+        text: "We will take the subway. It is fast and clean.",
+        zh: "我们会坐地铁去。又快又干净。",
+        blankWord: "subway",
+      },
+    ],
+  },
+  {
+    id: "xx-l2",
+    stage: "xiaoxue",
+    gradeLevel: 3,
+    title: "My Favorite Subject at School",
+    topic: "小学听力精听（陕旅版） · 校园学科与作息",
+    lines: [
+      {
+        id: 1,
+        speaker: "Colin",
+        text: "Good morning, Alice! What classes do we have today?",
+        zh: "早上好，Alice！我们今天有什么课？",
+        blankWord: "morning",
+      },
+      {
+        id: 2,
+        speaker: "Alice",
+        text: "We have Chinese, Math, English and Music.",
+        zh: "我们有语文、数学、英语和音乐课。",
+        blankWord: "Music",
+      },
+      {
+        id: 3,
+        speaker: "Colin",
+        text: "I like English best because our teacher is very kind.",
+        zh: "我最喜欢英语，因为我们的老师非常和蔼。",
+        blankWord: "teacher",
+      },
+    ],
+  },
+  {
+    id: "xx-l3",
+    stage: "xiaoxue",
+    gradeLevel: 4,
+    title: "Four Seasons in Xi'an",
+    topic: "小学听力精听（陕旅版） · 天气与四季",
+    lines: [
+      {
+        id: 1,
+        speaker: "Wu Chen",
+        text: "Which season do you like best, Kevin?",
+        zh: "Kevin，你最喜欢哪个季节？",
+        blankWord: "season",
+      },
+      {
+        id: 2,
+        speaker: "Kevin",
+        text: "I like spring best. It is warm and we can fly kites in the park.",
+        zh: "我最喜欢春天。天气暖和，我们可以在公园放风筝。",
+        blankWord: "warm",
+      },
+      {
+        id: 3,
+        speaker: "Wu Chen",
+        text: "I like autumn because the weather is cool and the leaves are colorful.",
+        zh: "我喜欢秋天，因为天气凉爽，树叶五颜六色。",
+        blankWord: "cool",
+      },
+    ],
+  },
+  {
     id: "zk-l1",
     stage: "zhongkao",
     title: "Preparing for the School Science Fair",
@@ -624,6 +861,31 @@ export const LISTENING_DIALOGUES: ListeningItem[] = [
 export const LISTENING_DIALOGUE = LISTENING_DIALOGUES[0];
 
 export const SPEAKING_SCENARIOS: SpeakingScenario[] = [
+  {
+    id: "xx-xian-hometown",
+    stage: "xiaoxue",
+    title: "介绍我的家乡西安",
+    role: "小学英语外教老师",
+    description: "用简单句介绍西安的天气、美食和名胜（如大雁塔、城墙、兵马俑），练习一般现在时。",
+    opening: "Hello! Welcome to English class! Can you tell me something about your hometown Xi'an?",
+    hints: [
+      "I live in Xi'an. It is an old and beautiful city.",
+      "There are many famous places, like the City Wall and Big Wild Goose Pagoda.",
+      "I love eating noodles and dumplings with my family.",
+    ],
+  },
+  {
+    id: "xx-school-day",
+    stage: "xiaoxue",
+    title: "我的一天与最喜欢的学科",
+    role: "小学英语学伴",
+    description: "围绕陕旅版小学高频话题，练习表达作息时间、课程喜好和课后活动。",
+    opening: "Hi! What is your favorite subject at school, and what do you usually do after class?",
+    hints: [
+      "My favorite subject is English because it is fun.",
+      "After school, I do my homework and play basketball with my friends.",
+    ],
+  },
   {
     id: "zk-weekend",
     stage: "zhongkao",

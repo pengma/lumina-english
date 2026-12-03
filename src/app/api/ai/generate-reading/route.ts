@@ -3,6 +3,8 @@ import { generateLLMText, getLLMConfig } from "@/lib/llm";
 import type { LearningStage, ReadingPassage } from "@/types/learning";
 
 const STAGE_READING_DESC: Record<LearningStage, string> = {
+  xiaoxue:
+    "陕西西安小学（1-6年级，陕旅版/新课标）英语阅读理解（约 70-130 词，2-3 段，用词简单生动，贴近校园、家庭、季节、动物或西安历史文化与日常生活，3 道四选一阅读理解题）",
   zhongkao: "中国初中中考英语阅读理解（约 180-240 词，3 段，词汇贴近初中课标，3 道四选一阅读理解题）",
   gaokao: "中国高中高考英语阅读理解（约 260-340 词，3-4 段，含适度长难句与推理判断题，4 道四选一阅读理解题）",
   ielts: "雅思（IELTS）学术阅读风格（约 320-420 词，4 段，学术论证风格，4 道四选一阅读理解题）",
@@ -26,13 +28,18 @@ interface RawReadingResponse {
 async function generateOnePassage(
   stage: LearningStage,
   topic: string,
-  index: number
+  index: number,
+  maxGrade?: number
 ): Promise<{ passage: ReadingPassage; provider: string; model: string }> {
+  const gradeLimitHint =
+    stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 2 && maxGrade <= 6
+      ? `（当前限定小学 1-${maxGrade} 年级范围，请严格控制生词量与句型难度不超过 ${maxGrade} 年级）`
+      : "";
   const topicPrompt = topic.trim()
     ? `文章主题请围绕：「${topic.trim()}」（第 ${index + 1} 篇，请确保角度或故事独立不重复）。`
     : `请自选一个有趣且贴近该学段考试的常见话题（如校园成长、科技生活、环保、文化故事等，第 ${index + 1} 篇请保持题材新颖）。`;
 
-  const systemPrompt = `你是一位英语阅读理解命题专家。请严格按照「${STAGE_READING_DESC[stage]}」创作一篇原创英文阅读理解短文及配套题目。
+  const systemPrompt = `你是一位英语阅读理解命题专家。请严格按照「${STAGE_READING_DESC[stage]}${gradeLimitHint}」创作一篇原创英文阅读理解短文及配套题目。
 ${topicPrompt}
 你必须严格输出合法 JSON（不要包含 Markdown 代码块），结构如下：
 {
@@ -138,10 +145,11 @@ ${topicPrompt}
 }
 
 export async function POST(req: Request) {
-  const { stage = "zhongkao", topic = "", count = 1 } = (await req.json()) as {
+  const { stage = "zhongkao", topic = "", count = 1, maxGrade } = (await req.json()) as {
     stage?: LearningStage;
     topic?: string;
     count?: number;
+    maxGrade?: number;
   };
 
   const cfg = getLLMConfig();
@@ -156,7 +164,7 @@ export async function POST(req: Request) {
 
   try {
     const results = await Promise.all(
-      Array.from({ length: safeCount }, (_, idx) => generateOnePassage(stage, topic, idx))
+      Array.from({ length: safeCount }, (_, idx) => generateOnePassage(stage, topic, idx, maxGrade))
     );
     const passages = results.map((r) => r.passage);
     return NextResponse.json({

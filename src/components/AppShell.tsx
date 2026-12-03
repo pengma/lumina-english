@@ -37,6 +37,7 @@ const NAV_ITEMS = [
 ];
 
 const SHORT_STAGE_LABEL: Record<LearningStage, string> = {
+  xiaoxue: "小学",
   zhongkao: "初中",
   gaokao: "高中",
   ielts: "雅思",
@@ -241,7 +242,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
             <div className="inline-flex rounded-full border border-slate-200/80 bg-slate-100/80 p-0.5">
-              {(["zhongkao", "gaokao", "ielts"] as LearningStage[]).map((key) => (
+              {(["xiaoxue", "zhongkao", "gaokao", "ielts"] as LearningStage[]).map((key) => (
                 <button
                   key={key}
                   onClick={() => setStage(key)}

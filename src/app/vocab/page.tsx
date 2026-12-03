@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Volume2, Check, Shuffle, RotateCcw, Award, BookOpen } from "lucide-react";
 import { STAGE_CONFIG } from "@/data/seed";
 import gradeUnitsRaw from "@/data/grade-units.json";
+import xiaoxueGradeUnitsRaw from "@/data/xiaoxue-grade-units.json";
 import { scheduleNextReview } from "@/lib/fsrs";
 import {
   fetchCloudVocabMasteredIds,
@@ -20,13 +21,16 @@ import {
   saveModulePrefs,
 } from "@/lib/mastery";
 import { speakEnglish } from "@/lib/speech";
+import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, FSRSRating, LearningStage, VocabWord } from "@/types/learning";
 
 const TARGET_OPTIONS = [20, 30, 50, 80, 100];
 const GRADE_UNITS = gradeUnitsRaw as Record<string, string>;
+const XIAOXUE_GRADE_UNITS = xiaoxueGradeUnitsRaw as Record<string, string>;
 
 const STAGE_TABS: { id: LearningStage; label: string }[] = [
+  { id: "xiaoxue", label: "小学" },
   { id: "zhongkao", label: "初中" },
   { id: "gaokao", label: "高中" },
   { id: "ielts", label: "雅思" },
@@ -48,14 +52,19 @@ function getTodayDateStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function getSessionKey(userId: string | null | undefined, stage: LearningStage): string {
-  return `lumina_vocab_session_${userId || "guest"}_${stage}`;
+function getSessionKey(userId: string | null | undefined, stage: LearningStage, maxGrade?: number): string {
+  const gradeSuffix = stage === "xiaoxue" ? `_g${maxGrade ?? 6}` : "";
+  return `lumina_vocab_session_${userId || "guest"}_${stage}${gradeSuffix}`;
 }
 
-function readCachedSession(userId: string | null | undefined, stage: LearningStage): CachedVocabSession | null {
+function readCachedSession(
+  userId: string | null | undefined,
+  stage: LearningStage,
+  maxGrade?: number
+): CachedVocabSession | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(getSessionKey(userId, stage));
+    const raw = localStorage.getItem(getSessionKey(userId, stage, maxGrade));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CachedVocabSession;
     if (parsed.date !== getTodayDateStr() || parsed.stage !== stage) return null;
@@ -65,17 +74,25 @@ function readCachedSession(userId: string | null | undefined, stage: LearningSta
   }
 }
 
-function writeCachedSession(userId: string | null | undefined, session: CachedVocabSession): void {
+function writeCachedSession(
+  userId: string | null | undefined,
+  session: CachedVocabSession,
+  maxGrade?: number
+): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(getSessionKey(userId, session.stage), JSON.stringify(session));
+    localStorage.setItem(getSessionKey(userId, session.stage, maxGrade), JSON.stringify(session));
   } catch {
     // ignore storage errors
   }
 }
 
 function getGradeUnitLabel(word: string, stage: LearningStage): string {
-  const hit = GRADE_UNITS[word.trim().toLowerCase()];
+  const key = word.trim().toLowerCase();
+  if (stage === "xiaoxue") {
+    return XIAOXUE_GRADE_UNITS[key] || "西安小学（陕旅版）1-6年级核心词库";
+  }
+  const hit = GRADE_UNITS[key];
   if (hit) return hit;
   if (stage === "zhongkao") return "初中中考核心词库";
   if (stage === "gaokao") return "高中课标进阶词库";
@@ -101,7 +118,8 @@ function extractEnglishForSpeech(text: string): string {
 }
 
 export default function VocabPage() {
-  const { user, stage, setStage, savedWords, addSavedWord, setVocabDone, setVocabStarted } = useLearning();
+  const { user, stage, setStage, effectiveXiaoxueMaxGrade, savedWords, addSavedWord, setVocabDone, setVocabStarted } = useLearning();
+  const activeMaxGrade = stage === "xiaoxue" ? effectiveXiaoxueMaxGrade : undefined;
 
   const [dailyTarget, setDailyTarget] = useState(30);
   const [includeMastered, setIncludeMastered] = useState(false);
@@ -153,6 +171,7 @@ export default function VocabPage() {
         includeMastered: includeOld,
         localMasteredIds: excludeIds,
         userId: user?.id,
+        maxGrade: activeMaxGrade,
       });
 
       const realMastered = includeOld
@@ -166,24 +185,28 @@ export default function VocabPage() {
       setRevealed(false);
       setLoading(false);
 
-      writeCachedSession(user?.id, {
-        date: getTodayDateStr(),
-        stage,
-        includeMastered: includeOld,
-        queue: res.words,
-        todayStudiedIds: existingTodayIds,
-        totalCount: res.totalCount,
-        masteredIds: realMastered,
-        source: res.source,
-      });
+      writeCachedSession(
+        user?.id,
+        {
+          date: getTodayDateStr(),
+          stage,
+          includeMastered: includeOld,
+          queue: res.words,
+          todayStudiedIds: existingTodayIds,
+          totalCount: res.totalCount,
+          masteredIds: realMastered,
+          source: res.source,
+        },
+        activeMaxGrade
+      );
     },
-    [stage, user?.id]
+    [stage, user?.id, activeMaxGrade]
   );
 
   // 初始化或切换学段时：优先秒开当天已缓存的进度和词卡队列，不重复抽词、不清零
   useEffect(() => {
     if (!prefsLoaded) return;
-    const cached = readCachedSession(user?.id, stage);
+    const cached = readCachedSession(user?.id, stage, activeMaxGrade);
     if (cached && cached.includeMastered === includeMastered) {
       const doneToday = cached.todayStudiedIds ?? [];
       if (doneToday.length > 0) setVocabStarted();
@@ -220,7 +243,7 @@ export default function VocabPage() {
     const doneToday = cached?.todayStudiedIds ?? [];
     setTodayStudiedIds(doneToday);
     drawRemainingBatch(dailyTarget, includeMastered, doneToday);
-  }, [prefsLoaded, stage, user?.id, includeMastered, dailyTarget, drawRemainingBatch]);
+  }, [prefsLoaded, stage, user?.id, includeMastered, dailyTarget, activeMaxGrade, drawRemainingBatch]);
 
   const handleTargetChange = (val: number) => {
     setDailyTarget(val);
@@ -230,16 +253,20 @@ export default function VocabPage() {
     if (remainingNeeded <= queue.length) {
       const nextQueue = queue.slice(0, remainingNeeded);
       setQueue(nextQueue);
-      writeCachedSession(user?.id, {
-        date: getTodayDateStr(),
-        stage,
-        includeMastered,
-        queue: nextQueue,
-        todayStudiedIds,
-        totalCount,
-        masteredIds,
-        source,
-      });
+      writeCachedSession(
+        user?.id,
+        {
+          date: getTodayDateStr(),
+          stage,
+          includeMastered,
+          queue: nextQueue,
+          todayStudiedIds,
+          totalCount,
+          masteredIds,
+          source,
+        },
+        activeMaxGrade
+      );
     } else {
       drawRemainingBatch(val, includeMastered, todayStudiedIds);
     }
@@ -330,16 +357,20 @@ export default function VocabPage() {
       );
     }
 
-    writeCachedSession(user?.id, {
-      date: getTodayDateStr(),
-      stage,
-      includeMastered,
-      queue: nextQueue,
-      todayStudiedIds: nextTodayIds,
-      totalCount,
-      masteredIds: nextMasteredIds,
-      source,
-    });
+    writeCachedSession(
+      user?.id,
+      {
+        date: getTodayDateStr(),
+        stage,
+        includeMastered,
+        queue: nextQueue,
+        todayStudiedIds: nextTodayIds,
+        totalCount,
+        masteredIds: nextMasteredIds,
+        source,
+      },
+      activeMaxGrade
+    );
 
     setRevealed(false);
   };
@@ -417,6 +448,8 @@ export default function VocabPage() {
           </div>
         </div>
       </div>
+
+      <XiaoxueGradeControl className="mb-4" />
 
       {/* Total Mastery Progress + Today's Progress */}
       <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4">
@@ -642,7 +675,9 @@ export default function VocabPage() {
                         stage === "ielts" ? "border-indigo-300 bg-indigo-50/60" : "border-slate-200/80"
                       }`}
                     >
-                      <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-400">雅思同义替换</div>
+                      <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-400">
+                        {stage === "xiaoxue" ? "关联拓展词" : "雅思同义替换"}
+                      </div>
                       {current.ieltsSynonyms.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
                           {current.ieltsSynonyms.map((syn, idx) => {
