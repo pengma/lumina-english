@@ -177,7 +177,7 @@ export default function ListeningPage() {
         return;
       }
       const line = dialogue.lines[idx];
-      setActiveLineId(line.id);
+      setActiveLineId(idx);
       speakEnglish(line.text, accent, {
         rate,
         onEnd: () => {
@@ -193,7 +193,7 @@ export default function ListeningPage() {
 
   const correctCount = dialogue
     ? dialogue.lines.filter(
-        (l) => (inputs[l.id] || "").trim().toLowerCase() === l.blankWord.toLowerCase()
+        (l, idx) => (inputs[idx] || "").trim().toLowerCase() === l.blankWord.toLowerCase()
       ).length
     : 0;
 
@@ -205,7 +205,9 @@ export default function ListeningPage() {
     setTranslateError(null);
     if (!dialogue) return;
     const cached = lineTranslations[dialogue.id] || {};
-    const missingLines = dialogue.lines.filter((l) => !l.zh?.trim() && !cached[l.id]);
+    const missingLines = dialogue.lines
+      .map((l, idx) => ({ l, idx }))
+      .filter(({ l, idx }) => !l.zh?.trim() && !cached[idx]);
     if (missingLines.length === 0) {
       setShowZh(true);
       return;
@@ -216,7 +218,7 @@ export default function ListeningPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          texts: missingLines.map((l) => l.text),
+          texts: missingLines.map(({ l }) => l.text),
           stage,
         }),
       });
@@ -226,8 +228,8 @@ export default function ListeningPage() {
         return;
       }
       const merged = { ...cached };
-      missingLines.forEach((l, i) => {
-        if (data.translations[i]) merged[l.id] = data.translations[i];
+      missingLines.forEach(({ idx }, i) => {
+        if (data.translations[i]) merged[idx] = data.translations[i];
       });
       setLineTranslations((prev) => ({ ...prev, [dialogue.id]: merged }));
       setShowZh(true);
@@ -439,34 +441,35 @@ export default function ListeningPage() {
           )}
 
           <div className="space-y-3">
-            {dialogue.lines.map((line) => {
-              const parts = line.text.split(new RegExp(`(${line.blankWord})`, "i"));
-              const userVal = inputs[line.id] || "";
+            {dialogue.lines.map((line, lineIdx) => {
+              const safeBlank = line.blankWord ? line.blankWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
+              const parts = safeBlank ? line.text.split(new RegExp(`(${safeBlank})`, "i")) : [line.text];
+              const userVal = inputs[lineIdx] || "";
               const isCorrect = userVal.trim().toLowerCase() === line.blankWord.toLowerCase();
-              const isPlaying = activeLineId === line.id;
-              const isLooping = loopLineId === line.id;
+              const isPlaying = activeLineId === lineIdx;
+              const isLooping = loopLineId === lineIdx;
 
               return (
                 <div
-                  key={line.id}
+                  key={`${dialogue.id}-${lineIdx}`}
                   className={`rounded-2xl border p-5 transition ${
                     isPlaying ? "border-indigo-400 bg-indigo-50/30" : "border-gray-200 bg-white"
                   }`}
                 >
                   <div className="mb-2.5 flex items-center justify-between">
                     <span className="text-xs font-semibold text-gray-500">
-                      第 {line.id} 句 · {line.speaker}
+                      第 {lineIdx + 1} 句 · {line.speaker}
                     </span>
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => speakLine(line.text, line.id, false)}
+                        onClick={() => speakLine(line.text, lineIdx, false)}
                         className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-indigo-400 hover:text-indigo-600"
                       >
                         <Volume2 className="h-3.5 w-3.5" />
                         单句播放
                       </button>
                       <button
-                        onClick={() => (isLooping ? stopAudio() : speakLine(line.text, line.id, true))}
+                        onClick={() => (isLooping ? stopAudio() : speakLine(line.text, lineIdx, true))}
                         className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
                           isLooping
                             ? "border-indigo-500 bg-indigo-50 text-indigo-700"
@@ -482,14 +485,14 @@ export default function ListeningPage() {
                   {showTranscript ? (
                     <p className="font-serif text-[16px] leading-relaxed text-gray-900">
                       {parts.map((part, idx) =>
-                        part.toLowerCase() === line.blankWord.toLowerCase() ? (
+                        line.blankWord && part.toLowerCase() === line.blankWord.toLowerCase() ? (
                           <span key={idx} className="mx-1 inline-flex items-center gap-1">
                             <input
                               type="text"
                               value={userVal}
                               onChange={(e) => {
                                 setListeningStarted();
-                                setInputs((prev) => ({ ...prev, [line.id]: e.target.value }));
+                                setInputs((prev) => ({ ...prev, [lineIdx]: e.target.value }));
                               }}
                               placeholder="听写填空"
                               className={`w-28 rounded-md border px-2 py-0.5 font-sans text-sm outline-none ${
@@ -513,9 +516,9 @@ export default function ListeningPage() {
                     <p className="text-xs italic text-gray-400">盲听模式已开启，点击右侧「单句播放」专注听辨细节。</p>
                   )}
 
-                  {showZh && (line.zh?.trim() || lineTranslations[dialogue.id]?.[line.id]) && (
+                  {showZh && (line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]) && (
                     <p className="mt-2 text-sm font-bold leading-relaxed text-gray-900">
-                      {line.zh?.trim() || lineTranslations[dialogue.id]?.[line.id]}
+                      {line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]}
                     </p>
                   )}
                 </div>

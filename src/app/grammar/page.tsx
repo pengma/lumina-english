@@ -27,6 +27,27 @@ function stripOptionPrefix(opt: string): string {
   return opt.replace(/^[A-Da-d][.、:：\s]\s*/, "").trim() || opt;
 }
 
+function normalizeSentenceParts(parts: GrammarQuestion["sentenceParts"]): GrammarQuestion["sentenceParts"] {
+  const nonBlank = parts.filter((p) => p.role !== "blank");
+  if (!nonBlank.some((p) => /_{2,}/.test(p.text))) return parts;
+  const combined = nonBlank.map((p) => p.text).join("");
+  const segments = combined.split(/(_{2,})/);
+  const normalized: GrammarQuestion["sentenceParts"] = [];
+  let insertedBlank = false;
+  for (const seg of segments) {
+    if (!seg) continue;
+    if (/^_{2,}$/.test(seg)) {
+      if (!insertedBlank) {
+        normalized.push({ text: "", role: "blank" });
+        insertedBlank = true;
+      }
+    } else {
+      normalized.push({ text: seg, role: "clause" });
+    }
+  }
+  return normalized.length > 0 ? normalized : parts;
+}
+
 export default function GrammarPage() {
   const { user, stage, effectiveXiaoxueMaxGrade, setGrammarDone, setGrammarStarted } = useLearning();
   const activeMaxGrade = stage === "xiaoxue" ? effectiveXiaoxueMaxGrade : undefined;
@@ -166,6 +187,7 @@ export default function GrammarPage() {
     sessionTargetCount > 0 ? Math.min(100, Math.round((sessionDoneCount / sessionTargetCount) * 100)) : 0;
 
   const q = sessionQuestions[index];
+  const displaySentenceParts = q ? normalizeSentenceParts(q.sentenceParts) : [];
   const letters = ["A", "B", "C", "D"];
 
   const handleCheck = () => {
@@ -189,7 +211,7 @@ export default function GrammarPage() {
         stage,
         itemId: q.id,
         title: q.topic,
-        prompt: q.sentenceParts.map((p) => (p.role === "blank" ? "______" : p.text)).join(""),
+        prompt: displaySentenceParts.map((p) => (p.role === "blank" ? "______" : p.text)).join(""),
         options: q.options,
         correctIndex: q.answer,
         chosenIndex: selected,
@@ -320,7 +342,9 @@ export default function GrammarPage() {
     if (!q) return;
     setLoadingAi(true);
     try {
-      const sentence = q.sentenceParts.map((p) => (p.role === "blank" ? q.options[q.answer] : p.text)).join("");
+      const sentence = displaySentenceParts
+        .map((p) => (p.role === "blank" ? stripOptionPrefix(q.options[q.answer] || "") : p.text))
+        .join("");
       const res = await fetch("/api/ai/explain", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -358,7 +382,7 @@ export default function GrammarPage() {
       return;
     }
     const answerText = stripOptionPrefix(q.options[q.answer] || "");
-    const sentence = q.sentenceParts
+    const sentence = displaySentenceParts
       .map((p) => (p.role === "blank" ? answerText : p.text))
       .join("");
     setTranslating(true);
@@ -582,7 +606,7 @@ export default function GrammarPage() {
 
           {/* 干净、无杂色干扰的题干，且填空处只有一条单下划线 */}
           <p className="mb-4 font-serif text-xl leading-relaxed text-gray-900">
-            {q.sentenceParts.map((part, i) =>
+            {displaySentenceParts.map((part, i) =>
               part.role === "blank" ? (
                 <span
                   key={i}

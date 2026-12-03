@@ -129,7 +129,21 @@ async function backfillGrammar(supabase, stageFilter) {
       const opts = Array.isArray(q.options) ? q.options : [];
       const rawAns = String(opts[q.answer] || "______");
       const ans = rawAns.replace(/^[A-Da-d][.、:：\s]\s*/, "").trim() || rawAns;
-      return parts.map((p) => (p.role === "blank" ? ans : p.text || "")).join("");
+      const nonBlank = parts.filter((p) => p.role !== "blank" && p.role !== "zh");
+      if (nonBlank.some((p) => /_{2,}/.test(p.text || ""))) {
+        let replaced = false;
+        return nonBlank
+          .map((p) => String(p.text || ""))
+          .join("")
+          .replace(/_{2,}/g, () => {
+            if (!replaced) {
+              replaced = true;
+              return ans;
+            }
+            return "";
+          });
+      }
+      return parts.filter((p) => p.role !== "zh").map((p) => (p.role === "blank" ? ans : p.text || "")).join("");
     });
     try {
       const translations = await translateBatch(sentences, batch[0]?.stage || "zhongkao");
