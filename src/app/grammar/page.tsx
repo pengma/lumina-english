@@ -620,28 +620,30 @@ export default function GrammarPage() {
             )}
           </p>
 
-          <div className="mb-6 space-y-2">
-            <button
-              type="button"
-              onClick={handleToggleTranslate}
-              disabled={translating}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                showTranslation
-                  ? "border-indigo-300 bg-indigo-50 text-indigo-700"
-                  : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
-              } disabled:opacity-50`}
-            >
-              {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-              {translating ? "正在翻译..." : showTranslation ? "隐藏中文翻译" : "一键中文翻译"}
-            </button>
-            {translateError && <p className="text-xs text-rose-600">{translateError}</p>}
-            {showTranslation && currentTranslation && (
-              <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold leading-relaxed text-gray-900">
-                <span className="mr-1 text-indigo-600">中文参考：</span>
-                {currentTranslation}
-              </div>
-            )}
-          </div>
+          {stage !== "gaokao" && (
+            <div className="mb-6 space-y-2">
+              <button
+                type="button"
+                onClick={handleToggleTranslate}
+                disabled={translating}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                  showTranslation
+                    ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                    : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                } disabled:opacity-50`}
+              >
+                {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+                {translating ? "正在翻译..." : showTranslation ? "隐藏中文翻译" : "一键中文翻译"}
+              </button>
+              {translateError && <p className="text-xs text-rose-600">{translateError}</p>}
+              {showTranslation && currentTranslation && (
+                <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold leading-relaxed text-gray-900">
+                  <span className="mr-1 text-indigo-600">中文参考：</span>
+                  {currentTranslation}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid gap-2.5 sm:grid-cols-2">
             {q.options.map((opt, idx) => {

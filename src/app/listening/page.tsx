@@ -77,6 +77,8 @@ export default function ListeningPage() {
       setSelectedIdx(0);
       setInputs({});
       setVerified(false);
+      setShowZh(false);
+      setTranslateError(null);
       setLoadingPool(false);
     },
     [user?.id, stage]
@@ -300,18 +302,20 @@ export default function ListeningPage() {
             {showTranscript ? "盲听" : "显示"}
           </button>
 
-          <button
-            onClick={handleToggleZh}
-            disabled={translating}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition ${
-              showZh
-                ? "border-indigo-400 bg-indigo-50 text-indigo-700"
-                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-            } disabled:opacity-50`}
-          >
-            {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-            {translating ? "翻译中..." : showZh ? "隐藏中文译文" : "一键中文翻译"}
-          </button>
+          {stage !== "gaokao" && (
+            <button
+              onClick={handleToggleZh}
+              disabled={translating}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition ${
+                showZh
+                  ? "border-indigo-400 bg-indigo-50 text-indigo-700"
+                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+              } disabled:opacity-50`}
+            >
+              {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+              {translating ? "翻译中..." : showZh ? "隐藏中文译文" : "一键中文翻译"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -516,7 +520,7 @@ export default function ListeningPage() {
                     <p className="text-xs italic text-gray-400">盲听模式已开启，点击右侧「单句播放」专注听辨细节。</p>
                   )}
 
-                  {showZh && (line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]) && (
+                  {stage !== "gaokao" && showZh && (line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]) && (
                     <p className="mt-2 text-sm font-bold leading-relaxed text-gray-900">
                       {line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]}
                     </p>

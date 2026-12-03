@@ -586,18 +586,20 @@ export default function ReadingPage() {
               )}
             </button>
 
-            <button
-              onClick={handleToggleTranslate}
-              disabled={translating}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                showTranslation
-                  ? "border-indigo-500 bg-indigo-50 text-indigo-700"
-                  : "border-gray-200 text-gray-600 hover:bg-gray-50"
-              } disabled:opacity-50`}
-            >
-              {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-              <span>{translating ? "翻译中..." : showTranslation ? "隐藏中文译文" : "一键中文翻译"}</span>
-            </button>
+            {stage !== "gaokao" && (
+              <button
+                onClick={handleToggleTranslate}
+                disabled={translating}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  showTranslation
+                    ? "border-indigo-500 bg-indigo-50 text-indigo-700"
+                    : "border-gray-200 text-gray-600 hover:bg-gray-50"
+                } disabled:opacity-50`}
+              >
+                {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+                <span>{translating ? "翻译中..." : showTranslation ? "隐藏中文译文" : "一键中文翻译"}</span>
+              </button>
+            )}
 
             <button
               onClick={() => setShowGrammar((v) => !v)}
@@ -699,7 +701,7 @@ export default function ReadingPage() {
         <h1 className="mt-1.5 font-serif text-2xl font-bold leading-snug text-gray-900">
           {passage.title}
         </h1>
-        {showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
+        {stage !== "gaokao" && showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
           <p className="mt-1 text-base font-bold text-gray-900">
             {passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh}
           </p>
@@ -743,7 +745,7 @@ export default function ReadingPage() {
                 }`}
               >
                 <p>{renderAnnotatedText(para.text, para, passage)}</p>
-                {showTranslation && paraZh && (
+                {stage !== "gaokao" && showTranslation && paraZh && (
                   <p className="mt-1.5 font-sans text-[15px] font-bold leading-relaxed text-gray-900">{paraZh}</p>
                 )}
               </div>
