@@ -24,7 +24,7 @@ export const STAGE_CONFIG: Record<LearningStage, StageMeta> = {
   },
   ielts: {
     id: "ielts",
-    label: "雅思备考",
+    label: "雅思 (IELTS)",
     subtitle: "当前目标：雅思学术同义替换（Paraphrasing）+ 速读定位训练",
     radarLabel: "雅思 6.5+ 基准",
     vocabBadge: "雅思词汇",
