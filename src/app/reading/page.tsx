@@ -18,6 +18,7 @@ import {
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
+import { formatReadingKicker, formatReadingQuestionType, hasChinese } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, ReadingParagraph, ReadingPassage, SavedWord } from "@/types/learning";
 
@@ -369,6 +370,7 @@ export default function ReadingPage() {
           options: q.options,
           answer: q.options[q.answer],
           chosen: chosenIdx !== undefined ? q.options[chosenIdx] : undefined,
+          lang: uiLang,
         }),
       });
       const data = await res.json();
@@ -774,10 +776,13 @@ export default function ReadingPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-            {passage.kicker}
+            {formatReadingKicker(passage.kicker, passage.stage, uiLang)}
           </span>
+          {isEn && showTranslation && hasChinese(passage.kicker) && (
+            <span className="text-xs font-medium text-gray-500">({passage.kicker})</span>
+          )}
           <span className="text-[11px] text-gray-400">
             ·{" "}
             {isAiMode
@@ -909,7 +914,7 @@ export default function ReadingPage() {
             return (
               <div key={q.id} className="rounded-xl border border-gray-200 bg-white p-4">
                 <span className="mb-1.5 inline-block rounded-full border border-gray-200 bg-[#f7f7f8] px-2 py-0.5 text-[11px] text-gray-500">
-                  {q.type}
+                  {formatReadingQuestionType(q.type, uiLang)}
                 </span>
                 <p className="mb-3 text-sm font-semibold text-gray-900">{q.question}</p>
                 <div className="space-y-2">

@@ -30,6 +30,7 @@ export async function POST(req: Request) {
     options,
     answer,
     chosen,
+    lang = "zh",
   } = (await req.json()) as {
     sentence?: string;
     stage?: LearningStage;
@@ -39,6 +40,7 @@ export async function POST(req: Request) {
     options?: string[];
     answer?: string;
     chosen?: string;
+    lang?: "zh" | "en";
   };
 
   if (!sentence?.trim() && !question?.trim()) {
@@ -74,10 +76,21 @@ ${chosen ? `学生选择：${chosen}` : ""}
 请用中文简洁拆解：1）句子主干与考点；2）正确答案的语法依据；3）易错干扰项分析。`
       : `请解析句子：${sentence}`;
 
+  const isEn = lang === "en";
+  const systemPrompt = isEn
+    ? "You are an expert English tutor. Explain the sentence, grammar point, or reading question clearly and concisely in English (under 150 words). No Chinese characters."
+    : STAGE_SYSTEM_PROMPTS[stage];
+
+  const finalPrompt = isEn
+    ? type === "reading"
+      ? `Explain this reading comprehension question in English:\nPassage:\n${(context || "").slice(0, 2200)}\n\nQuestion: ${question || sentence}\nOptions: ${options ? options.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join(" | ") : "N/A"}\nCorrect Answer: ${answer || "N/A"}\n${chosen ? `Student Choice: ${chosen}` : ""}\nBriefly explain: 1) evidence in the passage; 2) why the correct answer is right; 3) why distractors are wrong.`
+      : `Explain this grammar question in English:\nSentence: ${sentence}\n${options ? `Options: ${options.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join(" | ")}` : ""}\n${answer ? `Correct Answer: ${answer}` : ""}\n${chosen ? `Student Choice: ${chosen}` : ""}\nBriefly explain the grammar rule and why the correct answer fits.`
+    : userPrompt;
+
   try {
     const { text, provider, model } = await generateLLMText({
-      systemPrompt: STAGE_SYSTEM_PROMPTS[stage],
-      messages: [{ role: "user", content: userPrompt }],
+      systemPrompt,
+      messages: [{ role: "user", content: finalPrompt }],
       temperature: 0.4,
     });
 

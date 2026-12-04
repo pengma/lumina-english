@@ -10,7 +10,7 @@ import {
   type WrongQuestionRecord,
 } from "@/lib/repository";
 import { useLearning } from "@/context/LearningContext";
-import { getStageMeta } from "@/lib/i18n";
+import { formatGrammarTopic, getStageMeta, hasChinese, stripChineseAnnotations } from "@/lib/i18n";
 
 export default function MistakesPage() {
   const { user, uiLang } = useLearning();
@@ -160,7 +160,15 @@ export default function MistakesPage() {
                     <span className="rounded-full border border-gray-200 bg-[#f7f7f8] px-2.5 py-0.5 text-gray-600">
                       {getStageMeta(rec.stage, uiLang)?.label ?? rec.stage}
                     </span>
-                    <span className="text-gray-400">{rec.title}</span>
+                    <span className="text-gray-400">
+                      {isEn
+                        ? rec.module === "grammar"
+                          ? formatGrammarTopic(rec.title, "", uiLang)
+                          : hasChinese(rec.title)
+                          ? stripChineseAnnotations(rec.title) || "Reading Passage"
+                          : rec.title
+                        : rec.title}
+                    </span>
                   </div>
                   <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-600">
                     {isEn ? `Missed ${rec.wrongCount}x` : `错 ${rec.wrongCount} 次`}

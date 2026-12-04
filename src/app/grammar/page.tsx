@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Languages, Loader2, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
 import type { GrammarQuestion } from "@/data/modules";
-import { formatGrammarCategory } from "@/lib/i18n";
+import { formatGrammarCategory, formatGrammarTopic } from "@/lib/i18n";
 import {
   clearCloudMasteredIds,
   fetchGrammarPoolForPractice,
@@ -391,6 +391,7 @@ export default function GrammarPage() {
           options: q.options,
           answer: q.options[q.answer],
           chosen: selected !== null ? q.options[selected] : undefined,
+          lang: uiLang,
         }),
       });
       const data = await res.json();
@@ -665,7 +666,7 @@ export default function GrammarPage() {
         <div className="rounded-2xl border border-gray-200 bg-white p-7 shadow-sm sm:p-9">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
             <span className="rounded-full border border-gray-200 bg-[#f7f7f8] px-3 py-0.5 text-xs font-medium text-gray-600">
-              {q.topic} · {isEn ? `Q ${index + 1} / ${sessionQuestions.length}` : `第 ${index + 1} / ${sessionQuestions.length} 题`}
+              {formatGrammarTopic(q.topic, q.category, uiLang)} · {isEn ? `Q ${index + 1} / ${sessionQuestions.length}` : `第 ${index + 1} / ${sessionQuestions.length} 题`}
             </span>
             <div className="flex items-center gap-1.5">
               {isAiMode && (

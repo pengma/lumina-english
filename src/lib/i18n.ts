@@ -9,6 +9,19 @@ export function normalizeUiLanguage(val: unknown, fallback: UiLanguage = "zh"): 
   return fallback;
 }
 
+export function hasChinese(text: string): boolean {
+  return /[\u4e00-\u9fff]/.test(text);
+}
+
+export function stripChineseAnnotations(text: string): string {
+  return text
+    .replace(/（[^）]*[\u4e00-\u9fff][^）]*）/g, "")
+    .replace(/\([^)]*[\u4e00-\u9fff][^)]*\)/g, "")
+    .replace(/[\u4e00-\u9fff，。、：！？《》【】]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 const STAGE_META_EN: Record<LearningStage, Omit<StageMeta, "id">> = {
   xiaoxue: {
     label: "Primary",
@@ -78,23 +91,346 @@ const GRAMMAR_CATEGORY_EN: Record<string, string> = {
   虚拟语气: "Subjunctive Mood",
   情态动词: "Modal Verbs",
   介词与连词: "Prepositions & Conjunctions",
+  介词与冠词: "Prepositions & Articles",
   冠词与代词: "Articles & Pronouns",
+  名词与冠词: "Nouns & Articles",
+  代词与数词: "Pronouns & Numerals",
+  数词与冠词: "Numerals & Articles",
   主谓一致: "Subject-Verb Agreement",
   倒装与强调: "Inversion & Emphasis",
   特殊句式: "Special Sentences",
+  特殊句式与情态动词: "Special Sentences & Modals",
+  情态动词与句式: "Modals & Sentence Patterns",
+  情态动词与特殊句式: "Modals & Special Sentences",
+  词法与固定搭配: "Word Usage & Collocations",
   形容词与副词: "Adjectives & Adverbs",
+  形容词比较级: "Comparatives",
+  比较级与最高级: "Comparatives & Superlatives",
   一般现在时: "Simple Present",
   一般过去时: "Simple Past",
   一般将来时: "Simple Future",
   现在进行时: "Present Continuous",
+  现在完成时: "Present Perfect",
+  过去进行时: "Past Continuous",
+  过去完成时: "Past Perfect",
   名词单复数: "Plural Nouns",
   基础介词: "Basic Prepositions",
   基础句型: "Basic Sentences",
+  Be动词与代词: "Be-Verbs & Pronouns",
   代词与be动词: "Pronouns & Be-Verbs",
-  比较级与最高级: "Comparatives & Superlatives",
+  "There be 句型": "There Be Structure",
+  连词与从句: "Conjunctions & Clauses",
+  动词与动词短语: "Verbs & Phrasal Verbs",
+  反意疑问句: "Tag Questions",
+  感叹句: "Exclamations",
+  祈使句: "Imperatives",
+  倒装句: "Inversion",
+  强调句: "Emphasis",
 };
 
 export function formatGrammarCategory(category: string, lang: UiLanguage): string {
   if (lang === "zh") return category;
-  return GRAMMAR_CATEGORY_EN[category] || category;
+  if (GRAMMAR_CATEGORY_EN[category]) return GRAMMAR_CATEGORY_EN[category];
+  if (!hasChinese(category)) return category;
+  return translateGrammarPhrase(category) || "Grammar Topic";
+}
+
+const GRAMMAR_PHRASE_MAP: Array<[string, string]> = [
+  ["一般将来时与情态动词", "Simple Future & Modals"],
+  ["现在完成进行时", "Present Perfect Continuous"],
+  ["非限制性定语从句", "Non-defining Relative Clause"],
+  ["整句非限制性定语从句", "Sentential Relative Clause"],
+  ["省略 If 的虚拟倒装", "Inverted Conditional (Omitted If)"],
+  ["独立主格与伴随结果", "Participle Clause of Result"],
+  ["介词+关系代词", "Preposition + Relative Pronoun"],
+  ["过去分词作状语", "Past Participle Adverbial"],
+  ["现在分词作状语", "Present Participle Adverbial"],
+  ["过去时间状语", "Past Time Adverbials"],
+  ["第三人称单数", "3rd Person Singular"],
+  ["条件状语从句", "Conditional Clause"],
+  ["让步状语从句", "Concessive Clause"],
+  ["时间状语从句", "Time Clause"],
+  ["原因状语从句", "Reason Clause"],
+  ["目的状语从句", "Purpose Clause"],
+  ["结果状语从句", "Result Clause"],
+  ["比较级与最高级", "Comparatives & Superlatives"],
+  ["与过去事实相反", "Unreal Past Conditional"],
+  ["与现在事实相反", "Unreal Present Conditional"],
+  ["与将来事实相反", "Unreal Future Conditional"],
+  ["动名词作宾语", "Gerund as Object"],
+  ["不定式作宾语", "Infinitive as Object"],
+  ["指人关系代词", "Relative Pronoun (People)"],
+  ["让步与对比衔接", "Concession & Contrast"],
+  ["一般疑问句", "Yes/No Questions"],
+  ["特殊疑问句", "Wh-Questions"],
+  ["反意疑问句", "Tag Questions"],
+  ["Be动词用法", "Be-Verb Usage"],
+  ["同位语从句", "Appositive Clause"],
+  ["名词性从句", "Noun Clause"],
+  ["主语从句", "Subject Clause"],
+  ["表语从句", "Predicative Clause"],
+  ["定语从句", "Attributive Clause"],
+  ["宾语从句", "Object Clause"],
+  ["状语从句", "Adverbial Clause"],
+  ["非谓语动词", "Non-finite Verbs"],
+  ["现在完成时", "Present Perfect"],
+  ["一般现在时", "Simple Present"],
+  ["一般过去时", "Simple Past"],
+  ["一般将来时", "Simple Future"],
+  ["现在进行时", "Present Continuous"],
+  ["过去进行时", "Past Continuous"],
+  ["过去完成时", "Past Perfect"],
+  ["将来进行时", "Future Continuous"],
+  ["被动与完成", "Passive & Perfect"],
+  ["被动语态", "Passive Voice"],
+  ["虚拟语气", "Subjunctive Mood"],
+  ["情态动词", "Modal Verbs"],
+  ["部分倒装", "Partial Inversion"],
+  ["完全倒装", "Full Inversion"],
+  ["主谓一致", "Subject-Verb Agreement"],
+  ["主将从现", "Main Future, Sub Present"],
+  ["延续性动词", "Durative Verbs"],
+  ["短暂性动词", "Momentary Verbs"],
+  ["否定推测", "Negative Deduction"],
+  ["肯定推测", "Positive Deduction"],
+  ["固定搭配", "Fixed Collocations"],
+  ["陈述语序", "Declarative Word Order"],
+  ["不定冠词", "Indefinite Articles"],
+  ["定冠词", "Definite Article"],
+  ["零冠词", "Zero Article"],
+  ["就近原则", "Proximity Principle"],
+  ["感叹句", "Exclamations"],
+  ["祈使句", "Imperatives"],
+  ["倒装句", "Inversion"],
+  ["强调句", "Emphasis"],
+  ["关系代词", "Relative Pronouns"],
+  ["关系副词", "Relative Adverbs"],
+  ["比较级", "Comparatives"],
+  ["最高级", "Superlatives"],
+  ["的标志", "Marker"],
+  ["引导", "Clause"],
+  ["与", " & "],
+  ["的", " "],
+];
+
+function translateGrammarPhrase(raw: string): string {
+  let result = raw.trim();
+  for (const [zh, en] of GRAMMAR_PHRASE_MAP) {
+    if (result.includes(zh)) {
+      result = result.split(zh).join(en);
+    }
+  }
+  result = stripChineseAnnotations(result).replace(/\s+/g, " ").trim();
+  return result;
+}
+
+export function formatGrammarTopic(topic: string, category: string, lang: UiLanguage): string {
+  if (lang === "zh") return topic;
+  if (!hasChinese(topic)) return topic;
+
+  const parts = topic
+    .split("·")
+    .map((p) => translateGrammarPhrase(p))
+    .filter((p) => p && !hasChinese(p));
+
+  if (parts.length > 0) {
+    return parts.join(" · ");
+  }
+  return category ? formatGrammarCategory(category, "en") : "Grammar Practice";
+}
+
+const READING_QUESTION_TYPE_EN: Record<string, string> = {
+  细节理解题: "Detail",
+  细节题: "Detail",
+  主旨大意题: "Main Idea",
+  主旨题: "Main Idea",
+  推理判断题: "Inference",
+  推理题: "Inference",
+  词义猜测题: "Vocabulary",
+  词义题: "Vocabulary",
+  标题归纳题: "Best Title",
+  写作意图题: "Author's Purpose",
+  态度观点题: "Attitude & Tone",
+  文章出处题: "Passage Source",
+  段落大意题: "Paragraph Main Idea",
+  判断正误题: "True / False",
+  句子还原题: "Sentence Insertion",
+  指代题: "Reference",
+};
+
+export function formatReadingQuestionType(type: string, lang: UiLanguage): string {
+  if (lang === "zh") return type;
+  if (READING_QUESTION_TYPE_EN[type]) return READING_QUESTION_TYPE_EN[type];
+  if (!hasChinese(type)) return type;
+  if (type.includes("细节")) return "Detail";
+  if (type.includes("主旨") || type.includes("大意")) return "Main Idea";
+  if (type.includes("推理") || type.includes("推断")) return "Inference";
+  if (type.includes("词义")) return "Vocabulary";
+  if (type.includes("标题")) return "Best Title";
+  if (type.includes("意图") || type.includes("目的")) return "Author's Purpose";
+  if (type.includes("态度") || type.includes("观点")) return "Attitude & Tone";
+  if (type.includes("判断")) return "True / False";
+  return "Comprehension";
+}
+
+const STAGE_READING_KICKER_EN: Record<LearningStage, string> = {
+  xiaoxue: "Primary Reading",
+  zhongkao: "Middle School Reading",
+  gaokao: "High School Reading",
+  ielts: "IELTS Academic Reading",
+};
+
+export function formatReadingKicker(kicker: string, stage: LearningStage, lang: UiLanguage): string {
+  if (lang === "zh") return kicker;
+  if (!hasChinese(kicker)) return kicker;
+
+  const parts = kicker.split("·").map((p) => p.trim());
+  const englishParts = parts
+    .map((p) => {
+      if (!hasChinese(p)) return p;
+      if (p.includes("雅思")) return "IELTS Academic";
+      if (p.includes("高中") || p.includes("高考")) return "High School Reading";
+      if (p.includes("初中") || p.includes("中考")) return "Middle School Reading";
+      if (p.includes("小学")) return "Primary Reading";
+      return "";
+    })
+    .filter(Boolean);
+
+  if (englishParts.length > 0) {
+    return Array.from(new Set(englishParts)).join(" · ");
+  }
+  return STAGE_READING_KICKER_EN[stage];
+}
+
+const STAGE_LISTENING_TOPIC_EN: Record<LearningStage, string> = {
+  xiaoxue: "Primary Listening",
+  zhongkao: "Middle School Listening",
+  gaokao: "High School Listening",
+  ielts: "IELTS Listening",
+};
+
+const LISTENING_SUBTOPIC_EN: Record<string, string> = {
+  周末出游与计划: "Weekend Outings & Plans",
+  校园学科与作息: "School Subjects & Schedule",
+  天气与四季: "Weather & Four Seasons",
+  校园活动与计划: "Campus Activities & Plans",
+  公共服务与规则: "Public Services & Rules",
+  日常饮食: "Daily Meals",
+  问路与交通: "Directions & Transport",
+  户外与健康: "Outdoors & Health",
+  校园辩论: "School Debate",
+  社会实践: "Social Practice",
+  会员注册信息: "Membership Registration",
+  学术讨论: "Academic Discussion",
+};
+
+export function formatListeningTopic(topic: string, stage: LearningStage, lang: UiLanguage): string {
+  if (lang === "zh") return topic;
+  if (!hasChinese(topic)) return topic;
+
+  const parts = topic.split("·").map((p) => p.trim());
+  const mapped = parts
+    .map((p) => {
+      if (!hasChinese(p)) return p;
+      if (LISTENING_SUBTOPIC_EN[p]) return LISTENING_SUBTOPIC_EN[p];
+      if (p.includes("雅思")) return "IELTS Listening";
+      if (p.includes("高中") || p.includes("高考")) return "High School Listening";
+      if (p.includes("初中") || p.includes("中考")) return "Middle School Listening";
+      if (p.includes("小学")) return "Primary Listening";
+      return "";
+    })
+    .filter(Boolean);
+
+  if (mapped.length > 0) {
+    return Array.from(new Set(mapped)).join(" · ");
+  }
+  return STAGE_LISTENING_TOPIC_EN[stage];
+}
+
+const GRADE_UNIT_TERM_MAP: Array<[string, string]> = [
+  ["西安小学启蒙", "Primary Starter"],
+  ["陕旅版", "Shaanxi Ed."],
+  ["人教版", "PEP Ed."],
+  ["小学一年级上册", "Grade 1 Vol. 1"],
+  ["小学一年级下册", "Grade 1 Vol. 2"],
+  ["小学二年级上册", "Grade 2 Vol. 1"],
+  ["小学二年级下册", "Grade 2 Vol. 2"],
+  ["小学三年级上册", "Grade 3 Vol. 1"],
+  ["小学三年级下册", "Grade 3 Vol. 2"],
+  ["小学四年级上册", "Grade 4 Vol. 1"],
+  ["小学四年级下册", "Grade 4 Vol. 2"],
+  ["小学五年级上册", "Grade 5 Vol. 1"],
+  ["小学五年级下册", "Grade 5 Vol. 2"],
+  ["小学六年级上册", "Grade 6 Vol. 1"],
+  ["小学六年级下册", "Grade 6 Vol. 2"],
+  ["一年级上册", "Grade 1 Vol. 1"],
+  ["一年级下册", "Grade 1 Vol. 2"],
+  ["二年级上册", "Grade 2 Vol. 1"],
+  ["二年级下册", "Grade 2 Vol. 2"],
+  ["三年级上册", "Grade 3 Vol. 1"],
+  ["三年级下册", "Grade 3 Vol. 2"],
+  ["四年级上册", "Grade 4 Vol. 1"],
+  ["四年级下册", "Grade 4 Vol. 2"],
+  ["五年级上册", "Grade 5 Vol. 1"],
+  ["五年级下册", "Grade 5 Vol. 2"],
+  ["六年级上册", "Grade 6 Vol. 1"],
+  ["六年级下册", "Grade 6 Vol. 2"],
+  ["初中七年级上册", "Grade 7 Vol. 1"],
+  ["初中七年级下册", "Grade 7 Vol. 2"],
+  ["初中八年级上册", "Grade 8 Vol. 1"],
+  ["初中八年级下册", "Grade 8 Vol. 2"],
+  ["初中九年级全一册", "Grade 9 Full Vol."],
+  ["高中必修一（高一）", "Compulsory 1 (Grade 10)"],
+  ["高中必修二（高一）", "Compulsory 2 (Grade 10)"],
+  ["高中必修三（高一）", "Compulsory 3 (Grade 10)"],
+  ["高中必修四（高二）", "Compulsory 4 (Grade 11)"],
+  ["高中必修五（高二）", "Compulsory 5 (Grade 11)"],
+  ["高中选修六（高二）", "Elective 6 (Grade 11)"],
+  ["高中选修七（高二）", "Elective 7 (Grade 11)"],
+  ["高中选修八（高三）", "Elective 8 (Grade 12)"],
+  ["高中选修九（高三）", "Elective 9 (Grade 12)"],
+  ["高中选修十（高三）", "Elective 10 (Grade 12)"],
+  ["高中选修十一（高三）", "Elective 11 (Grade 12)"],
+  ["问候", "Greetings"],
+  ["数字与颜色", "Numbers & Colors"],
+  ["文具与教室", "Stationery & Classroom"],
+  ["水果与食物", "Fruits & Food"],
+  ["动物朋友", "Animal Friends"],
+  ["身体与家庭", "Body & Family"],
+  ["玩具与动作", "Toys & Actions"],
+  ["职业与校园", "Jobs & School"],
+  ["农场与餐食", "Farm & Meals"],
+  ["一日三餐", "Daily Meals"],
+  ["星期与学科", "Days & Subjects"],
+  ["校园与场所", "Campus & Places"],
+  ["天气与四季", "Weather & Seasons"],
+  ["四季与月份", "Seasons & Months"],
+  ["月份与节日", "Months & Festivals"],
+  ["运动与爱好", "Sports & Hobbies"],
+  ["日常生活", "Daily Life"],
+  ["购物与交通", "Shopping & Transport"],
+  ["交通与问路", "Transport & Directions"],
+  ["保护地球", "Protect the Earth"],
+  ["健康生活", "Healthy Living"],
+  ["情绪与感受", "Emotions & Feelings"],
+  ["旅行与历史文化", "Travel & Culture"],
+  ["职业与梦想", "Careers & Dreams"],
+  ["时间与过去时", "Time & Past Tense"],
+  ["频度副词", "Adverbs of Frequency"],
+];
+
+export function formatGradeUnitLabel(raw: string, stage: LearningStage, lang: UiLanguage): string {
+  if (lang === "zh") return raw;
+  if (!hasChinese(raw)) return raw;
+
+  let text = raw;
+  for (const [zh, en] of GRADE_UNIT_TERM_MAP) {
+    if (text.includes(zh)) {
+      text = text.split(zh).join(en);
+    }
+  }
+  text = stripChineseAnnotations(text).replace(/\s*·\s*$/, "").trim();
+  if (text && !hasChinese(text)) return text;
+
+  return STAGE_META_EN[stage].vocabBadge;
 }

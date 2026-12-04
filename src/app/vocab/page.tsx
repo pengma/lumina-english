@@ -6,7 +6,7 @@ import { Volume2, Check, Shuffle, RotateCcw, Award, BookOpen } from "lucide-reac
 import gradeUnitsRaw from "@/data/grade-units.json";
 import xiaoxueGradeUnitsRaw from "@/data/xiaoxue-grade-units.json";
 import { scheduleNextReview } from "@/lib/fsrs";
-import { getStageMeta, type UiLanguage } from "@/lib/i18n";
+import { formatGradeUnitLabel, getStageMeta, hasChinese, stripChineseAnnotations, type UiLanguage } from "@/lib/i18n";
 import {
   fetchCloudVocabMasteredIds,
   fetchVocabPoolForPractice,
@@ -83,10 +83,11 @@ function writeCachedSession(
 function getGradeUnitLabel(word: string, stage: LearningStage, lang: UiLanguage): string {
   const key = word.trim().toLowerCase();
   if (stage === "xiaoxue") {
-    return XIAOXUE_GRADE_UNITS[key] || (lang === "en" ? "Primary School Core Vocab (Grades 1-6)" : "西安小学（陕旅版）1-6年级核心词库");
+    const raw = XIAOXUE_GRADE_UNITS[key] || "西安小学（陕旅版）1-6年级核心词库";
+    return formatGradeUnitLabel(raw, stage, lang);
   }
   const hit = GRADE_UNITS[key];
-  if (hit) return hit;
+  if (hit) return formatGradeUnitLabel(hit, stage, lang);
   if (stage === "zhongkao") return lang === "en" ? "Middle School Core Vocab" : "初中核心词库";
   if (stage === "gaokao") return lang === "en" ? "High School Core Vocab" : "高中课标进阶词库";
   return lang === "en" ? "IELTS Academic Vocab" : "雅思核心学术词库";
@@ -130,6 +131,7 @@ export default function VocabPage() {
   const [revealed, setRevealed] = useState(false);
   const [accent, setAccent] = useState<"en-US" | "en-GB">("en-US");
   const [notice, setNotice] = useState("");
+  const [enDefinitions, setEnDefinitions] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const prefs = getModulePrefs("vocab", 30, user?.id);
@@ -303,6 +305,26 @@ export default function VocabPage() {
 
   const current = queue[0];
   const isWordSaved = current ? savedWords.some((w) => w.word === current.word) : false;
+
+  useEffect(() => {
+    if (!isEn || !current?.word) return;
+    const key = current.word.trim().toLowerCase();
+    if (!key || enDefinitions[key]) return;
+    let active = true;
+    fetch(`/api/ai/vocab-en?word=${encodeURIComponent(current.word)}&pos=${encodeURIComponent(current.pos || "")}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { definition?: string } | null) => {
+        if (active && data?.definition) {
+          setEnDefinitions((prev) => ({ ...prev, [key]: data.definition! }));
+        }
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      active = false;
+    };
+  }, [isEn, current?.word, current?.pos, enDefinitions]);
 
   const todayDoneCount = todayStudiedIds.length;
   const displayDone = Math.min(todayDoneCount, dailyTarget);
@@ -696,7 +718,13 @@ export default function VocabPage() {
                 <div className="mt-3 border-t border-slate-100 pt-4">
                   <p className="mb-2 text-center text-lg font-semibold text-slate-900">
                     <span className="mr-1.5 font-serif italic text-indigo-600">{current.pos}</span>
-                    {current.meaning}
+                    {isEn
+                      ? enDefinitions[current.word.toLowerCase()] ||
+                        (hasChinese(current.meaning)
+                          ? current.ieltsSynonyms.map((s) => stripChineseAnnotations(s)).filter(Boolean).join(", ") ||
+                            "Loading English definition..."
+                          : current.meaning)
+                      : current.meaning}
                   </p>
 
                   <div className="mb-3.5 flex justify-center">
@@ -716,7 +744,9 @@ export default function VocabPage() {
                         <Volume2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    {current.exampleZh && <p className="mt-1.5 text-xs text-slate-500">{current.exampleZh}</p>}
+                    {!isEn && current.exampleZh && (
+                      <p className="mt-1.5 text-xs text-slate-500">{current.exampleZh}</p>
+                    )}
                   </div>
 
                   <div className="grid gap-2.5 sm:grid-cols-2">
@@ -727,6 +757,8 @@ export default function VocabPage() {
                       {current.collocation ? (
                         <div className="flex flex-wrap gap-1.5">
                           {splitSpeakableItems(current.collocation).map((item, idx) => {
+                            const displayItem = isEn ? stripChineseAnnotations(item) : item;
+                            if (!displayItem) return null;
                             const speakText = extractEnglishForSpeech(item);
                             return (
                               <button
@@ -737,7 +769,7 @@ export default function VocabPage() {
                                 title={speakText ? `${isEn ? "Speak: " : "朗读："}${speakText}` : undefined}
                                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/90 bg-slate-50/70 px-2 py-1 text-left font-serif text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-700 disabled:cursor-default disabled:opacity-70"
                               >
-                                <span>{item}</span>
+                                <span>{displayItem}</span>
                                 {speakText && <Volume2 className="h-3 w-3 shrink-0 text-slate-400" />}
                               </button>
                             );
@@ -766,6 +798,8 @@ export default function VocabPage() {
                       {current.ieltsSynonyms.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
                           {current.ieltsSynonyms.map((syn, idx) => {
+                            const displaySyn = isEn ? stripChineseAnnotations(syn) : syn;
+                            if (!displaySyn) return null;
                             const speakText = extractEnglishForSpeech(syn);
                             return (
                               <button
@@ -776,7 +810,7 @@ export default function VocabPage() {
                                 title={speakText ? `${isEn ? "Speak: " : "朗读："}${speakText}` : undefined}
                                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/90 bg-white/80 px-2 py-1 text-left font-serif text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/80 hover:text-indigo-700 disabled:cursor-default disabled:opacity-70"
                               >
-                                <span>{syn}</span>
+                                <span>{displaySyn}</span>
                                 {speakText && <Volume2 className="h-3 w-3 shrink-0 text-slate-400" />}
                               </button>
                             );

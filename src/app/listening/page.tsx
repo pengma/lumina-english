@@ -17,6 +17,7 @@ import {
   saveModulePrefs,
 } from "@/lib/mastery";
 import { speakEnglish, stopSpeaking } from "@/lib/speech";
+import { formatListeningTopic, hasChinese } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource } from "@/types/learning";
 
@@ -466,8 +467,11 @@ export default function ListeningPage() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                  {dialogue.topic}
+                  {formatListeningTopic(dialogue.topic, stage, uiLang)}
                 </div>
+                {isEn && showZh && hasChinese(dialogue.topic) && (
+                  <div className="mt-0.5 text-xs font-medium text-gray-500">{dialogue.topic}</div>
+                )}
                 <h1 className="mt-1 font-serif text-xl font-bold text-gray-900">{dialogue.title}</h1>
                 <p className="mt-1 text-xs text-gray-500">
                   {isEn

@@ -295,8 +295,8 @@ export default function SpeakingPage() {
                   ? "Middle School"
                   : "初中听说"}
               </span>
-              <div className="mt-1.5 text-xs font-semibold text-gray-900">{sc.title}</div>
-              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-gray-500 lg:line-clamp-none">{sc.description}</p>
+              <div className="mt-1.5 text-xs font-semibold text-gray-900">{isEn ? sc.titleEn || sc.title : sc.title}</div>
+              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-gray-500 lg:line-clamp-none">{isEn ? sc.descriptionEn || sc.description : sc.description}</p>
             </button>
           ))}
         </div>
@@ -307,10 +307,10 @@ export default function SpeakingPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <div className="text-xs font-medium text-indigo-600">
-              {isFreeMode ? (isEn ? "AI Free Conversation Partner" : "AI 自由英语对话伙伴") : scenario.role}
+              {isFreeMode ? (isEn ? "AI Free Conversation Partner" : "AI 自由英语对话伙伴") : isEn ? scenario.roleEn || scenario.role : scenario.role}
             </div>
             <h1 className="text-base font-semibold text-gray-900">
-              {isFreeMode ? freeTopicDisplay : scenario.title}
+              {isFreeMode ? freeTopicDisplay : isEn ? scenario.titleEn || scenario.title : scenario.title}
             </h1>
           </div>
           {activeModel && (

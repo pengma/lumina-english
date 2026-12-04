@@ -36,8 +36,11 @@ export interface SpeakingScenario {
   id: string;
   stage: LearningStage;
   title: string;
+  titleEn?: string;
   role: string;
+  roleEn?: string;
   description: string;
+  descriptionEn?: string;
   opening: string;
   hints: string[];
 }
@@ -866,8 +869,11 @@ export const SPEAKING_SCENARIOS: SpeakingScenario[] = [
     id: "xx-xian-hometown",
     stage: "xiaoxue",
     title: "介绍我的家乡西安",
+    titleEn: "Introduce My Hometown Xi'an",
     role: "小学英语外教老师",
+    roleEn: "Primary English Teacher",
     description: "用简单句介绍西安的天气、美食和名胜（如大雁塔、城墙、兵马俑），练习一般现在时。",
+    descriptionEn: "Use simple present tense to describe Xi'an's weather, food, and landmarks like the City Wall and Big Wild Goose Pagoda.",
     opening: "Hello! Welcome to English class! Can you tell me something about your hometown Xi'an?",
     hints: [
       "I live in Xi'an. It is an old and beautiful city.",
@@ -879,8 +885,11 @@ export const SPEAKING_SCENARIOS: SpeakingScenario[] = [
     id: "xx-school-day",
     stage: "xiaoxue",
     title: "我的一天与最喜欢的学科",
+    titleEn: "My Day & Favorite Subject",
     role: "小学英语学伴",
+    roleEn: "Primary English Study Buddy",
     description: "围绕陕旅版小学高频话题，练习表达作息时间、课程喜好和课后活动。",
+    descriptionEn: "Practice talking about daily schedules, favorite school subjects, and after-school activities.",
     opening: "Hi! What is your favorite subject at school, and what do you usually do after class?",
     hints: [
       "My favorite subject is English because it is fun.",
@@ -891,8 +900,11 @@ export const SPEAKING_SCENARIOS: SpeakingScenario[] = [
     id: "zk-weekend",
     stage: "zhongkao",
     title: "周末计划与兴趣爱好",
+    titleEn: "Weekend Plans & Hobbies",
     role: "中考英语口语考官",
+    roleEn: "Middle School Speaking Examiner",
     description: "练习用完整句描述周末安排、原因和感受，注重时态一致与高频连接词。",
+    descriptionEn: "Describe weekend plans, reasons, and feelings in complete sentences with consistent tenses and linking words.",
     opening: "Hi! What do you usually like to do on weekends to relax after a busy week at school?",
     hints: [
       "I usually spend Saturday morning reading or playing badminton with my friends.",
@@ -904,8 +916,11 @@ export const SPEAKING_SCENARIOS: SpeakingScenario[] = [
     id: "zk-study",
     stage: "zhongkao",
     title: "分享你的英语学习方法",
+    titleEn: "Share Your English Study Tips",
     role: "国际交流营学伴",
+    roleEn: "Exchange Camp Partner",
     description: "训练用 first / besides / as a result 等逻辑词清晰表达观点。",
+    descriptionEn: "Practice structuring your ideas clearly with connectors like first, besides, and as a result.",
     opening: "Your English is getting really good! Could you share one habit that helps you remember new words?",
     hints: [
       "I review flashcards for ten minutes every evening before bed.",
@@ -916,8 +931,11 @@ export const SPEAKING_SCENARIOS: SpeakingScenario[] = [
     id: "ielts-hometown",
     stage: "ielts",
     title: "IELTS Part 1 · Hometown & Green Spaces",
+    titleEn: "IELTS Part 1 · Hometown & Green Spaces",
     role: "IELTS Speaking Examiner",
+    roleEn: "IELTS Speaking Examiner",
     description: "按雅思四维标准（流利度、词汇、语法、发音）练习自然拓展回答。",
+    descriptionEn: "Practice natural, extended responses following the four IELTS Speaking criteria: fluency, vocabulary, grammar, and pronunciation.",
     opening: "Let's talk about your hometown. Are there many parks or green spaces where you live, and do you visit them often?",
     hints: [
       "Yes, there are several pocket parks within walking distance of my apartment.",
