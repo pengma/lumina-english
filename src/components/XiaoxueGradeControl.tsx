@@ -1,7 +1,7 @@
 "use client";
 
 import { useLearning } from "@/context/LearningContext";
-import { getDefaultMaxGrade, XIAOXUE_GRADES, type XiaoxueGrade } from "@/lib/xiaoxue-grade";
+import { XIAOXUE_GRADES, type XiaoxueGrade } from "@/lib/xiaoxue-grade";
 
 export function XiaoxueGradeControl({
   compact = false,
@@ -14,15 +14,13 @@ export function XiaoxueGradeControl({
     stage,
     xiaoxueGrade,
     setXiaoxueGrade,
-    xiaoxueMaxGradeOverride,
-    setXiaoxueMaxGradeOverride,
-    effectiveXiaoxueMaxGrade,
+    xiaoxueScopeGrade,
+    setXiaoxueScopeGrade,
   } = useLearning();
 
   if (stage !== "xiaoxue") return null;
 
-  const defaultMax = getDefaultMaxGrade(xiaoxueGrade);
-  const isManualOverride = xiaoxueMaxGradeOverride !== null && xiaoxueMaxGradeOverride !== defaultMax;
+  const isSingleGrade = xiaoxueScopeGrade !== "all";
 
   return (
     <div
@@ -39,7 +37,7 @@ export function XiaoxueGradeControl({
         >
           {XIAOXUE_GRADES.map((g) => (
             <option key={g} value={g}>
-              小学{g}年级
+              {g} 年级
             </option>
           ))}
         </select>
@@ -50,30 +48,33 @@ export function XiaoxueGradeControl({
       <div className="flex items-center gap-1.5">
         <span className="shrink-0 font-medium text-indigo-900">题库范围</span>
         <select
-          value={xiaoxueMaxGradeOverride === null ? "auto" : String(xiaoxueMaxGradeOverride)}
+          value={String(xiaoxueScopeGrade)}
           onChange={(e) => {
             const val = e.target.value;
-            setXiaoxueMaxGradeOverride(val === "auto" ? null : (Number(val) as XiaoxueGrade));
+            setXiaoxueScopeGrade(val === "all" ? "all" : (Number(val) as XiaoxueGrade));
           }}
           className={`max-w-full rounded-lg border px-2 py-1 text-xs font-medium outline-none focus:border-indigo-500 ${
-            isManualOverride
+            isSingleGrade
               ? "border-amber-300 bg-amber-50 text-amber-900"
               : "border-indigo-200 bg-white text-indigo-700"
           }`}
         >
-          <option value="auto">默认推荐（1-{defaultMax}年级）</option>
-          {XIAOXUE_GRADES.filter((g) => g >= 2).map((g) => (
-            <option key={g} value={g}>
-              手动选择：1-{g}年级
+          {XIAOXUE_GRADES.map((g) => (
+            <option key={g} value={String(g)}>
+              {g} 年级
             </option>
           ))}
+          <option value="all">全部</option>
         </select>
       </div>
 
       {!compact && (
         <span className="w-full text-[11px] text-indigo-700/80 sm:ml-auto sm:w-auto">
-          当前显示 <strong>1-{effectiveXiaoxueMaxGrade}年级</strong> 单词与题目
-          {isManualOverride ? "（已手动拓展）" : ""}
+          当前显示{" "}
+          <strong>
+            {xiaoxueScopeGrade === "all" ? "全部（1-6年级）" : `${xiaoxueScopeGrade} 年级`}
+          </strong>{" "}
+          单词与题目
         </span>
       )}
     </div>

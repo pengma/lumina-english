@@ -56,11 +56,11 @@ function normalizeSentenceParts(parts: GrammarQuestion["sentenceParts"]): Gramma
 }
 
 export default function GrammarPage() {
-  const { user, stage, effectiveXiaoxueMaxGrade, setGrammarDone, setGrammarStarted } = useLearning();
-  const activeMaxGrade = stage === "xiaoxue" ? effectiveXiaoxueMaxGrade : undefined;
+  const { user, stage, activeXiaoxueGrade, getGrammarCategory, setGrammarCategory, setGrammarDone, setGrammarStarted } = useLearning();
+  const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
+  const selectedCategory = getGrammarCategory(stage);
 
   const [dailyTarget, setDailyTarget] = useState(10);
-  const [selectedCategory, setSelectedCategory] = useState<string>("全部类型");
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>(["全部类型"]);
@@ -154,9 +154,7 @@ export default function GrammarPage() {
     [user?.id, stage, activeMaxGrade]
   );
 
-  useEffect(() => {
-    setSelectedCategory("全部类型");
-  }, [stage]);
+
 
   useEffect(() => {
     try {
@@ -472,7 +470,7 @@ export default function GrammarPage() {
         {categories.map((cat) => (
           <button
             key={cat}
-            onClick={() => setSelectedCategory(cat)}
+            onClick={() => setGrammarCategory(cat, stage)}
             className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
               selectedCategory === cat
                 ? "border-indigo-500 bg-indigo-50 text-indigo-700"

@@ -32,8 +32,8 @@ async function generateOnePassage(
   maxGrade?: number
 ): Promise<{ passage: ReadingPassage; provider: string; model: string }> {
   const gradeLimitHint =
-    stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 2 && maxGrade <= 6
-      ? `（当前限定小学 1-${maxGrade} 年级范围，请严格控制生词量与句型难度不超过 ${maxGrade} 年级）`
+    stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 1 && maxGrade <= 6
+      ? `（当前限定小学 ${maxGrade} 年级范围，请严格控制生词量与句型难度贴合 ${maxGrade} 年级）`
       : "";
   const topicPrompt = topic.trim()
     ? `文章主题请围绕：「${topic.trim()}」（第 ${index + 1} 篇，请确保角度或故事独立不重复）。`

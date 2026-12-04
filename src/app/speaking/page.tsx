@@ -18,7 +18,7 @@ interface ChatMessage {
 }
 
 export default function SpeakingPage() {
-  const { stage, effectiveXiaoxueMaxGrade, setSpeakingDone, setSpeakingStarted } = useLearning();
+  const { stage, activeXiaoxueGrade, setSpeakingDone, setSpeakingStarted } = useLearning();
   const [scenarioId, setScenarioId] = useState<string>(SPEAKING_SCENARIOS[0].id);
   const [customTopic, setCustomTopic] = useState("");
   const [activeFreeTopic, setActiveFreeTopic] = useState("自由英文对话");
@@ -142,7 +142,7 @@ export default function SpeakingPage() {
           stage,
           scenarioTitle: isFreeMode ? activeFreeTopic : scenario.title,
           isFreeMode,
-          maxGrade: stage === "xiaoxue" ? effectiveXiaoxueMaxGrade : undefined,
+          maxGrade: stage === "xiaoxue" ? activeXiaoxueGrade : undefined,
         }),
       });
       const data = await res.json();

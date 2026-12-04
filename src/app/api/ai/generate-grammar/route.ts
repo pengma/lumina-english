@@ -48,8 +48,8 @@ export async function POST(req: Request) {
 
   const safeCount = Math.min(Math.max(Number(count) || 10, 1), 30);
   const gradeLimitHint =
-    stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 2 && maxGrade <= 6
-      ? `（当前限定小学 1-${maxGrade} 年级范围，请严格控制词汇与语法难度不超过 ${maxGrade} 年级）`
+    stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 1 && maxGrade <= 6
+      ? `（当前限定小学 ${maxGrade} 年级范围，请严格控制词汇与语法难度贴合 ${maxGrade} 年级）`
       : "";
   const focusHint = topic.trim()
     ? `请围绕用户指定考点/主题「${topic.trim()}」出题。`

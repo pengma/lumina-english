@@ -1,4 +1,5 @@
 export type XiaoxueGrade = 1 | 2 | 3 | 4 | 5 | 6;
+export type XiaoxueScopeGrade = XiaoxueGrade | "all";
 
 export const XIAOXUE_GRADES: XiaoxueGrade[] = [1, 2, 3, 4, 5, 6];
 
@@ -16,6 +17,16 @@ export function getDefaultMaxGrade(userGrade: XiaoxueGrade): XiaoxueGrade {
 }
 
 export function normalizeXiaoxueGrade(val: unknown, fallback: XiaoxueGrade = 3): XiaoxueGrade {
+  const n = Number(val);
+  if (n >= 1 && n <= 6 && Number.isInteger(n)) return n as XiaoxueGrade;
+  return fallback;
+}
+
+export function normalizeXiaoxueScopeGrade(
+  val: unknown,
+  fallback: XiaoxueScopeGrade = "all"
+): XiaoxueScopeGrade {
+  if (val === "all" || val === null || val === undefined || val === "") return "all";
   const n = Number(val);
   if (n >= 1 && n <= 6 && Number.isInteger(n)) return n as XiaoxueGrade;
   return fallback;

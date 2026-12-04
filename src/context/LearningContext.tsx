@@ -4,7 +4,12 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import type { LearningStage, SavedWord } from "@/types/learning";
 import { INITIAL_SAVED_WORDS } from "@/data/seed";
 import { createClient } from "@/lib/supabase/client";
-import { getDefaultMaxGrade, normalizeXiaoxueGrade, type XiaoxueGrade } from "@/lib/xiaoxue-grade";
+import {
+  normalizeXiaoxueGrade,
+  normalizeXiaoxueScopeGrade,
+  type XiaoxueGrade,
+  type XiaoxueScopeGrade,
+} from "@/lib/xiaoxue-grade";
 import {
   buildEmptyHeatmap14Days,
   deleteUserSavedWord,
@@ -12,6 +17,7 @@ import {
   fetchUserStage,
   fetchUserStudyStats,
   isValidLearningStage,
+  updateUserAuthPreferences,
   upsertModuleCompletion,
   upsertUserSavedWord,
   upsertUserStage,
@@ -35,9 +41,11 @@ interface LearningContextValue {
   setStage: (stage: LearningStage) => void;
   xiaoxueGrade: XiaoxueGrade;
   setXiaoxueGrade: (grade: XiaoxueGrade) => void;
-  xiaoxueMaxGradeOverride: XiaoxueGrade | null;
-  setXiaoxueMaxGradeOverride: (grade: XiaoxueGrade | null) => void;
-  effectiveXiaoxueMaxGrade: XiaoxueGrade;
+  xiaoxueScopeGrade: XiaoxueScopeGrade;
+  setXiaoxueScopeGrade: (scope: XiaoxueScopeGrade) => void;
+  activeXiaoxueGrade: XiaoxueGrade | undefined;
+  getGrammarCategory: (targetStage?: LearningStage) => string;
+  setGrammarCategory: (category: string, targetStage?: LearningStage) => void;
   savedWords: SavedWord[];
   addSavedWord: (item: SavedWord) => boolean;
   removeSavedWord: (word: string) => void;
@@ -69,6 +77,7 @@ const LOCAL_SAVED_KEY = "lumina_saved_words_v1";
 const LOCAL_DAILY_KEY = "lumina_daily_progress_v1";
 const LOCAL_STARTED_KEY = "lumina_daily_started_v1";
 const LOCAL_STAGE_KEY = "lumina_stage_v1";
+const LOCAL_GRAMMAR_CAT_KEY = "lumina_grammar_cat_v1";
 const LearningContext = createContext<LearningContextValue | null>(null);
 
 const EMPTY_TODAY: DailyProgressState = {
@@ -89,8 +98,13 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [stage, setStageState] = useState<LearningStage>("zhongkao");
   const manualStageChangeUserRef = useRef<string | null>(null);
+  const manualGradeChangeUserRef = useRef<string | null>(null);
+  const manualScopeChangeUserRef = useRef<string | null>(null);
+  const manualGrammarCatChangeUserRef = useRef<string | null>(null);
   const [xiaoxueGrade, setXiaoxueGradeState] = useState<XiaoxueGrade>(3);
-  const [xiaoxueMaxGradeOverride, setXiaoxueMaxGradeOverrideState] = useState<XiaoxueGrade | null>(null);
+  const [xiaoxueScopeGrade, setXiaoxueScopeGradeState] = useState<XiaoxueScopeGrade>("all");
+  const [grammarCategoryByStage, setGrammarCategoryByStage] = useState<Record<string, string>>({});
+  const grammarCategoryByStageRef = useRef<Record<string, string>>({});
   const [savedWords, setSavedWords] = useState<SavedWord[]>(INITIAL_SAVED_WORDS);
   const [todayProgress, setTodayProgress] = useState<DailyProgressState>(EMPTY_TODAY);
   const todayProgressRef = useRef<DailyProgressState>(EMPTY_TODAY);
@@ -144,7 +158,13 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       u: {
         id: string;
         email?: string;
-        user_metadata?: { username?: string; must_change_password?: boolean };
+        user_metadata?: {
+          username?: string;
+          must_change_password?: boolean;
+          xiaoxue_grade?: unknown;
+          xiaoxue_scope_grade?: unknown;
+          grammar_category_by_stage?: unknown;
+        };
       } | null
     ) => {
       if (!active) return;
@@ -196,6 +216,45 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
             localStorage.setItem(`${LOCAL_STAGE_KEY}_${u.id}`, remoteStage);
           } catch {
             // ignore
+          }
+        }
+        if (active && u.user_metadata) {
+          const meta = u.user_metadata;
+          if (meta.xiaoxue_grade !== undefined && manualGradeChangeUserRef.current !== u.id) {
+            const g = normalizeXiaoxueGrade(meta.xiaoxue_grade, 3);
+            setXiaoxueGradeState(g);
+            try {
+              localStorage.setItem(`lumina_xiaoxue_grade_${u.id}`, String(g));
+            } catch {
+              // ignore
+            }
+          }
+          if (meta.xiaoxue_scope_grade !== undefined && manualScopeChangeUserRef.current !== u.id) {
+            const sc = normalizeXiaoxueScopeGrade(meta.xiaoxue_scope_grade, "all");
+            setXiaoxueScopeGradeState(sc);
+            try {
+              localStorage.setItem(`lumina_xiaoxue_scope_${u.id}`, String(sc));
+            } catch {
+              // ignore
+            }
+          }
+          if (
+            meta.grammar_category_by_stage &&
+            typeof meta.grammar_category_by_stage === "object" &&
+            !Array.isArray(meta.grammar_category_by_stage) &&
+            manualGrammarCatChangeUserRef.current !== u.id
+          ) {
+            const map: Record<string, string> = {};
+            for (const [k, v] of Object.entries(meta.grammar_category_by_stage as Record<string, unknown>)) {
+              if (typeof v === "string" && v.trim()) map[k] = v;
+            }
+            grammarCategoryByStageRef.current = map;
+            setGrammarCategoryByStage(map);
+            try {
+              localStorage.setItem(`${LOCAL_GRAMMAR_CAT_KEY}_${u.id}`, JSON.stringify(map));
+            } catch {
+              // ignore
+            }
           }
         }
       } else {
@@ -333,6 +392,13 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       await supabase.auth.signOut();
     }
     manualStageChangeUserRef.current = null;
+    manualGradeChangeUserRef.current = null;
+    manualScopeChangeUserRef.current = null;
+    manualGrammarCatChangeUserRef.current = null;
+    grammarCategoryByStageRef.current = {};
+    setGrammarCategoryByStage({});
+    setXiaoxueGradeState(3);
+    setXiaoxueScopeGradeState("all");
     setUser(null);
     setStageState("zhongkao");
   };
@@ -341,12 +407,22 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     const uid = user?.id || "guest";
     try {
       const rawGrade = localStorage.getItem(`lumina_xiaoxue_grade_${uid}`);
-      if (rawGrade) setXiaoxueGradeState(normalizeXiaoxueGrade(rawGrade, 3));
-      const rawOver = localStorage.getItem(`lumina_xiaoxue_max_override_${uid}`);
-      if (rawOver) {
-        setXiaoxueMaxGradeOverrideState(normalizeXiaoxueGrade(rawOver, 6));
-      } else {
-        setXiaoxueMaxGradeOverrideState(null);
+      if (rawGrade && manualGradeChangeUserRef.current !== uid) {
+        setXiaoxueGradeState(normalizeXiaoxueGrade(rawGrade, 3));
+      }
+      const rawScope = localStorage.getItem(`lumina_xiaoxue_scope_${uid}`);
+      if (rawScope && manualScopeChangeUserRef.current !== uid) {
+        setXiaoxueScopeGradeState(normalizeXiaoxueScopeGrade(rawScope, "all"));
+      } else if (!rawScope && manualScopeChangeUserRef.current !== uid) {
+        setXiaoxueScopeGradeState("all");
+      }
+      const rawCats = localStorage.getItem(`${LOCAL_GRAMMAR_CAT_KEY}_${uid}`);
+      if (rawCats && manualGrammarCatChangeUserRef.current !== uid) {
+        const parsed = JSON.parse(rawCats) as Record<string, string>;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          grammarCategoryByStageRef.current = parsed;
+          setGrammarCategoryByStage(parsed);
+        }
       }
     } catch {
       // ignore
@@ -356,30 +432,55 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const setXiaoxueGrade = (grade: XiaoxueGrade) => {
     const uid = user?.id || "guest";
     setXiaoxueGradeState(grade);
-    setXiaoxueMaxGradeOverrideState(null);
+    if (user) {
+      manualGradeChangeUserRef.current = user.id;
+      void updateUserAuthPreferences({ xiaoxue_grade: grade });
+    }
     try {
       localStorage.setItem(`lumina_xiaoxue_grade_${uid}`, String(grade));
-      localStorage.removeItem(`lumina_xiaoxue_max_override_${uid}`);
     } catch {
       // ignore
     }
   };
 
-  const setXiaoxueMaxGradeOverride = (grade: XiaoxueGrade | null) => {
+  const setXiaoxueScopeGrade = (scope: XiaoxueScopeGrade) => {
     const uid = user?.id || "guest";
-    setXiaoxueMaxGradeOverrideState(grade);
+    setXiaoxueScopeGradeState(scope);
+    if (user) {
+      manualScopeChangeUserRef.current = user.id;
+      void updateUserAuthPreferences({ xiaoxue_scope_grade: scope });
+    }
     try {
-      if (grade === null) {
-        localStorage.removeItem(`lumina_xiaoxue_max_override_${uid}`);
-      } else {
-        localStorage.setItem(`lumina_xiaoxue_max_override_${uid}`, String(grade));
-      }
+      localStorage.setItem(`lumina_xiaoxue_scope_${uid}`, String(scope));
     } catch {
       // ignore
     }
   };
 
-  const effectiveXiaoxueMaxGrade = xiaoxueMaxGradeOverride ?? getDefaultMaxGrade(xiaoxueGrade);
+  const getGrammarCategory = (targetStage?: LearningStage): string => {
+    const key = targetStage ?? stage;
+    return grammarCategoryByStage[key] || "全部类型";
+  };
+
+  const setGrammarCategory = (category: string, targetStage?: LearningStage) => {
+    const uid = user?.id || "guest";
+    const key = targetStage ?? stage;
+    const nextMap = { ...grammarCategoryByStageRef.current, [key]: category };
+    grammarCategoryByStageRef.current = nextMap;
+    setGrammarCategoryByStage(nextMap);
+    if (user) {
+      manualGrammarCatChangeUserRef.current = user.id;
+      void updateUserAuthPreferences({ grammar_category_by_stage: nextMap });
+    }
+    try {
+      localStorage.setItem(`${LOCAL_GRAMMAR_CAT_KEY}_${uid}`, JSON.stringify(nextMap));
+    } catch {
+      // ignore
+    }
+  };
+
+  const activeXiaoxueGrade: XiaoxueGrade | undefined =
+    stage === "xiaoxue" && xiaoxueScopeGrade !== "all" ? xiaoxueScopeGrade : undefined;
 
   return (
     <LearningContext.Provider
@@ -392,9 +493,11 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         setStage,
         xiaoxueGrade,
         setXiaoxueGrade,
-        xiaoxueMaxGradeOverride,
-        setXiaoxueMaxGradeOverride,
-        effectiveXiaoxueMaxGrade,
+        xiaoxueScopeGrade,
+        setXiaoxueScopeGrade,
+        activeXiaoxueGrade,
+        getGrammarCategory,
+        setGrammarCategory,
         savedWords,
         addSavedWord,
         removeSavedWord,

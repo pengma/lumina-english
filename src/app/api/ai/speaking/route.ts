@@ -16,8 +16,8 @@ function buildSystemPrompt(
   maxGrade?: number
 ): string {
   const gradeHint =
-    stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 2 && maxGrade <= 6
-      ? `（当前学生处于小学 1-${maxGrade} 年级水平，请控制用词不超过 ${maxGrade} 年级难度）`
+    stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 1 && maxGrade <= 6
+      ? `（当前学生处于小学 ${maxGrade} 年级水平，请控制用词贴合 ${maxGrade} 年级难度）`
       : "";
   const stageGuideline =
     stage === "ielts"

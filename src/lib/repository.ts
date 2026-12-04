@@ -126,7 +126,7 @@ export async function fetchVocabPoolForPractice(params: {
   const filterLocal = () => {
     const stageSeed = SEED_VOCAB.filter((w) => w.stage === params.stage);
     const base = stageSeed.length > 0 ? stageSeed : SEED_VOCAB;
-    return isXiaoxueFiltered ? base.filter((w) => (w.gradeLevel ?? 3) <= params.maxGrade!) : base;
+    return isXiaoxueFiltered ? base.filter((w) => (w.gradeLevel ?? 3) === params.maxGrade!) : base;
   };
 
   if (!supabase) {
@@ -150,7 +150,7 @@ export async function fetchVocabPoolForPractice(params: {
     // 并行拉取第 1 页词条 ID（含总数）以及用户云端已掌握词条（单次查询，大幅提速）
     let idQuery = supabase.from("vocab_words").select("id", { count: "exact" }).eq("stage", params.stage);
     if (isXiaoxueFiltered) {
-      idQuery = idQuery.or(`grade_level.lte.${params.maxGrade},grade_level.is.null`);
+      idQuery = idQuery.eq("grade_level", params.maxGrade!);
     }
     const [firstPageRes, progRes] = await Promise.all([
       idQuery.range(0, 999),
@@ -172,7 +172,7 @@ export async function fetchVocabPoolForPractice(params: {
       for (let offset = 1000; offset < totalStageCount; offset += 1000) {
         let nextQ = supabase.from("vocab_words").select("id").eq("stage", params.stage);
         if (isXiaoxueFiltered) {
-          nextQ = nextQ.or(`grade_level.lte.${params.maxGrade},grade_level.is.null`);
+          nextQ = nextQ.eq("grade_level", params.maxGrade!);
         }
         extraPromises.push(nextQ.range(offset, offset + 999));
       }
@@ -669,7 +669,7 @@ export async function fetchReadingPoolForPractice(params: {
   try {
     let idQuery = supabase.from("reading_passages").select("id").eq("stage", params.stage);
     if (isXiaoxueFiltered) {
-      idQuery = idQuery.or(`grade_level.lte.${params.maxGrade},grade_level.is.null`);
+      idQuery = idQuery.eq("grade_level", params.maxGrade!);
     }
     const [idRes, cloudMastered] = await Promise.all([
       idQuery.limit(1000),
@@ -933,7 +933,7 @@ export async function fetchGrammarPoolForPractice(params: {
   const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
 
   const fallbackAll = GRAMMAR_QUESTIONS.filter(
-    (q) => q.stage === params.stage && (!isXiaoxueFiltered || (q.gradeLevel ?? 3) <= params.maxGrade!)
+    (q) => q.stage === params.stage && (!isXiaoxueFiltered || (q.gradeLevel ?? 3) === params.maxGrade!)
   );
   const runFallback = () => {
     const categories = ["全部类型", ...Array.from(new Set(fallbackAll.map((q) => q.category)))];
@@ -965,7 +965,7 @@ export async function fetchGrammarPoolForPractice(params: {
   try {
     let metaQuery = supabase.from("grammar_questions").select("id, category").eq("stage", params.stage);
     if (isXiaoxueFiltered) {
-      metaQuery = metaQuery.or(`grade_level.lte.${params.maxGrade},grade_level.is.null`);
+      metaQuery = metaQuery.eq("grade_level", params.maxGrade!);
     }
     const [metaRes, cloudMastered] = await Promise.all([
       metaQuery.limit(1000),
@@ -1077,7 +1077,7 @@ export async function fetchListeningPoolForPractice(params: {
   const localSet = new Set(params.localMasteredIds);
   const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
   const fallbackAll = LISTENING_DIALOGUES.filter(
-    (d) => d.stage === params.stage && (!isXiaoxueFiltered || (d.gradeLevel ?? 3) <= params.maxGrade!)
+    (d) => d.stage === params.stage && (!isXiaoxueFiltered || (d.gradeLevel ?? 3) === params.maxGrade!)
   );
 
   const runFallback = () => {
@@ -1101,7 +1101,7 @@ export async function fetchListeningPoolForPractice(params: {
   try {
     let idQuery = supabase.from("listening_dialogues").select("id").eq("stage", params.stage);
     if (isXiaoxueFiltered) {
-      idQuery = idQuery.or(`grade_level.lte.${params.maxGrade},grade_level.is.null`);
+      idQuery = idQuery.eq("grade_level", params.maxGrade!);
     }
     const [idRes, cloudMastered] = await Promise.all([
       idQuery.limit(1000),
@@ -1189,7 +1189,7 @@ export async function fetchCloudVocabMasteredIds(
       const chunk = rawIds.slice(i, i + 300);
       let q = supabase.from("vocab_words").select("id").in("id", chunk).eq("stage", stage);
       if (stage === "xiaoxue" && typeof maxGrade === "number") {
-        q = q.or(`grade_level.lte.${maxGrade},grade_level.is.null`);
+        q = q.eq("grade_level", maxGrade);
       }
       const { data: wordRows } = await q;
       if (wordRows) {
@@ -1438,6 +1438,20 @@ export async function upsertUserStage(userId: string, stage: LearningStage): Pro
       },
       { onConflict: "id" }
     );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 将用户学习偏好（小学年级、题库范围、语法分类等）同步到 Supabase Auth user_metadata，实现跨设备记忆
+ */
+export async function updateUserAuthPreferences(data: Record<string, unknown>): Promise<boolean> {
+  const supabase = createClient();
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.auth.updateUser({ data });
     return !error;
   } catch {
     return false;
