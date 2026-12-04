@@ -84,16 +84,38 @@ export async function GET(req: Request) {
         payload = { source: "supabase", ids: allIds };
       }
     } else if (mod === "grammar") {
-      let q = supabase.from("grammar_questions").select("id, category").eq("stage", stage);
+      let firstQ = supabase.from("grammar_questions").select("id, category", { count: "exact" }).eq("stage", stage);
       if (typeof parsedGrade === "number") {
-        q = q.eq("grade_level", parsedGrade);
+        firstQ = firstQ.eq("grade_level", parsedGrade);
       }
-      const { data, error } = await q.limit(2000);
-      if (!error && data && data.length > 0) {
-        payload = {
-          source: "supabase",
-          items: data.map((r) => ({ id: String(r.id), category: String(r.category) })),
-        };
+      const firstPage = await firstQ.range(0, 999);
+      const total = firstPage.count ?? firstPage.data?.length ?? 0;
+      const items: Array<{ id: string; category: string }> = (firstPage.data ?? []).map((r) => ({
+        id: String(r.id),
+        category: String(r.category),
+      }));
+
+      if (total > 1000) {
+        const extraPromises = [];
+        for (let offset = 1000; offset < total; offset += 1000) {
+          let nextQ = supabase.from("grammar_questions").select("id, category").eq("stage", stage);
+          if (typeof parsedGrade === "number") {
+            nextQ = nextQ.eq("grade_level", parsedGrade);
+          }
+          extraPromises.push(nextQ.range(offset, offset + 999));
+        }
+        const extraResults = await Promise.all(extraPromises);
+        for (const res of extraResults) {
+          if (res.data) {
+            for (const row of res.data) {
+              items.push({ id: String(row.id), category: String(row.category) });
+            }
+          }
+        }
+      }
+
+      if (items.length > 0) {
+        payload = { source: "supabase", items };
       }
     } else if (mod === "reading") {
       let q = supabase.from("reading_passages").select("id").eq("stage", stage);

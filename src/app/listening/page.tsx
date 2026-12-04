@@ -641,7 +641,13 @@ export default function ListeningPage() {
           <div className="space-y-3">
             {dialogue.lines.map((line, lineIdx) => {
               const safeBlank = line.blankWord ? line.blankWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
-              const parts = safeBlank ? line.text.split(new RegExp(`(${safeBlank})`, "i")) : [line.text];
+              const startsWord = /^[A-Za-z0-9_]/.test(line.blankWord || "");
+              const endsWord = /[A-Za-z0-9_]$/.test(line.blankWord || "");
+              const blankRegex = safeBlank
+                ? new RegExp(`(${startsWord ? "\\b" : ""}${safeBlank}${endsWord ? "\\b" : ""})`, "i")
+                : null;
+              const parts = blankRegex ? line.text.split(blankRegex) : [line.text];
+              let blankRendered = false;
               const userVal = inputs[lineIdx] || "";
               const isCorrect = userVal.trim().toLowerCase() === line.blankWord.toLowerCase();
               const isPlaying = activeLineId === lineIdx;
@@ -682,8 +688,13 @@ export default function ListeningPage() {
 
                   {showTranscript ? (
                     <p className="font-serif text-[16px] leading-relaxed text-gray-900">
-                      {parts.map((part, idx) =>
-                        line.blankWord && part.toLowerCase() === line.blankWord.toLowerCase() ? (
+                      {parts.map((part, idx) => {
+                        const isBlankSlot =
+                          !blankRendered &&
+                          Boolean(line.blankWord) &&
+                          part.toLowerCase() === line.blankWord.toLowerCase();
+                        if (isBlankSlot) blankRendered = true;
+                        return isBlankSlot ? (
                           <span key={idx} className="mx-1 inline-flex items-center gap-1">
                             <input
                               type="text"
@@ -707,8 +718,8 @@ export default function ListeningPage() {
                           </span>
                         ) : (
                           <span key={idx}>{part}</span>
-                        )
-                      )}
+                        );
+                      })}
                     </p>
                   ) : (
                     <p className="text-xs italic text-gray-400">
