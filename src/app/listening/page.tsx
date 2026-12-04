@@ -17,7 +17,7 @@ import {
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
-import { speakEnglish, stopSpeaking } from "@/lib/speech";
+import { prefetchEnglish, speakEnglish, stopSpeaking, type SpeechVoiceRole } from "@/lib/speech";
 import { formatListeningTopic, hasChinese } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, LearningStage } from "@/types/learning";
@@ -89,6 +89,58 @@ function formatTranslateProvider(provider?: string, isEn?: boolean): string | nu
   return null;
 }
 
+const FEMALE_SPEAKER_HINTS = [
+  "kitty", "alice", "emma", "amy", "mia", "chloe", "lily", "lucy", "sarah", "anna",
+  "lisa", "kate", "mary", "sophie", "olivia", "emily", "claire", "helen", "rachel",
+  "mom", "mother", "girl", "woman", "miss", "ms", "mrs", "receptionist", "librarian", "waitress",
+];
+
+const MALE_SPEAKER_HINTS = [
+  "colin", "kevin", "leo", "noah", "lucas", "tom", "jack", "david", "ben", "alex",
+  "sam", "mike", "john", "peter", "james", "daniel", "ryan", "chris", "mark",
+  "dad", "father", "boy", "man", "mr", "waiter", "coach", "driver",
+];
+
+function inferSpeakerVoice(speaker: string): SpeechVoiceRole | null {
+  const lower = speaker.trim().toLowerCase();
+  if (!lower) return null;
+  if (FEMALE_SPEAKER_HINTS.some((k) => lower === k || lower.includes(k))) return "female";
+  if (MALE_SPEAKER_HINTS.some((k) => lower === k || lower.includes(k))) return "male";
+  return null;
+}
+
+function buildSpeakerVoiceMap(lines: ListeningItem["lines"]): Record<string, SpeechVoiceRole> {
+  const uniqueSpeakers: string[] = [];
+  for (const line of lines) {
+    const sp = line.speaker.trim();
+    if (sp && !uniqueSpeakers.includes(sp)) uniqueSpeakers.push(sp);
+  }
+  const map: Record<string, SpeechVoiceRole> = {};
+  if (uniqueSpeakers.length === 0) return map;
+
+  for (const sp of uniqueSpeakers) {
+    const guessed = inferSpeakerVoice(sp);
+    if (guessed) map[sp] = guessed;
+  }
+
+  let nextRole: SpeechVoiceRole = "female";
+  const assignedValues = Object.values(map);
+  if (assignedValues.length === 1) {
+    nextRole = assignedValues[0] === "female" ? "male" : "female";
+  }
+  for (const sp of uniqueSpeakers) {
+    if (!map[sp]) {
+      map[sp] = nextRole;
+      nextRole = nextRole === "female" ? "male" : "female";
+    }
+  }
+
+  if (uniqueSpeakers.length === 2 && map[uniqueSpeakers[0]] === map[uniqueSpeakers[1]]) {
+    map[uniqueSpeakers[1]] = map[uniqueSpeakers[0]] === "female" ? "male" : "female";
+  }
+  return map;
+}
+
 export default function ListeningPage() {
   const { user, stage, uiLang, setListeningDone, setListeningStarted } = useLearning();
   const isEn = uiLang === "en";
@@ -104,7 +156,7 @@ export default function ListeningPage() {
   const [selectedIdx, setSelectedIdx] = useState(0);
 
   const [accent, setAccent] = useState<"en-US" | "en-GB">("en-US");
-  const [rate, setRate] = useState<number>(0.95);
+  const [rate, setRate] = useState<number>(1.0);
   const [showTranscript, setShowTranscript] = useState(true);
   const [showZh, setShowZh] = useState(false);
   const [lineTranslations, setLineTranslations] = useState<Record<string, Record<number, string>>>({});
@@ -313,6 +365,19 @@ export default function ListeningPage() {
 
   const dialogue = sessionItems[selectedIdx];
   activeDialogueIdRef.current = dialogue?.id ?? null;
+  const speakerVoiceMap = dialogue ? buildSpeakerVoiceMap(dialogue.lines) : {};
+
+  useEffect(() => {
+    if (!dialogue || loadingPool) return;
+    const voiceMap = buildSpeakerVoiceMap(dialogue.lines);
+    dialogue.lines.slice(0, 4).forEach((line) => {
+      prefetchEnglish(line.text, accent, {
+        dialogueMode: true,
+        sentenceMode: true,
+        voice: voiceMap[line.speaker.trim()] || "female",
+      });
+    });
+  }, [dialogue, accent, loadingPool]);
 
   const stopAudio = useCallback(() => {
     if (loopTimerRef.current) {
@@ -332,7 +397,7 @@ export default function ListeningPage() {
     };
   }, [stopAudio]);
 
-  const speakLine = (text: string, lineId: number, loop = false) => {
+  const speakLine = (text: string, lineId: number, speaker: string, loop = false) => {
     setListeningStarted();
     stopAudio();
     setActiveLineId(lineId);
@@ -340,17 +405,21 @@ export default function ListeningPage() {
       loopLineRef.current = lineId;
       setLoopLineId(lineId);
     }
+    const voice = speakerVoiceMap[speaker.trim()] || "female";
 
     const run = () => {
       speakEnglish(text, accent, {
         rate,
+        dialogueMode: true,
+        sentenceMode: true,
+        voice,
         onEnd: () => {
           if (loop && loopLineRef.current === lineId) {
             loopTimerRef.current = setTimeout(() => {
               if (loopLineRef.current === lineId) {
                 run();
               }
-            }, 500);
+            }, 520);
           } else if (!loop) {
             setActiveLineId(null);
           }
@@ -373,14 +442,28 @@ export default function ListeningPage() {
         return;
       }
       const line = dialogue.lines[idx];
+      const nextLine = dialogue.lines[idx + 1];
+      const voice = speakerVoiceMap[line.speaker.trim()] || "female";
+      if (nextLine) {
+        prefetchEnglish(nextLine.text, accent, {
+          dialogueMode: true,
+          sentenceMode: true,
+          voice: speakerVoiceMap[nextLine.speaker.trim()] || "female",
+        });
+      }
       setActiveLineId(idx);
       speakEnglish(line.text, accent, {
         rate,
+        dialogueMode: true,
+        sentenceMode: true,
+        voice,
         onEnd: () => {
           if (!playAllActiveRef.current) return;
+          const isTurnSwitch = nextLine && nextLine.speaker.trim() !== line.speaker.trim();
+          const pauseMs = isTurnSwitch ? 380 : 220;
           loopTimerRef.current = setTimeout(() => {
             playStep(idx + 1);
-          }, 300);
+          }, pauseMs);
         },
       });
     };
@@ -475,13 +558,13 @@ export default function ListeningPage() {
           </div>
 
           <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
-            {[0.75, 0.95, 1.2].map((r) => (
+            {[0.8, 1.0, 1.2].map((r) => (
               <button
                 key={r}
                 onClick={() => setRate(r)}
                 className={`px-2.5 py-1 font-mono font-medium ${rate === r ? "bg-white text-gray-900" : "text-gray-500"}`}
               >
-                {r === 0.95 ? "1.0x" : `${r}x`}
+                {r.toFixed(1)}x
               </button>
             ))}
           </div>
@@ -539,10 +622,10 @@ export default function ListeningPage() {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-gray-900">
             {isEn
-              ? `Remaining Bank: ${remainingCount} / ${totalCount} (Done ${masteredCount}, `
-              : `题库剩余：${remainingCount} / ${totalCount} 篇（已听 ${masteredCount} 篇，`}
+              ? `Remaining Bank: ${remainingCount} / ${totalCount} (Done ${masteredCount} · `
+              : `题库剩余：${remainingCount} / ${totalCount} 篇（已听 ${masteredCount} 篇 · 剩余 `}
             <span className="text-emerald-600">{remainingPct}%</span>
-            {isEn ? ")" : "）"}
+            {isEn ? " left)" : "）"}
             <span className="ml-2 font-normal text-gray-400">
               · {source === "supabase" ? (isEn ? "Cloud Bank" : "云端素材") : isEn ? "Built-in" : "内置素材"}
             </span>
@@ -711,19 +794,26 @@ export default function ListeningPage() {
                   }`}
                 >
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-gray-500">
-                      {isEn ? `Line ${lineIdx + 1}` : `第 ${lineIdx + 1} 句`} · {line.speaker}
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+                      <span
+                        className={`inline-block h-2 w-2 rounded-full ${
+                          speakerVoiceMap[line.speaker.trim()] === "male" ? "bg-sky-500" : "bg-rose-400"
+                        }`}
+                      />
+                      <span>
+                        {isEn ? `Line ${lineIdx + 1}` : `第 ${lineIdx + 1} 句`} · {line.speaker}
+                      </span>
                     </span>
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => speakLine(line.text, lineIdx, false)}
+                        onClick={() => speakLine(line.text, lineIdx, line.speaker, false)}
                         className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-indigo-400 hover:text-indigo-600"
                       >
                         <Volume2 className="h-3.5 w-3.5" />
                         {isEn ? "Play" : "单句播放"}
                       </button>
                       <button
-                        onClick={() => (isLooping ? stopAudio() : speakLine(line.text, lineIdx, true))}
+                        onClick={() => (isLooping ? stopAudio() : speakLine(line.text, lineIdx, line.speaker, true))}
                         className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
                           isLooping
                             ? "border-indigo-500 bg-indigo-50 text-indigo-700"

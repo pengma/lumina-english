@@ -159,8 +159,21 @@ export default function ReadingPage() {
   const loadSeqRef = useRef(0);
   const activePassageIdRef = useRef<string | null>(null);
 
+  const stopArticleReading = useCallback(() => {
+    if (readTimerRef.current) {
+      clearTimeout(readTimerRef.current);
+      readTimerRef.current = null;
+    }
+    readActiveRef.current = false;
+    stopSpeaking();
+    setIsReadingArticle(false);
+    setActiveParaId(null);
+    setReadStep(null);
+  }, []);
+
   const loadPool = useCallback(
     async (target: number, includeOld: boolean) => {
+      stopArticleReading();
       const reqSeq = ++loadSeqRef.current;
       setLoading(true);
       const localIds = getMasteredIds("reading", user?.id, stage);
@@ -219,7 +232,7 @@ export default function ReadingPage() {
         completedSessionIds: [],
       });
     },
-    [user?.id, stage]
+    [user?.id, stage, stopArticleReading]
   );
 
   useEffect(() => {
@@ -364,23 +377,11 @@ export default function ReadingPage() {
   const letters = ["A", "B", "C", "D"];
   const correctCount = passage ? passage.questions.filter((q) => answers[q.id] === q.answer).length : 0;
 
-  const stopArticleReading = useCallback(() => {
-    if (readTimerRef.current) {
-      clearTimeout(readTimerRef.current);
-      readTimerRef.current = null;
-    }
-    readActiveRef.current = false;
-    stopSpeaking();
-    setIsReadingArticle(false);
-    setActiveParaId(null);
-    setReadStep(null);
-  }, []);
-
   useEffect(() => {
     return () => {
       stopArticleReading();
     };
-  }, [stopArticleReading, selectedIdx, stage]);
+  }, [stopArticleReading, selectedIdx, stage, passage?.id]);
 
   const startArticleReading = () => {
     if (!passage) return;
@@ -449,6 +450,7 @@ export default function ReadingPage() {
   };
 
   const handleClickAiButton = () => {
+    stopArticleReading();
     setAiGenError(null);
     if (!isAiMode) {
       try {
@@ -486,6 +488,7 @@ export default function ReadingPage() {
 
   const handleGenerateAiReading = async () => {
     if (generatingAi) return;
+    stopArticleReading();
     setGeneratingAi(true);
     setAiGenError(null);
     setAiDraftHint(null);
@@ -900,10 +903,10 @@ export default function ReadingPage() {
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-gray-800">
               {isEn
-                ? `Remaining Bank: ${remainingCount} / ${totalCount} (Done ${masteredCount}, `
-                : `题库剩余：${remainingCount} / ${totalCount} 篇（已读 ${masteredCount} 篇，`}
+                ? `Remaining Bank: ${remainingCount} / ${totalCount} (Done ${masteredCount} · `
+                : `题库剩余：${remainingCount} / ${totalCount} 篇（已读 ${masteredCount} 篇 · 剩余 `}
               <span className="text-emerald-600">{remainingPct}%</span>
-              {isEn ? ")" : "）"}
+              {isEn ? " left)" : "）"}
             </span>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
@@ -916,7 +919,10 @@ export default function ReadingPage() {
                 <span>{isEn ? "Include read" : "包含已读篇目"}</span>
               </label>
               <button
-                onClick={() => void loadPool(dailyTarget, includeMastered)}
+                onClick={() => {
+                  stopArticleReading();
+                  void loadPool(dailyTarget, includeMastered);
+                }}
                 className="inline-flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
               >
                 <Shuffle className="h-3 w-3" />

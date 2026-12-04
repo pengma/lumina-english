@@ -1,39 +1,59 @@
 export type EnglishAccent = "en-US" | "en-GB";
+export type SpeechVoiceRole = "female" | "male";
 
-const US_PREFERRED = [
-  "samantha (enhanced)",
+const US_FEMALE_PREFERRED = [
   "ava (premium)",
   "ava (enhanced)",
+  "samantha (enhanced)",
   "allison (enhanced)",
   "nicky (enhanced)",
   "aria online",
   "jenny online",
-  "guy online",
   "samantha",
   "ava",
   "allison",
   "nicky",
-  "aaron",
-  "alex",
   "natural",
   "google us english",
 ];
 
-const UK_PREFERRED = [
-  "daniel (enhanced)",
+const US_MALE_PREFERRED = [
+  "aaron (enhanced)",
+  "evan (enhanced)",
+  "tom (enhanced)",
+  "andrew online",
+  "guy online",
+  "christopher online",
+  "alex",
+  "aaron",
+  "evan",
+  "tom",
+  "natural",
+  "google us english",
+];
+
+const UK_FEMALE_PREFERRED = [
   "serena (enhanced)",
   "kate (enhanced)",
-  "libby online",
+  "stephanie (enhanced)",
   "sonia online",
-  "ryan online",
-  "daniel",
+  "libby online",
   "serena",
   "kate",
-  "oliver",
   "martha",
-  "arthur",
   "natural",
   "google uk english female",
+];
+
+const UK_MALE_PREFERRED = [
+  "daniel (enhanced)",
+  "oliver (enhanced)",
+  "arthur (enhanced)",
+  "ryan online",
+  "daniel",
+  "oliver",
+  "arthur",
+  "natural",
   "google uk english male",
 ];
 
@@ -74,7 +94,9 @@ let activeAudio: HTMLAudioElement | null = null;
 let activeAbort: AbortController | null = null;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let playbackGeneration = 0;
+let clarityCtx: AudioContext | null = null;
 const ttsBlobCache = new Map<string, string>();
+const ttsProviderCache = new Map<string, string>();
 
 export function stopSpeaking() {
   playbackGeneration += 1;
@@ -104,7 +126,19 @@ export function stopSpeaking() {
   }
 }
 
-function scoreVoice(voice: SpeechSynthesisVoice, accent: EnglishAccent, localOnly = false): number {
+function getPreferredVoices(accent: EnglishAccent, voiceRole?: SpeechVoiceRole): string[] {
+  if (accent === "en-GB") {
+    return voiceRole === "male" ? UK_MALE_PREFERRED : UK_FEMALE_PREFERRED;
+  }
+  return voiceRole === "male" ? US_MALE_PREFERRED : US_FEMALE_PREFERRED;
+}
+
+function scoreVoice(
+  voice: SpeechSynthesisVoice,
+  accent: EnglishAccent,
+  localOnly = false,
+  voiceRole?: SpeechVoiceRole
+): number {
   const name = voice.name.toLowerCase();
   const lang = voice.lang.toLowerCase();
 
@@ -126,7 +160,7 @@ function scoreVoice(voice: SpeechSynthesisVoice, accent: EnglishAccent, localOnl
     score += 95;
   }
 
-  const preferred = accent === "en-US" ? US_PREFERRED : UK_PREFERRED;
+  const preferred = getPreferredVoices(accent, voiceRole);
   for (let i = 0; i < preferred.length; i++) {
     if (name.includes(preferred[i])) {
       score += 100 - i * 3;
@@ -145,7 +179,11 @@ function scoreVoice(voice: SpeechSynthesisVoice, accent: EnglishAccent, localOnl
   return score;
 }
 
-export function pickBestVoice(accent: EnglishAccent, localOnly = false): SpeechSynthesisVoice | null {
+export function pickBestVoice(
+  accent: EnglishAccent,
+  localOnly = false,
+  voiceRole?: SpeechVoiceRole
+): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
   const voices = window.speechSynthesis.getVoices();
   if (!voices || voices.length === 0) return null;
@@ -154,7 +192,7 @@ export function pickBestVoice(accent: EnglishAccent, localOnly = false): SpeechS
   let bestScore = -999;
 
   for (const v of voices) {
-    const s = scoreVoice(v, accent, localOnly);
+    const s = scoreVoice(v, accent, localOnly, voiceRole);
     if (s > bestScore) {
       bestScore = s;
       best = v;
@@ -163,11 +201,81 @@ export function pickBestVoice(accent: EnglishAccent, localOnly = false): SpeechS
   return bestScore > -50 ? best : null;
 }
 
+function hasHighQualityBrowserDialogueVoice(
+  accent: EnglishAccent,
+  voiceRole?: SpeechVoiceRole
+): boolean {
+  const v = pickBestVoice(accent, false, voiceRole);
+  if (!v) return false;
+  const n = v.name.toLowerCase();
+  return (
+    n.includes("enhanced") ||
+    n.includes("premium") ||
+    n.includes("natural") ||
+    n.includes("online") ||
+    n.includes("siri") ||
+    n.includes("samantha") ||
+    n.includes("ava") ||
+    n.includes("daniel") ||
+    n.includes("serena") ||
+    n.includes("alex") ||
+    n.includes("aaron")
+  );
+}
+
+function enhanceAudioClarity(audio: HTMLAudioElement): void {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!clarityCtx) {
+      clarityCtx = new AudioCtx();
+    }
+    if (clarityCtx.state === "suspended") {
+      void clarityCtx.resume();
+    }
+    const source = clarityCtx.createMediaElementSource(audio);
+    // 1. 95Hz 高通滤波，去除闷糊低频杂音
+    const highpass = clarityCtx.createBiquadFilter();
+    highpass.type = "highpass";
+    highpass.frequency.value = 95;
+    // 2. 3.2kHz 人声清晰度峰值提升，让英文辅音（s/t/k/th/f）更透亮
+    const presence = clarityCtx.createBiquadFilter();
+    presence.type = "peaking";
+    presence.frequency.value = 3200;
+    presence.Q.value = 1.0;
+    presence.gain.value = 3.5;
+    // 3. 6.5kHz 轻微高频空气感
+    const air = clarityCtx.createBiquadFilter();
+    air.type = "highshelf";
+    air.frequency.value = 6500;
+    air.gain.value = 1.5;
+    // 4. 轻度动态压缩，平衡轻重音节与句尾音量
+    const compressor = clarityCtx.createDynamicsCompressor();
+    compressor.threshold.value = -20;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 3;
+    compressor.attack.value = 0.005;
+    compressor.release.value = 0.12;
+
+    source
+      .connect(highpass)
+      .connect(presence)
+      .connect(air)
+      .connect(compressor)
+      .connect(clarityCtx.destination);
+  } catch {
+    // 若浏览器限制或节点连接失败，回退为原生直接播放
+  }
+}
+
 function speakWithBrowserTTS(
   text: string,
   accent: EnglishAccent,
   gen: number,
-  options?: { rate?: number; onEnd?: () => void }
+  options?: { rate?: number; onEnd?: () => void; voice?: SpeechVoiceRole }
 ) {
   if (typeof window === "undefined" || !("speechSynthesis" in window) || gen !== playbackGeneration) {
     return;
@@ -210,7 +318,7 @@ function speakWithBrowserTTS(
       utter.lang = accent;
     }
     utter.rate = options?.rate ?? (isSingleWord ? 0.92 : 0.98);
-    utter.pitch = 1.0;
+    utter.pitch = options?.voice === "male" ? 0.96 : 1.02;
     utter.volume = 1.0;
 
     let settled = false;
@@ -221,7 +329,7 @@ function speakWithBrowserTTS(
       settled = true;
       if (fallbackTimer) clearTimeout(fallbackTimer);
       synth.cancel();
-      const localVoice = pickBestVoice(accent, true);
+      const localVoice = pickBestVoice(accent, true, options?.voice);
       speakWithVoice(localVoice, false, chunkIndex);
     };
 
@@ -269,7 +377,7 @@ function speakWithBrowserTTS(
 
   const runSpeak = () => {
     if (gen !== playbackGeneration) return;
-    const primaryVoice = pickBestVoice(accent, false);
+    const primaryVoice = pickBestVoice(accent, false, options?.voice);
     speakWithVoice(primaryVoice, true);
   };
 
@@ -293,34 +401,53 @@ function speakWithBrowserTTS(
   }
 }
 
+function buildTtsUrl(
+  clean: string,
+  accent: EnglishAccent,
+  options?: { sentenceMode?: boolean; dialogueMode?: boolean; voice?: SpeechVoiceRole }
+): { url: string; cacheKey: string } {
+  const modeTag = options?.dialogueMode ? "dialogue" : options?.sentenceMode ? "sentence" : "auto";
+  const voiceTag = options?.voice || "female";
+  const cacheKey = `${accent}::${modeTag}::${voiceTag}::${clean}`;
+  const modeParam = options?.dialogueMode
+    ? "&mode=dialogue"
+    : options?.sentenceMode
+    ? "&mode=sentence"
+    : "";
+  const voiceParam = options?.voice ? `&voice=${options.voice}` : "";
+  const url = `/api/tts?v=5&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}`;
+  return { url, cacheKey };
+}
+
 export function prefetchEnglish(
   text: string,
   accent: EnglishAccent = "en-US",
-  options?: { sentenceMode?: boolean }
+  options?: { sentenceMode?: boolean; dialogueMode?: boolean; voice?: SpeechVoiceRole }
 ) {
   if (typeof window === "undefined") return;
   const clean = text.trim();
   if (!clean || clean.length > 300) return;
 
-  const modeTag = options?.sentenceMode ? "sentence" : "auto";
-  const cacheKey = `${accent}::${modeTag}::${clean}`;
+  const { url, cacheKey } = buildTtsUrl(clean, accent, options);
   if (ttsBlobCache.has(cacheKey)) return;
 
-  const modeParam = options?.sentenceMode ? "&mode=sentence" : "";
-  fetch(`/api/tts?v=4&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}`)
+  fetch(url)
     .then(async (res) => {
       if (!res.ok) return;
+      const provider = res.headers.get("X-TTS-Provider") || "";
       const blob = await res.blob();
       if (blob.size < 400 || ttsBlobCache.has(cacheKey)) return;
-      if (ttsBlobCache.size > 120) {
+      if (ttsBlobCache.size > 160) {
         const firstKey = ttsBlobCache.keys().next().value;
         if (firstKey) {
           const oldUrl = ttsBlobCache.get(firstKey);
           if (oldUrl) URL.revokeObjectURL(oldUrl);
           ttsBlobCache.delete(firstKey);
+          ttsProviderCache.delete(firstKey);
         }
       }
       ttsBlobCache.set(cacheKey, URL.createObjectURL(blob));
+      if (provider) ttsProviderCache.set(cacheKey, provider);
     })
     .catch(() => {
       // ignore prefetch errors
@@ -330,7 +457,14 @@ export function prefetchEnglish(
 export function speakEnglish(
   text: string,
   accent: EnglishAccent = "en-US",
-  options?: { rate?: number; onEnd?: () => void; preferBrowser?: boolean; sentenceMode?: boolean }
+  options?: {
+    rate?: number;
+    onEnd?: () => void;
+    preferBrowser?: boolean;
+    sentenceMode?: boolean;
+    dialogueMode?: boolean;
+    voice?: SpeechVoiceRole;
+  }
 ) {
   if (typeof window === "undefined") return;
   const clean = text.trim();
@@ -339,18 +473,20 @@ export function speakEnglish(
   stopSpeaking();
   const gen = playbackGeneration;
 
-  if (options?.preferBrowser && pickBestVoice(accent, false)) {
+  if (options?.preferBrowser && pickBestVoice(accent, false, options.voice)) {
     speakWithBrowserTTS(clean, accent, gen, options);
     return;
   }
 
   if (clean.length <= 300) {
-    const modeTag = options?.sentenceMode ? "sentence" : "auto";
-    const cacheKey = `${accent}::${modeTag}::${clean}`;
+    const { url, cacheKey } = buildTtsUrl(clean, accent, options);
     const playBlobUrl = (blobUrl: string) => {
       if (gen !== playbackGeneration) return;
       const audio = new Audio(blobUrl);
       audio.playbackRate = options?.rate ?? 1.0;
+      if (options?.dialogueMode || options?.sentenceMode) {
+        enhanceAudioClarity(audio);
+      }
       activeAudio = audio;
 
       audio.onended = () => {
@@ -377,33 +513,55 @@ export function speakEnglish(
 
     const cached = ttsBlobCache.get(cacheKey);
     if (cached) {
+      const cachedProvider = ttsProviderCache.get(cacheKey) || "";
+      if (
+        options?.dialogueMode &&
+        cachedProvider === "fallback-dict" &&
+        hasHighQualityBrowserDialogueVoice(accent, options.voice)
+      ) {
+        speakWithBrowserTTS(clean, accent, gen, options);
+        return;
+      }
       playBlobUrl(cached);
       return;
     }
 
     const controller = new AbortController();
     activeAbort = controller;
-    const timeout = setTimeout(() => controller.abort(), 5000);
+    const timeout = setTimeout(() => controller.abort(), 6500);
 
-    const modeParam = options?.sentenceMode ? "&mode=sentence" : "";
-    fetch(`/api/tts?v=4&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}`, {
+    fetch(url, {
       signal: controller.signal,
     })
       .then(async (res) => {
         clearTimeout(timeout);
         if (!res.ok) throw new Error("TTS HTTP error");
+        const provider = res.headers.get("X-TTS-Provider") || "";
+        // 对话模式下，若服务端回落到低码率词典单音色且设备具备高质量男女对话语音，则优先启用高质量本地双角色人声
+        if (
+          options?.dialogueMode &&
+          provider === "fallback-dict" &&
+          hasHighQualityBrowserDialogueVoice(accent, options.voice)
+        ) {
+          if (gen === playbackGeneration) {
+            speakWithBrowserTTS(clean, accent, gen, options);
+          }
+          return;
+        }
         const blob = await res.blob();
         if (blob.size < 400) throw new Error("TTS empty audio");
         const blobUrl = URL.createObjectURL(blob);
-        if (ttsBlobCache.size > 120) {
+        if (ttsBlobCache.size > 160) {
           const firstKey = ttsBlobCache.keys().next().value;
           if (firstKey) {
             const oldUrl = ttsBlobCache.get(firstKey);
             if (oldUrl) URL.revokeObjectURL(oldUrl);
             ttsBlobCache.delete(firstKey);
+            ttsProviderCache.delete(firstKey);
           }
         }
         ttsBlobCache.set(cacheKey, blobUrl);
+        if (provider) ttsProviderCache.set(cacheKey, provider);
         playBlobUrl(blobUrl);
       })
       .catch(() => {
