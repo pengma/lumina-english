@@ -18,10 +18,11 @@ interface ChatMessage {
 }
 
 export default function SpeakingPage() {
-  const { stage, activeXiaoxueGrade, setSpeakingDone, setSpeakingStarted } = useLearning();
+  const { stage, uiLang, activeXiaoxueGrade, setSpeakingDone, setSpeakingStarted } = useLearning();
+  const isEn = uiLang === "en";
   const [scenarioId, setScenarioId] = useState<string>(SPEAKING_SCENARIOS[0].id);
   const [customTopic, setCustomTopic] = useState("");
-  const [activeFreeTopic, setActiveFreeTopic] = useState("自由英文对话");
+  const [activeFreeTopic, setActiveFreeTopic] = useState("");
   const isFreeMode = scenarioId === "free-custom";
   const scenario = SPEAKING_SCENARIOS.find((s) => s.id === scenarioId) ?? SPEAKING_SCENARIOS[0];
 
@@ -99,13 +100,12 @@ export default function SpeakingPage() {
 
   const startFreeChat = (topicInput?: string) => {
     stopReplySpeech();
-    const topic = (topicInput ?? customTopic).trim() || "自由英文对话";
+    const topic = (topicInput ?? customTopic).trim();
     setActiveFreeTopic(topic);
     setScenarioId("free-custom");
-    const opening =
-      topic === "自由英文对话"
-        ? "Hi! Let's have a free English conversation. What would you like to talk about today?"
-        : `Sure! Let's practice "${topic}". Go ahead and say your first sentence in English!`;
+    const opening = !topic
+      ? "Hi! Let's have a free English conversation. What would you like to talk about today?"
+      : `Sure! Let's practice "${topic}". Go ahead and say your first sentence in English!`;
     setMessages([{ role: "ai", text: opening }]);
     setInput("");
   };
@@ -140,7 +140,7 @@ export default function SpeakingPage() {
           message: content,
           history: nextHistory,
           stage,
-          scenarioTitle: isFreeMode ? activeFreeTopic : scenario.title,
+          scenarioTitle: isFreeMode ? activeFreeTopic || "自由英文对话" : scenario.title,
           isFreeMode,
           maxGrade: stage === "xiaoxue" ? activeXiaoxueGrade : undefined,
         }),
@@ -149,14 +149,19 @@ export default function SpeakingPage() {
       if (!res.ok) {
         setMessages((prev) => [
           ...prev,
-          { role: "ai", text: `连接 AI 失败：${data.error || "请检查 .env.local 中的密钥配置"}` },
+          {
+            role: "ai",
+            text: isEn
+              ? `AI connection failed: ${data.error || "Please check your API key in .env.local"}`
+              : `连接 AI 失败：${data.error || "请检查 .env.local 中的密钥配置"}`,
+          },
         ]);
         return;
       }
       if (data.mode === "live" && data.model) {
         setActiveModel(data.model);
       } else if (data.mode === "demo") {
-        setActiveModel("本地演示模式");
+        setActiveModel("__demo__");
       }
       setMessages((prev) => [
         ...prev,
@@ -176,7 +181,11 @@ export default function SpeakingPage() {
       (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      alert("当前浏览器暂不支持麦克风语音识别，请直接打字或使用 Chrome/Safari。");
+      alert(
+        isEn
+          ? "Voice recognition is not supported in this browser. Please type or use Chrome/Safari."
+          : "当前浏览器暂不支持麦克风语音识别，请直接打字或使用 Chrome/Safari。"
+      );
       return;
     }
 
@@ -193,14 +202,24 @@ export default function SpeakingPage() {
     rec.onerror = (e: any) => {
       setListeningMic(false);
       if (e?.error === "network") {
-        setMicHint("当前网络无法连接浏览器在线语音识别，建议改用 Safari 听写或直接打字输入。");
+        setMicHint(
+          isEn
+            ? "Cannot reach online speech recognition. Try Safari dictation or type your reply."
+            : "当前网络无法连接浏览器在线语音识别，建议改用 Safari 听写或直接打字输入。"
+        );
       } else if (e?.error === "not-allowed") {
-        setMicHint("请先在浏览器中允许使用麦克风权限。");
+        setMicHint(
+          isEn
+            ? "Please allow microphone access in your browser settings."
+            : "请先在浏览器中允许使用麦克风权限。"
+        );
       }
     };
     rec.onend = () => setListeningMic(false);
     rec.start();
   };
+
+  const freeTopicDisplay = activeFreeTopic || (isEn ? "Free English Conversation" : "自由英文对话");
 
   return (
     <div className="flex min-h-full flex-col lg:grid lg:h-full lg:grid-cols-[280px_1fr]">
@@ -210,10 +229,12 @@ export default function SpeakingPage() {
           href="/"
           className="mb-3 inline-block rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 lg:mb-4"
         >
-          ← 返回首页
+          {isEn ? "← Dashboard" : "← 返回首页"}
         </Link>
-        <h2 className="mb-1 text-sm font-semibold text-gray-900">选择情景对话</h2>
-        <p className="mb-3 text-xs text-gray-500 lg:mb-4">支持固定情景、自由话题与自定义场景</p>
+        <h2 className="mb-1 text-sm font-semibold text-gray-900">{isEn ? "Scenarios" : "选择情景对话"}</h2>
+        <p className="mb-3 text-xs text-gray-500 lg:mb-4">
+          {isEn ? "Preset scenes, free chat, or custom topics" : "支持固定情景、自由话题与自定义场景"}
+        </p>
 
         <div className="mb-3 rounded-xl border border-indigo-200 bg-white p-3 shadow-sm">
           <button
@@ -221,11 +242,15 @@ export default function SpeakingPage() {
             className={`w-full text-left ${isFreeMode ? "text-indigo-700" : "text-gray-900"}`}
           >
             <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
-              ✨ 自由对话
+              {isEn ? "✨ Free Chat" : "✨ 自由对话"}
             </span>
-            <div className="mt-1.5 text-xs font-semibold">自由 / 自定义情景对话</div>
+            <div className="mt-1.5 text-xs font-semibold">
+              {isEn ? "Free / Custom Topic" : "自由 / 自定义情景对话"}
+            </div>
             <p className="mt-0.5 text-[11px] leading-relaxed text-gray-500">
-              可留空直接自由聊天，或输入任意想练习的场景。
+              {isEn
+                ? "Leave blank for open chat, or enter any topic you want to practice."
+                : "可留空直接自由聊天，或输入任意想练习的场景。"}
             </p>
           </button>
           <div className="mt-2.5 flex gap-1.5">
@@ -234,14 +259,14 @@ export default function SpeakingPage() {
               value={customTopic}
               onChange={(e) => setCustomTopic(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && startFreeChat()}
-              placeholder="如：餐厅点餐 / 聊电影"
+              placeholder={isEn ? "e.g. Ordering food / Movies" : "如：餐厅点餐 / 聊电影"}
               className="h-8 min-w-0 flex-1 rounded-lg border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500"
             />
             <button
               onClick={() => startFreeChat()}
               className="h-8 shrink-0 rounded-lg bg-indigo-600 px-2.5 text-xs font-medium text-white hover:bg-indigo-700"
             >
-              开始
+              {isEn ? "Start" : "开始"}
             </button>
           </div>
         </div>
@@ -258,7 +283,17 @@ export default function SpeakingPage() {
               }`}
             >
               <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-600">
-                {sc.stage === "xiaoxue" ? "小学口语" : sc.stage === "ielts" ? "雅思口语" : "中考听说"}
+                {sc.stage === "xiaoxue"
+                  ? isEn
+                    ? "Primary"
+                    : "小学口语"
+                  : sc.stage === "ielts"
+                  ? isEn
+                    ? "IELTS Speaking"
+                    : "雅思口语"
+                  : isEn
+                  ? "Middle School"
+                  : "初中听说"}
               </span>
               <div className="mt-1.5 text-xs font-semibold text-gray-900">{sc.title}</div>
               <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-gray-500 lg:line-clamp-none">{sc.description}</p>
@@ -272,15 +307,21 @@ export default function SpeakingPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <div className="text-xs font-medium text-indigo-600">
-              {isFreeMode ? "AI 自由英语对话伙伴" : scenario.role}
+              {isFreeMode ? (isEn ? "AI Free Conversation Partner" : "AI 自由英语对话伙伴") : scenario.role}
             </div>
             <h1 className="text-base font-semibold text-gray-900">
-              {isFreeMode ? activeFreeTopic : scenario.title}
+              {isFreeMode ? freeTopicDisplay : scenario.title}
             </h1>
           </div>
           {activeModel && (
             <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
-              {activeModel === "本地演示模式" ? "本地演示模式" : `已连接：${activeModel}`}
+              {activeModel === "__demo__"
+                ? isEn
+                  ? "Local Demo Mode"
+                  : "本地演示模式"
+                : isEn
+                ? `Connected: ${activeModel}`
+                : `已连接：${activeModel}`}
             </span>
           )}
         </div>
@@ -301,7 +342,7 @@ export default function SpeakingPage() {
                     <button
                       onClick={() => speak(m.text)}
                       className="shrink-0 rounded-full border border-gray-200 bg-white p-1 text-gray-600 hover:text-indigo-600"
-                      title="朗读回复"
+                      title={isEn ? "Read aloud" : "朗读回复"}
                     >
                       <Volume2 className="h-3.5 w-3.5" />
                     </button>
@@ -313,11 +354,13 @@ export default function SpeakingPage() {
                 <div className="mt-2 max-w-xl rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5 text-xs text-gray-700">
                   <div className="mb-1 flex items-center gap-1.5 font-semibold text-indigo-700">
                     <Sparkles className="h-3.5 w-3.5" />
-                    AI 表达润色建议（{m.feedback.clarity}）
+                    {isEn ? `AI Polish (${m.feedback.clarity})` : `AI 表达润色建议（${m.feedback.clarity}）`}
                   </div>
                   <p className="leading-relaxed">{m.feedback.tip}</p>
                   <div className="mt-2 rounded-lg bg-white px-3 py-2 font-serif text-gray-800">
-                    <span className="font-sans text-[11px] font-semibold text-gray-400">地道表达参考：</span>
+                    <span className="font-sans text-[11px] font-semibold text-gray-400">
+                      {isEn ? "Natural Expression: " : "地道表达参考："}
+                    </span>
                     {m.feedback.upgradedExpression}
                   </div>
                 </div>
@@ -329,7 +372,7 @@ export default function SpeakingPage() {
             <div className="flex items-start">
               <div className="inline-flex items-center gap-2 rounded-2xl border border-gray-200 bg-[#f7f7f8] px-4 py-3 text-sm text-gray-500">
                 <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-                <span>AI 正在思考中...</span>
+                <span>{isEn ? "AI is thinking..." : "AI 正在思考中..."}</span>
               </div>
             </div>
           )}
@@ -345,7 +388,7 @@ export default function SpeakingPage() {
                   onClick={() => sendMessage(h)}
                   className="rounded-full border border-gray-200 bg-white px-3 py-1 text-xs text-gray-600 hover:border-indigo-400 hover:text-indigo-600"
                 >
-                  参考句 {idx + 1}
+                  {isEn ? `Hint ${idx + 1}` : `参考句 ${idx + 1}`}
                 </button>
               ))}
             </div>
@@ -363,7 +406,7 @@ export default function SpeakingPage() {
                   ? "border-rose-500 bg-rose-50 text-rose-600"
                   : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
               }`}
-              title="点击语音输入"
+              title={isEn ? "Voice input" : "点击语音输入"}
             >
               <Mic className="h-4 w-4" />
             </button>
@@ -372,7 +415,15 @@ export default function SpeakingPage() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-              placeholder={listeningMic ? "正在聆听你的英文发言..." : "用英文回答（支持回车发送或点击左侧麦克风）"}
+              placeholder={
+                listeningMic
+                  ? isEn
+                    ? "Listening to your English..."
+                    : "正在聆听你的英文发言..."
+                  : isEn
+                  ? "Reply in English (Enter to send or tap mic)"
+                  : "用英文回答（支持回车发送或点击左侧麦克风）"
+              }
               className="h-10 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-sm outline-none focus:border-indigo-500"
             />
             <button
@@ -383,12 +434,12 @@ export default function SpeakingPage() {
               {sending ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  思考中...
+                  {isEn ? "Sending..." : "思考中..."}
                 </>
               ) : (
                 <>
                   <Send className="h-3.5 w-3.5" />
-                  发送
+                  {isEn ? "Send" : "发送"}
                 </>
               )}
             </button>

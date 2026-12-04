@@ -1,7 +1,8 @@
 "use client";
 
 import { useLearning } from "@/context/LearningContext";
-import { XIAOXUE_GRADES, XIAOXUE_GRADE_LABELS, type XiaoxueGrade } from "@/lib/xiaoxue-grade";
+import { getGradeLabel } from "@/lib/i18n";
+import { XIAOXUE_GRADES, type XiaoxueGrade } from "@/lib/xiaoxue-grade";
 
 export function XiaoxueGradeControl({
   compact = false,
@@ -11,6 +12,7 @@ export function XiaoxueGradeControl({
   className?: string;
 }) {
   const {
+    uiLang,
     stage,
     xiaoxueGrade,
     setXiaoxueGrade,
@@ -20,6 +22,7 @@ export function XiaoxueGradeControl({
 
   if (stage !== "xiaoxue") return null;
 
+  const isEn = uiLang === "en";
   const isSingleGrade = xiaoxueScopeGrade !== "all";
 
   return (
@@ -29,7 +32,9 @@ export function XiaoxueGradeControl({
       } ${className}`}
     >
       <div className="flex items-center gap-1.5">
-        <span className="shrink-0 font-medium text-indigo-900">我的年级</span>
+        <span className="shrink-0 font-medium text-indigo-900">
+          {isEn ? "My Grade" : "我的年级"}
+        </span>
         <select
           value={xiaoxueGrade}
           onChange={(e) => setXiaoxueGrade(Number(e.target.value) as XiaoxueGrade)}
@@ -37,7 +42,7 @@ export function XiaoxueGradeControl({
         >
           {XIAOXUE_GRADES.map((g) => (
             <option key={g} value={g}>
-              {XIAOXUE_GRADE_LABELS[g]}
+              {getGradeLabel(g, uiLang)}
             </option>
           ))}
         </select>
@@ -46,7 +51,9 @@ export function XiaoxueGradeControl({
       <span className="hidden text-indigo-300 sm:inline">·</span>
 
       <div className="flex items-center gap-1.5">
-        <span className="shrink-0 font-medium text-indigo-900">题库范围</span>
+        <span className="shrink-0 font-medium text-indigo-900">
+          {isEn ? "Question Bank" : "题库范围"}
+        </span>
         <select
           value={String(xiaoxueScopeGrade)}
           onChange={(e) => {
@@ -61,20 +68,24 @@ export function XiaoxueGradeControl({
         >
           {XIAOXUE_GRADES.map((g) => (
             <option key={g} value={String(g)}>
-              {XIAOXUE_GRADE_LABELS[g]}
+              {getGradeLabel(g, uiLang)}
             </option>
           ))}
-          <option value="all">全部</option>
+          <option value="all">{isEn ? "All" : "全部"}</option>
         </select>
       </div>
 
       {!compact && (
         <span className="w-full text-[11px] text-indigo-700/80 sm:ml-auto sm:w-auto">
-          当前显示{" "}
+          {isEn ? "Showing " : "当前显示 "}
           <strong>
-            {xiaoxueScopeGrade === "all" ? "全部年级" : XIAOXUE_GRADE_LABELS[xiaoxueScopeGrade]}
-          </strong>{" "}
-          单词与题目
+            {xiaoxueScopeGrade === "all"
+              ? isEn
+                ? "All Grades"
+                : "全部年级"
+              : getGradeLabel(xiaoxueScopeGrade, uiLang)}
+          </strong>
+          {isEn ? " words & questions" : " 单词与题目"}
         </span>
       )}
     </div>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Languages, Loader2, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
 import type { GrammarQuestion } from "@/data/modules";
+import { formatGrammarCategory } from "@/lib/i18n";
 import {
   clearCloudMasteredIds,
   fetchGrammarPoolForPractice,
@@ -19,7 +20,6 @@ import {
 } from "@/lib/mastery";
 import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
 import { useLearning } from "@/context/LearningContext";
-import type { LearningStage } from "@/types/learning";
 
 const GRAMMAR_TARGETS = [10, 20, 30];
 
@@ -27,10 +27,16 @@ function stripOptionPrefix(opt: string): string {
   return opt.replace(/^[A-Da-d][.、:：\s]\s*/, "").trim() || opt;
 }
 
-function formatTranslateProvider(provider?: string): string | null {
-  if (provider === "youdao-official" || provider === "youdao-free") return "来自有道翻译";
-  if (provider === "tencent-tmt") return "来自腾讯翻译";
-  if (provider === "llm-fallback") return "来自AI实时翻译";
+function formatTranslateProvider(provider?: string, isEn?: boolean): string | null {
+  if (provider === "youdao-official" || provider === "youdao-free") {
+    return isEn ? "via Youdao Translate" : "来自有道翻译";
+  }
+  if (provider === "tencent-tmt") {
+    return isEn ? "via Tencent Translate" : "来自腾讯翻译";
+  }
+  if (provider === "llm-fallback") {
+    return isEn ? "via AI Live Translate" : "来自AI实时翻译";
+  }
   return null;
 }
 
@@ -56,7 +62,8 @@ function normalizeSentenceParts(parts: GrammarQuestion["sentenceParts"]): Gramma
 }
 
 export default function GrammarPage() {
-  const { user, stage, activeXiaoxueGrade, getGrammarCategory, setGrammarCategory, setGrammarDone, setGrammarStarted } = useLearning();
+  const { user, stage, uiLang, activeXiaoxueGrade, getGrammarCategory, setGrammarCategory, setGrammarDone, setGrammarStarted } = useLearning();
+  const isEn = uiLang === "en";
   const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
   const selectedCategory = getGrammarCategory(stage);
 
@@ -92,7 +99,7 @@ export default function GrammarPage() {
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showProviderHint = useCallback((provider?: string) => {
-    const label = formatTranslateProvider(provider);
+    const label = formatTranslateProvider(provider, isEn);
     if (!label) return;
     if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
     setTranslateProviderHint(label);
@@ -100,7 +107,7 @@ export default function GrammarPage() {
       setTranslateProviderHint(null);
       hintTimerRef.current = null;
     }, 3000);
-  }, []);
+  }, [isEn]);
 
   useEffect(() => {
     return () => {
@@ -153,8 +160,6 @@ export default function GrammarPage() {
     },
     [user?.id, stage, activeMaxGrade]
   );
-
-
 
   useEffect(() => {
     try {
@@ -303,7 +308,11 @@ export default function GrammarPage() {
             setFinished(false);
             setAiNote(null);
             setHasSavedAiDraft(true);
-            setAiDraftHint(`已优先恢复上次未完成的 AI 题目（第 ${safeIdx + 1}/${draft.questions.length} 题），帮你节省 Token`);
+            setAiDraftHint(
+              isEn
+                ? `Resumed unfinished AI questions (${safeIdx + 1}/${draft.questions.length}) to save tokens`
+                : `已优先恢复上次未完成的 AI 题目（第 ${safeIdx + 1}/${draft.questions.length} 题），帮你节省 Token`
+            );
             setShowAiGen(true);
             return;
           }
@@ -335,7 +344,7 @@ export default function GrammarPage() {
       });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.questions) || data.questions.length === 0) {
-        setAiGenError(data.error || "AI 出题失败，请重试");
+        setAiGenError(data.error || (isEn ? "AI generation failed, please retry" : "AI 出题失败，请重试"));
         return;
       }
       setSessionQuestions(data.questions);
@@ -358,7 +367,7 @@ export default function GrammarPage() {
         // ignore
       }
     } catch {
-      setAiGenError("网络异常，AI 出题失败");
+      setAiGenError(isEn ? "Network error during AI generation" : "网络异常，AI 出题失败");
     } finally {
       setGeneratingAi(false);
     }
@@ -421,18 +430,20 @@ export default function GrammarPage() {
       const data = await res.json();
       const zh = Array.isArray(data.translations) ? data.translations[0] : "";
       if (!res.ok || !zh) {
-        setTranslateError("当前翻译不可用");
+        setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
         return;
       }
       setTranslations((prev) => ({ ...prev, [translationKey]: zh }));
       setShowTranslation(true);
       showProviderHint(data.provider);
     } catch {
-      setTranslateError("当前翻译不可用");
+      setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
     } finally {
       setTranslating(false);
     }
   };
+
+  const displayCat = formatGrammarCategory(selectedCategory, uiLang);
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-5 sm:px-6 sm:py-7">
@@ -443,12 +454,12 @@ export default function GrammarPage() {
             href="/"
             className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
           >
-            ← 返回首页
+            {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
         </div>
 
         <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-          <span className="px-2 text-gray-400">每次题量</span>
+          <span className="px-2 text-gray-400">{isEn ? "Questions" : "每次题量"}</span>
           {GRAMMAR_TARGETS.map((num) => (
             <button
               key={num}
@@ -477,7 +488,7 @@ export default function GrammarPage() {
                 : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
             }`}
           >
-            {cat}
+            {formatGrammarCategory(cat, uiLang)}
           </button>
         ))}
       </div>
@@ -486,8 +497,11 @@ export default function GrammarPage() {
       <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-gray-900">
-            本组练习进度（{selectedCategory}）：{sessionDoneCount} / {sessionTargetCount} 题（
-            <span className="text-indigo-600">{sessionPct}%</span>）
+            {isEn
+              ? `Session (${displayCat}): ${sessionDoneCount} / ${sessionTargetCount} (`
+              : `本组练习进度（${displayCat}）：${sessionDoneCount} / ${sessionTargetCount} 题（`}
+            <span className="text-indigo-600">{sessionPct}%</span>
+            {isEn ? ")" : "）"}
           </span>
           <div className="flex items-center gap-3">
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
@@ -497,21 +511,27 @@ export default function GrammarPage() {
                 onChange={handleToggleInclude}
                 className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
               />
-              <span>包含已掌握题目</span>
+              <span>{isEn ? "Include mastered" : "包含已掌握题目"}</span>
             </label>
             <button
               onClick={() => loadSession(dailyTarget, selectedCategory, includeMastered)}
               className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
             >
               <Shuffle className="h-3 w-3" />
-              换一批
+              {isEn ? "Shuffle" : "换一批"}
             </button>
             <button
               onClick={handleClickAiButton}
               className="inline-flex items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/70"
             >
               <Sparkles className="h-3 w-3" />
-              {hasSavedAiDraft && !isAiMode ? "继续 AI 题目" : "AI 出题"}
+              {hasSavedAiDraft && !isAiMode
+                ? isEn
+                  ? "Resume AI"
+                  : "继续 AI 题目"
+                : isEn
+                ? "AI Generate"
+                : "AI 出题"}
             </button>
           </div>
         </div>
@@ -525,7 +545,11 @@ export default function GrammarPage() {
               value={aiTopic}
               onChange={(e) => setAiTopic(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleGenerateAiQuestions()}
-              placeholder="可选：输入想练的考点（如：定语从句、虚拟语气，留空则按当前学段随机）"
+              placeholder={
+                isEn
+                  ? "Optional topic (e.g., relative clauses, subjunctive mood; blank for random)"
+                  : "可选：输入想练的考点（如：定语从句、虚拟语气，留空则按当前学段随机）"
+              }
               className="h-8 min-w-[200px] flex-1 rounded-lg border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500"
             />
             <button
@@ -536,10 +560,16 @@ export default function GrammarPage() {
               {generatingAi ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  AI 生成中...
+                  {isEn ? "Generating..." : "AI 生成中..."}
                 </>
               ) : isAiMode || hasSavedAiDraft ? (
-                `重新让 AI 出 ${dailyTarget} 题`
+                isEn ? (
+                  `Regenerate ${dailyTarget}`
+                ) : (
+                  `重新让 AI 出 ${dailyTarget} 题`
+                )
+              ) : isEn ? (
+                `Generate ${dailyTarget}`
               ) : (
                 `生成 ${dailyTarget} 道题`
               )}
@@ -549,7 +579,9 @@ export default function GrammarPage() {
         )}
         <div className="mt-2.5 flex items-center gap-3 text-[11px] text-gray-500">
           <span>
-            题库总掌握：{masteredCount} / {totalCount} 题（{masteryPct}%）
+            {isEn
+              ? `Bank Mastery: ${masteredCount} / ${totalCount} (${masteryPct}%)`
+              : `题库总掌握：${masteredCount} / ${totalCount} 题（${masteryPct}%）`}
           </span>
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200">
             <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${masteryPct}%` }} />
@@ -559,7 +591,7 @@ export default function GrammarPage() {
 
       {loadingPool ? (
         <div className="flex min-h-[360px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 shadow-sm">
-          正在从题库随机抽取语法题目...
+          {isEn ? "Drawing grammar questions from bank..." : "正在从题库随机抽取语法题目..."}
         </div>
       ) : allMastered && !includeMastered && sessionQuestions.length === 0 ? (
         <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
@@ -567,13 +599,19 @@ export default function GrammarPage() {
             <Award className="h-7 w-7" />
           </div>
           <h2 className="text-xl font-semibold text-gray-900">
-            {selectedCategory === "全部类型" ? "本阶段语法题库已全部掌握" : `「${selectedCategory}」已全部掌握`}（100%）
+            {isEn
+              ? selectedCategory === "全部类型"
+                ? "All Grammar Questions Mastered (100%)"
+                : `"${displayCat}" Mastered (100%)`
+              : `${selectedCategory === "全部类型" ? "本阶段语法题库已全部掌握" : `「${selectedCategory}」已全部掌握`}（100%）`}
           </h2>
           <p className="mt-2 font-serif text-base italic text-indigo-600">
             &ldquo;Brilliant! Solid grammar makes every sentence shine.&rdquo;
           </p>
           <p className="mt-2 max-w-sm text-xs text-gray-500">
-            你已答对并掌握该范围全部 {totalCount} 道语法专项题，可重置进度重新刷题或勾选「包含已掌握题目」继续巩固。
+            {isEn
+              ? `You've mastered all ${totalCount} questions in this scope. Reset progress or check "Include mastered" to review.`
+              : `你已答对并掌握该范围全部 ${totalCount} 道语法专项题，可重置进度重新刷题或勾选「包含已掌握题目」继续巩固。`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
@@ -581,13 +619,13 @@ export default function GrammarPage() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
             >
               <RotateCcw className="h-4 w-4" />
-              重新开始学习
+              {isEn ? "Restart" : "重新开始学习"}
             </button>
             <button
               onClick={handleToggleInclude}
               className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
             >
-              抽取已掌握题目
+              {isEn ? "Practice Mastered" : "抽取已掌握题目"}
             </button>
           </div>
         </div>
@@ -596,9 +634,19 @@ export default function GrammarPage() {
           <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600">
             <Check className="h-6 w-6" />
           </div>
-          <h2 className="text-xl font-semibold">本组语法练习完成</h2>
+          <h2 className="text-xl font-semibold">{isEn ? "Grammar Session Complete" : "本组语法练习完成"}</h2>
           <p className="mt-2 text-sm text-gray-500">
-            本次答对 <strong className="text-gray-900">{score}</strong> / {sessionQuestions.length} 题，答对题目后续默认不再重复抽取。
+            {isEn ? (
+              <>
+                Score: <strong className="text-gray-900">{score}</strong> / {sessionQuestions.length}. Correct items are
+                marked as mastered.
+              </>
+            ) : (
+              <>
+                本次答对 <strong className="text-gray-900">{score}</strong> / {sessionQuestions.length}{" "}
+                题，答对题目后续默认不再重复抽取。
+              </>
+            )}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
@@ -606,10 +654,10 @@ export default function GrammarPage() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
             >
               <Shuffle className="h-4 w-4" />
-              再抽一组练习
+              {isEn ? "Next Batch" : "再抽一组练习"}
             </button>
             <Link href="/reading" className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700">
-              继续做阅读理解 →
+              {isEn ? "Go to Reading →" : "继续做阅读理解 →"}
             </Link>
           </div>
         </div>
@@ -617,7 +665,7 @@ export default function GrammarPage() {
         <div className="rounded-2xl border border-gray-200 bg-white p-7 shadow-sm sm:p-9">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
             <span className="rounded-full border border-gray-200 bg-[#f7f7f8] px-3 py-0.5 text-xs font-medium text-gray-600">
-              {q.topic} · 第 {index + 1} / {sessionQuestions.length} 题
+              {q.topic} · {isEn ? `Q ${index + 1} / ${sessionQuestions.length}` : `第 ${index + 1} / ${sessionQuestions.length} 题`}
             </span>
             <div className="flex items-center gap-1.5">
               {isAiMode && (
@@ -626,12 +674,11 @@ export default function GrammarPage() {
                 </span>
               )}
               <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700">
-                {q.category}
+                {formatGrammarCategory(q.category, uiLang)}
               </span>
             </div>
           </div>
 
-          {/* 干净、无杂色干扰的题干，且填空处只有一条单下划线 */}
           <p className="mb-4 font-serif text-xl leading-relaxed text-gray-900">
             {displaySentenceParts.map((part, i) =>
               part.role === "blank" ? (
@@ -660,7 +707,17 @@ export default function GrammarPage() {
                 } disabled:opacity-50`}
               >
                 {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-                {translating ? "正在翻译..." : showTranslation ? "隐藏中文翻译" : "一键中文翻译"}
+                {translating
+                  ? isEn
+                    ? "Translating..."
+                    : "正在翻译..."
+                  : showTranslation
+                  ? isEn
+                    ? "Hide Chinese"
+                    : "隐藏中文翻译"
+                  : isEn
+                  ? "Translate"
+                  : "一键中文翻译"}
               </button>
               {translateProviderHint && (
                 <span className="text-xs text-gray-500">{translateProviderHint}</span>
@@ -669,7 +726,7 @@ export default function GrammarPage() {
             {translateError && <p className="text-xs font-medium text-rose-600">{translateError}</p>}
             {showTranslation && currentTranslation && (
               <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold leading-relaxed text-gray-900">
-                <span className="mr-1 text-indigo-600">中文参考：</span>
+                <span className="mr-1 text-indigo-600">{isEn ? "Chinese: " : "中文参考："}</span>
                 {currentTranslation}
               </div>
             )}
@@ -703,10 +760,16 @@ export default function GrammarPage() {
           {checked && (
             <div className="mt-6 space-y-3 rounded-xl border border-gray-200 bg-[#f7f7f8] p-4 text-xs leading-relaxed">
               <div className="font-semibold text-gray-900">
-                {selected === q.answer ? "✓ 回答正确（已记为掌握）" : `✗ 正确答案：${letters[q.answer]}. ${q.options[q.answer]}`}
+                {selected === q.answer
+                  ? isEn
+                    ? "✓ Correct (Marked as mastered)"
+                    : "✓ 回答正确（已记为掌握）"
+                  : isEn
+                  ? `✗ Correct Answer: ${letters[q.answer]}. ${q.options[q.answer]}`
+                  : `✗ 正确答案：${letters[q.answer]}. ${q.options[q.answer]}`}
               </div>
               <p className="text-gray-700">
-                <strong>核心规则：</strong>
+                <strong>{isEn ? "Key Rule: " : "核心规则："}</strong>
                 {q.rule}
               </p>
               <p className="text-gray-600">{q.explanation}</p>
@@ -716,7 +779,15 @@ export default function GrammarPage() {
                     stage === "ielts" ? "border-indigo-300 bg-indigo-50/70 text-indigo-900" : "border-gray-200 bg-white text-gray-600"
                   }`}
                 >
-                  <strong>{stage === "xiaoxue" ? "拓展例句参考：" : "雅思句型进阶："}</strong>
+                  <strong>
+                    {stage === "xiaoxue"
+                      ? isEn
+                        ? "Extended Example: "
+                        : "拓展例句参考："
+                      : isEn
+                      ? "IELTS Upgrade: "
+                      : "雅思句型进阶："}
+                  </strong>
                   {q.ieltsUpgrade}
                 </div>
               )}
@@ -728,7 +799,13 @@ export default function GrammarPage() {
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  {loadingAi ? "正在调用 AI 解析接口..." : "调用 AI 深度拆解此句"}
+                  {loadingAi
+                    ? isEn
+                      ? "Loading AI breakdown..."
+                      : "正在调用 AI 解析接口..."
+                    : isEn
+                    ? "Ask AI to break down this sentence"
+                    : "调用 AI 深度拆解此句"}
                 </button>
                 {aiNote && <p className="mt-2 rounded-lg bg-white p-2.5 text-gray-600">{aiNote}</p>}
               </div>
@@ -742,14 +819,20 @@ export default function GrammarPage() {
                 disabled={selected === null}
                 className="rounded-lg bg-gray-900 px-5 py-2 text-sm font-medium text-white transition hover:bg-gray-800 disabled:opacity-40"
               >
-                检查答案
+                {isEn ? "Check Answer" : "检查答案"}
               </button>
             ) : (
               <button
                 onClick={handleNext}
                 className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700"
               >
-                {index + 1 >= sessionQuestions.length ? "完成本组练习" : "下一题 →"}
+                {index + 1 >= sessionQuestions.length
+                  ? isEn
+                    ? "Finish Session"
+                    : "完成本组练习"
+                  : isEn
+                  ? "Next →"
+                  : "下一题 →"}
               </button>
             )}
           </div>

@@ -10,10 +10,11 @@ import {
   type WrongQuestionRecord,
 } from "@/lib/repository";
 import { useLearning } from "@/context/LearningContext";
-import { STAGE_CONFIG } from "@/data/seed";
+import { getStageMeta } from "@/lib/i18n";
 
 export default function MistakesPage() {
-  const { user } = useLearning();
+  const { user, uiLang } = useLearning();
+  const isEn = uiLang === "en";
   const [items, setItems] = useState<WrongQuestionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterModule, setFilterModule] = useState<"all" | "grammar" | "reading">("all");
@@ -70,11 +71,15 @@ export default function MistakesPage() {
             href="/"
             className="mb-2 inline-block rounded-lg border border-gray-200 px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
           >
-            ← 返回首页
+            {isEn ? "← Back to Home" : "← 返回首页"}
           </Link>
-          <h1 className="text-xl font-semibold text-gray-900">我的错题本</h1>
+          <h1 className="text-xl font-semibold text-gray-900">
+            {isEn ? "Mistake Notebook" : "我的错题本"}
+          </h1>
           <p className="mt-0.5 text-xs text-gray-500">
-            语法与阅读练习中答错的题目会自动收录于此，支持原地重练与云端同步（当前待攻克 {unresolvedCount} 题）。
+            {isEn
+              ? `Wrong answers from Grammar & Reading are saved here and synced to the cloud (${unresolvedCount} unresolved).`
+              : `语法与阅读练习中答错的题目会自动收录于此，支持原地重练与云端同步（当前待攻克 ${unresolvedCount} 题）。`}
           </p>
         </div>
       </div>
@@ -83,9 +88,9 @@ export default function MistakesPage() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5">
         <div className="flex flex-wrap gap-1.5 text-xs">
           {[
-            { id: "all" as const, label: "全部错题" },
-            { id: "grammar" as const, label: "语法错题" },
-            { id: "reading" as const, label: "阅读错题" },
+            { id: "all" as const, label: isEn ? "All" : "全部错题" },
+            { id: "grammar" as const, label: isEn ? "Grammar" : "语法错题" },
+            { id: "reading" as const, label: isEn ? "Reading" : "阅读错题" },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -108,21 +113,29 @@ export default function MistakesPage() {
             onChange={() => setOnlyUnresolved((v) => !v)}
             className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
           />
-          <span>仅显示未攻克</span>
+          <span>{isEn ? "Unresolved only" : "仅显示未攻克"}</span>
         </label>
       </div>
 
       {loading ? (
         <div className="rounded-2xl border border-gray-200 bg-white py-16 text-center text-sm text-gray-400">
-          正在从云端加载错题本...
+          {isEn ? "Loading mistakes from cloud..." : "正在从云端加载错题本..."}
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-gray-200 bg-white px-6 py-16 text-center">
           <p className="text-sm font-medium text-gray-700">
-            {items.length === 0 ? "目前还没有错题记录，继续保持！" : "当前筛选条件下没有待攻克错题。"}
+            {items.length === 0
+              ? isEn
+                ? "No mistakes recorded yet — keep it up!"
+                : "目前还没有错题记录，继续保持！"
+              : isEn
+              ? "No unresolved mistakes under the current filter."
+              : "当前筛选条件下没有待攻克错题。"}
           </p>
           <p className="mt-1 text-xs text-gray-400">
-            做语法练习或阅读理解时答错的题目会自动收录到这里，方便考前集中复盘。
+            {isEn
+              ? "Incorrect questions from Grammar and Reading will appear here automatically."
+              : "做语法练习或阅读理解时答错的题目会自动收录到这里，方便考前集中复盘。"}
           </p>
         </div>
       ) : (
@@ -136,15 +149,21 @@ export default function MistakesPage() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-medium text-indigo-700">
-                      {rec.module === "grammar" ? "语法" : "阅读"}
+                      {rec.module === "grammar"
+                        ? isEn
+                          ? "Grammar"
+                          : "语法"
+                        : isEn
+                        ? "Reading"
+                        : "阅读"}
                     </span>
                     <span className="rounded-full border border-gray-200 bg-[#f7f7f8] px-2.5 py-0.5 text-gray-600">
-                      {STAGE_CONFIG[rec.stage]?.label ?? rec.stage}
+                      {getStageMeta(rec.stage, uiLang)?.label ?? rec.stage}
                     </span>
                     <span className="text-gray-400">{rec.title}</span>
                   </div>
                   <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-600">
-                    错 {rec.wrongCount} 次
+                    {isEn ? `Missed ${rec.wrongCount}x` : `错 ${rec.wrongCount} 次`}
                   </span>
                 </div>
 
@@ -176,7 +195,7 @@ export default function MistakesPage() {
 
                 {showAnswer && (
                   <div className="mt-3 rounded-lg border-l-2 border-indigo-500 bg-[#f7f7f8] p-3 text-xs text-gray-600">
-                    <strong>解析：</strong>
+                    <strong>{isEn ? "Explanation: " : "解析："}</strong>
                     {rec.explanation}
                   </div>
                 )}
@@ -193,12 +212,12 @@ export default function MistakesPage() {
                     {rec.resolved ? (
                       <>
                         <RotateCcw className="h-3.5 w-3.5" />
-                        标为未攻克
+                        {isEn ? "Mark Unresolved" : "标为未攻克"}
                       </>
                     ) : (
                       <>
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        已攻克
+                        {isEn ? "Mark Resolved" : "已攻克"}
                       </>
                     )}
                   </button>
@@ -207,7 +226,7 @@ export default function MistakesPage() {
                     className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-500 hover:border-rose-400 hover:text-rose-600"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    移除
+                    {isEn ? "Remove" : "移除"}
                   </button>
                 </div>
               </div>

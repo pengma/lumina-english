@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BookMarked, PenTool, BookOpen, Headphones, MessageSquare } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
-import { SEED_READING_PASSAGE, SEED_VOCAB, STAGE_CONFIG } from "@/data/seed";
+import { SEED_READING_PASSAGE, SEED_VOCAB } from "@/data/seed";
+import { getStageMeta } from "@/lib/i18n";
 import { fetchDashboardSummary } from "@/lib/repository";
 import { StudyCalendar } from "@/components/StudyCalendar";
 import type { DataSource } from "@/types/learning";
@@ -20,6 +21,7 @@ function heatCellClass(count: number): string {
 export default function DashboardPage() {
   const {
     user,
+    uiLang,
     stage,
     vocabDone,
     grammarDone,
@@ -34,7 +36,8 @@ export default function DashboardPage() {
     streakDays,
     heatmap14Days,
   } = useLearning();
-  const meta = STAGE_CONFIG[stage];
+  const isEn = uiLang === "en";
+  const meta = getStageMeta(stage, uiLang);
 
   const [summary, setSummary] = useState<{
     vocabCount: number;
@@ -63,10 +66,14 @@ export default function DashboardPage() {
   const tasks = [
     {
       href: "/vocab",
-      title: "单词记忆卡片",
-      meta: `当前阶段 ${summary.vocabCount} 词 · FSRS 记忆`,
-      desc: "覆盖小学、初中、高中与雅思全阶段词库，支持自定义词量、随机抽词、教材单元溯源与英美音朗读。",
-      cta: "去背词 →",
+      title: isEn ? "Vocabulary Flashcards" : "单词记忆卡片",
+      meta: isEn
+        ? `${summary.vocabCount} words · FSRS`
+        : `当前阶段 ${summary.vocabCount} 词 · FSRS 记忆`,
+      desc: isEn
+        ? "Covers Primary, Middle, High School & IELTS word banks with custom targets, random draw, textbook units, and US/UK audio."
+        : "覆盖小学、初中、高中与雅思全阶段词库，支持自定义词量、随机抽词、教材单元溯源与英美音朗读。",
+      cta: isEn ? "Study Words →" : "去背词 →",
       done: vocabDone,
       started: vocabStarted,
       icon: BookMarked,
@@ -75,10 +82,12 @@ export default function DashboardPage() {
     },
     {
       href: "/grammar",
-      title: "语法专项：从句与时态精练",
-      meta: "结构高亮 · 约 5 分钟",
-      desc: "按语法专项分类刷题，覆盖高频考点，附核心规则解析、雅思句型进阶与 AI 拆解入口。",
-      cta: "去练语法 →",
+      title: isEn ? "Grammar: Clauses & Tenses" : "语法专项：从句与时态精练",
+      meta: isEn ? "Highlighted · ~5 min" : "结构高亮 · 约 5 分钟",
+      desc: isEn
+        ? "Practice by grammar topic with key rule explanations, IELTS upgrades, and AI sentence breakdown."
+        : "按语法专项分类刷题，覆盖高频考点，附核心规则解析、雅思句型进阶与 AI 拆解入口。",
+      cta: isEn ? "Practice Grammar →" : "去练语法 →",
       done: grammarDone,
       started: grammarStarted,
       icon: PenTool,
@@ -87,10 +96,14 @@ export default function DashboardPage() {
     },
     {
       href: "/reading",
-      title: `阅读理解：${shortReadingTitle}`,
-      meta: `左右分栏精读 · ${summary.readingQuestionCount} 题`,
-      desc: "支持划词加入生词本、长难句拆解、批改解析与原文依据句一键定位。",
-      cta: "去精读 →",
+      title: isEn ? `Reading: ${shortReadingTitle}` : `阅读理解：${shortReadingTitle}`,
+      meta: isEn
+        ? `Split View · ${summary.readingQuestionCount} Qs`
+        : `左右分栏精读 · ${summary.readingQuestionCount} 题`,
+      desc: isEn
+        ? "Save words to your vocabulary book, analyze long sentences, get AI explanations, and locate evidence spans."
+        : "支持划词加入生词本、长难句拆解、批改解析与原文依据句一键定位。",
+      cta: isEn ? "Read Passage →" : "去精读 →",
       done: readingDone,
       started: readingStarted,
       icon: BookOpen,
@@ -99,10 +112,12 @@ export default function DashboardPage() {
     },
     {
       href: "/listening",
-      title: "听力精听：Science Fair 对话",
-      meta: "变速单句循环 · 约 6 分钟",
-      desc: "支持 0.75x–1.2x 变速、美英音切换、盲听开关与关键词挖空听写核对。",
-      cta: "去精听 →",
+      title: isEn ? "Listening: Intensive Dictation" : "听力精听：Science Fair 对话",
+      meta: isEn ? "0.75x–1.2x Loop · ~6 min" : "变速单句循环 · 约 6 分钟",
+      desc: isEn
+        ? "Adjust playback speed (0.75x–1.2x), switch US/UK accents, toggle blind listening, and check keyword dictation."
+        : "支持 0.75x–1.2x 变速、美英音切换、盲听开关与关键词挖空听写核对。",
+      cta: isEn ? "Listen Now →" : "去精听 →",
       done: listeningDone,
       started: listeningStarted,
       icon: Headphones,
@@ -111,10 +126,12 @@ export default function DashboardPage() {
     },
     {
       href: "/speaking",
-      title: "AI 情景对话与表达润色",
-      meta: "语音/文字双模 · 约 5 分钟",
-      desc: "覆盖中考人机听说与雅思 Part 1 话题，支持麦克风输入并实时给出地道表达建议。",
-      cta: "开始对话 →",
+      title: isEn ? "AI Roleplay & Speaking Polish" : "AI 情景对话与表达润色",
+      meta: isEn ? "Voice / Text · ~5 min" : "语音/文字双模 · 约 5 分钟",
+      desc: isEn
+        ? "Covers school speaking tests and IELTS Part 1 topics with mic input and instant native-style expression tips."
+        : "覆盖中考人机听说与雅思 Part 1 话题，支持麦克风输入并实时给出地道表达建议。",
+      cta: isEn ? "Start Speaking →" : "开始对话 →",
       done: speakingDone,
       started: speakingStarted,
       icon: MessageSquare,
@@ -128,11 +145,11 @@ export default function DashboardPage() {
   const activeDaysIn14 = heatmap14Days.filter((d) => d.count > 0).length;
 
   const skills = [
-    { name: "词汇", value: vocabDone ? 85 : 65, color: "bg-indigo-500" },
-    { name: "语法", value: grammarDone ? 82 : 60, color: "bg-violet-500" },
-    { name: "阅读", value: readingDone ? 88 : 68, color: "bg-emerald-500" },
-    { name: "听力", value: listeningDone ? 80 : 58, color: "bg-sky-500" },
-    { name: "口语", value: speakingDone ? 78 : 55, color: "bg-amber-500" },
+    { name: isEn ? "Vocab" : "词汇", value: vocabDone ? 85 : 65, color: "bg-indigo-500" },
+    { name: isEn ? "Grammar" : "语法", value: grammarDone ? 82 : 60, color: "bg-violet-500" },
+    { name: isEn ? "Reading" : "阅读", value: readingDone ? 88 : 68, color: "bg-emerald-500" },
+    { name: isEn ? "Listen" : "听力", value: listeningDone ? 80 : 58, color: "bg-sky-500" },
+    { name: isEn ? "Speak" : "口语", value: speakingDone ? 78 : 55, color: "bg-amber-500" },
   ];
 
   return (
@@ -140,7 +157,9 @@ export default function DashboardPage() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-7 sm:gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs font-medium text-slate-400">今日学习计划</p>
+            <p className="text-xs font-medium text-slate-400">
+              {isEn ? "Today's Study Plan" : "今日学习计划"}
+            </p>
             <span
               className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
                 summary.source === "supabase"
@@ -148,16 +167,24 @@ export default function DashboardPage() {
                   : "bg-slate-100 text-slate-500"
               }`}
             >
-              {summary.source === "supabase" ? "云端题库" : "本地示例数据"}
+              {summary.source === "supabase"
+                ? isEn
+                  ? "Cloud Bank"
+                  : "云端题库"
+                : isEn
+                ? "Local Seed"
+                : "本地示例数据"}
             </span>
             {user && (
               <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-medium text-indigo-700 ring-1 ring-indigo-200/70">
-                账号进度云端同步中
+                {isEn ? "Cloud Sync Active" : "账号进度云端同步中"}
               </span>
             )}
           </div>
           <h1 className="mt-1.5 break-words text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-            你好{user ? `，${user.username}` : ""}，今天保持专注节奏
+            {isEn
+              ? `Hi${user ? `, ${user.username}` : ""} — stay focused today`
+              : `你好${user ? `，${user.username}` : ""}，今天保持专注节奏`}
           </h1>
           <p className="mt-1 text-sm text-slate-500">{meta.subtitle}</p>
         </div>
@@ -165,7 +192,7 @@ export default function DashboardPage() {
           href="/vocab"
           className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/25 transition hover:from-indigo-700 hover:to-violet-700"
         >
-          开始今日首项任务 →
+          {isEn ? "Start First Task →" : "开始今日首项任务 →"}
         </Link>
       </div>
 
@@ -174,7 +201,9 @@ export default function DashboardPage() {
         <div className="min-w-0 flex-1">
           <div className="mb-2 flex items-baseline justify-between gap-2">
             <span className="text-sm font-semibold text-slate-900">
-              今日五维学习完成度（{doneCount} / {tasks.length}）
+              {isEn
+                ? `Daily 5-Skill Completion (${doneCount} / ${tasks.length})`
+                : `今日五维学习完成度（${doneCount} / ${tasks.length}）`}
             </span>
             <span className="font-mono text-xs font-semibold text-indigo-600">{pct}%</span>
           </div>
@@ -186,14 +215,28 @@ export default function DashboardPage() {
           </div>
         </div>
         <div className="whitespace-nowrap rounded-xl border border-slate-200/70 bg-white/80 px-3 py-1.5 text-xs text-slate-500 sm:px-3.5 sm:py-2">
-          连续打卡 <strong className="text-slate-900">{streakDays} 天</strong>
+          {isEn ? (
+            <>
+              Streak <strong className="text-slate-900">{streakDays} days</strong>
+            </>
+          ) : (
+            <>
+              连续打卡 <strong className="text-slate-900">{streakDays} 天</strong>
+            </>
+          )}
         </div>
       </div>
 
       {/* Tasks */}
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-1.5">
-        <h2 className="text-[15px] font-semibold text-slate-900">今日学习清单</h2>
-        <span className="text-xs text-slate-400">覆盖词汇、语法、阅读、听力、口语五大模块</span>
+        <h2 className="text-[15px] font-semibold text-slate-900">
+          {isEn ? "Today's Checklist" : "今日学习清单"}
+        </h2>
+        <span className="text-xs text-slate-400">
+          {isEn
+            ? "Vocabulary, Grammar, Reading, Listening & Speaking"
+            : "覆盖词汇、语法、阅读、听力、口语五大模块"}
+        </span>
       </div>
 
       <div className="mb-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -219,7 +262,17 @@ export default function DashboardPage() {
                         : "bg-indigo-50 text-indigo-700"
                     }`}
                   >
-                    {t.done ? "已完成" : t.started ? "学习中" : "待开始"}
+                    {t.done
+                      ? isEn
+                        ? "Done"
+                        : "已完成"
+                      : t.started
+                      ? isEn
+                        ? "Active"
+                        : "学习中"
+                      : isEn
+                      ? "To Do"
+                      : "待开始"}
                   </span>
                 </div>
                 <span className="text-[11px] text-slate-400">{t.meta}</span>
@@ -228,7 +281,7 @@ export default function DashboardPage() {
                 {t.title}
               </h3>
               <p className="text-xs leading-relaxed text-slate-500">{t.desc}</p>
-              <div className="mt-auto pt-2 text-right text-xs font-semibold text-indigo-600 group-hover:translate-x-0.5 transition-transform">
+              <div className="mt-auto pt-2 text-right text-xs font-semibold text-indigo-600 transition-transform group-hover:translate-x-0.5">
                 {t.cta}
               </div>
             </Link>
@@ -241,12 +294,14 @@ export default function DashboardPage() {
         <div className="space-y-4 lg:col-span-2">
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">五维能力基线</h3>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {isEn ? "5-Skill Baseline" : "五维能力基线"}
+              </h3>
               <span className="text-xs text-slate-400">{meta.radarLabel}</span>
             </div>
             <div className="space-y-3">
               {skills.map((s) => (
-                <div key={s.name} className="grid grid-cols-[48px_1fr_36px] items-center gap-3 text-xs">
+                <div key={s.name} className="grid grid-cols-[54px_1fr_36px] items-center gap-3 text-xs">
                   <span className="font-medium text-slate-600">{s.name}</span>
                   <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                     <div className={`h-full rounded-full ${s.color}`} style={{ width: `${s.value}%` }} />
@@ -259,14 +314,20 @@ export default function DashboardPage() {
 
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">近 14 天热力图</h3>
-              <span className="text-xs text-slate-400">活跃 {activeDaysIn14} 天</span>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {isEn ? "14-Day Heatmap" : "近 14 天热力图"}
+              </h3>
+              <span className="text-xs text-slate-400">
+                {isEn ? `${activeDaysIn14} active days` : `活跃 ${activeDaysIn14} 天`}
+              </span>
             </div>
             <div className="grid grid-cols-7 gap-1.5">
               {heatmap14Days.map((d) => (
                 <div
                   key={d.date}
-                  title={`${d.date}：完成 ${d.count} / 5 项`}
+                  title={
+                    isEn ? `${d.date}: ${d.count} / 5 modules` : `${d.date}：完成 ${d.count} / 5 项`
+                  }
                   className={`aspect-square rounded-md ${heatCellClass(d.count)}`}
                 />
               ))}

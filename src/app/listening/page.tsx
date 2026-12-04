@@ -18,19 +18,26 @@ import {
 } from "@/lib/mastery";
 import { speakEnglish, stopSpeaking } from "@/lib/speech";
 import { useLearning } from "@/context/LearningContext";
-import type { DataSource, LearningStage } from "@/types/learning";
+import type { DataSource } from "@/types/learning";
 
 const LISTENING_TARGETS = [1, 2, 3];
 
-function formatTranslateProvider(provider?: string): string | null {
-  if (provider === "youdao-official" || provider === "youdao-free") return "来自有道翻译";
-  if (provider === "tencent-tmt") return "来自腾讯翻译";
-  if (provider === "llm-fallback") return "来自AI实时翻译";
+function formatTranslateProvider(provider?: string, isEn?: boolean): string | null {
+  if (provider === "youdao-official" || provider === "youdao-free") {
+    return isEn ? "via Youdao Translate" : "来自有道翻译";
+  }
+  if (provider === "tencent-tmt") {
+    return isEn ? "via Tencent Translate" : "来自腾讯翻译";
+  }
+  if (provider === "llm-fallback") {
+    return isEn ? "via AI Live Translate" : "来自AI实时翻译";
+  }
   return null;
 }
 
 export default function ListeningPage() {
-  const { user, stage, setListeningDone, setListeningStarted } = useLearning();
+  const { user, stage, uiLang, setListeningDone, setListeningStarted } = useLearning();
+  const isEn = uiLang === "en";
 
   const [dailyTarget, setDailyTarget] = useState(1);
   const [includeMastered, setIncludeMastered] = useState(false);
@@ -52,7 +59,7 @@ export default function ListeningPage() {
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showProviderHint = useCallback((provider?: string) => {
-    const label = formatTranslateProvider(provider);
+    const label = formatTranslateProvider(provider, isEn);
     if (!label) return;
     if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
     setTranslateProviderHint(label);
@@ -60,7 +67,7 @@ export default function ListeningPage() {
       setTranslateProviderHint(null);
       hintTimerRef.current = null;
     }, 3000);
-  }, []);
+  }, [isEn]);
 
   useEffect(() => {
     return () => {
@@ -253,7 +260,7 @@ export default function ListeningPage() {
       });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.translations)) {
-        setTranslateError("当前翻译不可用");
+        setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
         return;
       }
       const merged = { ...cached };
@@ -264,7 +271,7 @@ export default function ListeningPage() {
       setShowZh(true);
       showProviderHint(data.provider);
     } catch {
-      setTranslateError("当前翻译不可用");
+      setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
     } finally {
       setTranslating(false);
     }
@@ -278,13 +285,13 @@ export default function ListeningPage() {
             href="/"
             className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
           >
-            ← 返回首页
+            {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-            <span className="px-2 text-gray-400">篇数</span>
+            <span className="px-2 text-gray-400">{isEn ? "Tracks" : "篇数"}</span>
             {LISTENING_TARGETS.map((num) => (
               <button
                 key={num}
@@ -317,7 +324,7 @@ export default function ListeningPage() {
                 onClick={() => setAccent(a)}
                 className={`px-2.5 py-1 font-medium ${accent === a ? "bg-white text-gray-900" : "text-gray-500"}`}
               >
-                {a === "en-US" ? "美音" : "英音"}
+                {a === "en-US" ? (isEn ? "US" : "美音") : isEn ? "UK" : "英音"}
               </button>
             ))}
           </div>
@@ -327,7 +334,7 @@ export default function ListeningPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
           >
             {showTranscript ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            {showTranscript ? "盲听" : "显示"}
+            {showTranscript ? (isEn ? "Blind" : "盲听") : isEn ? "Show" : "显示"}
           </button>
 
           <button
@@ -340,7 +347,17 @@ export default function ListeningPage() {
             } disabled:opacity-50`}
           >
             {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-            {translating ? "翻译中..." : showZh ? "隐藏中文译文" : "一键中文翻译"}
+            {translating
+              ? isEn
+                ? "Translating..."
+                : "翻译中..."
+              : showZh
+              ? isEn
+                ? "Hide Chinese"
+                : "隐藏中文译文"
+              : isEn
+              ? "Translate"
+              : "一键中文翻译"}
           </button>
           {translateProviderHint && (
             <span className="text-xs text-gray-500">{translateProviderHint}</span>
@@ -352,9 +369,13 @@ export default function ListeningPage() {
       <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-gray-900">
-            听力总进度：{masteredCount} / {totalCount} 篇（<span className="text-indigo-600">{masteryPct}%</span>）
+            {isEn
+              ? `Listening Progress: ${masteredCount} / ${totalCount} (`
+              : `听力总进度：${masteredCount} / ${totalCount} 篇（`}
+            <span className="text-indigo-600">{masteryPct}%</span>
+            {isEn ? ")" : "）"}
             <span className="ml-2 font-normal text-gray-400">
-              · {source === "supabase" ? "云端素材" : "内置素材"}
+              · {source === "supabase" ? (isEn ? "Cloud Bank" : "云端素材") : isEn ? "Built-in" : "内置素材"}
             </span>
           </span>
           <div className="flex items-center gap-3">
@@ -371,7 +392,8 @@ export default function ListeningPage() {
               >
                 {sessionItems.map((it, i) => (
                   <option key={it.id} value={i}>
-                    第 {i + 1} 篇：{it.title.slice(0, 22)}
+                    {isEn ? `Track ${i + 1}: ` : `第 ${i + 1} 篇：`}
+                    {it.title.slice(0, 22)}
                   </option>
                 ))}
               </select>
@@ -383,7 +405,7 @@ export default function ListeningPage() {
                 onChange={handleToggleInclude}
                 className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
               />
-              <span>包含已听篇目</span>
+              <span>{isEn ? "Include completed" : "包含已听篇目"}</span>
             </label>
             <button
               onClick={() => {
@@ -393,7 +415,7 @@ export default function ListeningPage() {
               className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
             >
               <Shuffle className="h-3 w-3" />
-              换一篇
+              {isEn ? "Shuffle" : "换一篇"}
             </button>
           </div>
         </div>
@@ -404,19 +426,23 @@ export default function ListeningPage() {
 
       {loadingPool ? (
         <div className="flex min-h-[340px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 shadow-sm">
-          正在从题库随机抽取听力素材...
+          {isEn ? "Drawing listening tracks..." : "正在从题库随机抽取听力素材..."}
         </div>
       ) : allMastered && !includeMastered && !dialogue ? (
         <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
           <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
             <Award className="h-7 w-7" />
           </div>
-          <h2 className="text-xl font-semibold text-gray-900">本阶段听力素材已全部完成（100%）</h2>
+          <h2 className="text-xl font-semibold text-gray-900">
+            {isEn ? "All Listening Tracks Completed (100%)" : "本阶段听力素材已全部完成（100%）"}
+          </h2>
           <p className="mt-2 font-serif text-base italic text-indigo-600">
             &ldquo;Sharp ears! Consistent listening unlocks natural speaking.&rdquo;
           </p>
           <p className="mt-2 text-xs text-gray-500">
-            你已完成本阶段全部 {totalCount} 篇精听训练，可重置进度重新开始或勾选「包含已听篇目」继续听写。
+            {isEn
+              ? `You've finished all ${totalCount} listening tracks in this stage. Reset progress or check "Include completed".`
+              : `你已完成本阶段全部 ${totalCount} 篇精听训练，可重置进度重新开始或勾选「包含已听篇目」继续听写。`}
           </p>
           <div className="mt-6 flex gap-3">
             <button
@@ -424,13 +450,13 @@ export default function ListeningPage() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
             >
               <RotateCcw className="h-4 w-4" />
-              重新开始学习
+              {isEn ? "Restart" : "重新开始学习"}
             </button>
             <button
               onClick={handleToggleInclude}
               className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
             >
-              抽取已听篇目
+              {isEn ? "Practice Completed" : "抽取已听篇目"}
             </button>
           </div>
         </div>
@@ -444,7 +470,9 @@ export default function ListeningPage() {
                 </div>
                 <h1 className="mt-1 font-serif text-xl font-bold text-gray-900">{dialogue.title}</h1>
                 <p className="mt-1 text-xs text-gray-500">
-                  先整段盲听一遍，再逐句精听并填出每个句子中的核心关键词。
+                  {isEn
+                    ? "Listen to the full dialogue first, then play line by line and fill in the missing keywords."
+                    : "先整段盲听一遍，再逐句精听并填出每个句子中的核心关键词。"}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -453,14 +481,14 @@ export default function ListeningPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-xs font-medium text-white hover:bg-gray-800"
                 >
                   <Play className="h-3.5 w-3.5" />
-                  播放整段
+                  {isEn ? "Play All" : "播放整段"}
                 </button>
                 {activeLineId !== null && (
                   <button
                     onClick={stopAudio}
                     className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700"
                   >
-                    停止
+                    {isEn ? "Stop" : "停止"}
                   </button>
                 )}
               </div>
@@ -491,7 +519,7 @@ export default function ListeningPage() {
                 >
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-gray-500">
-                      第 {lineIdx + 1} 句 · {line.speaker}
+                      {isEn ? `Line ${lineIdx + 1}` : `第 ${lineIdx + 1} 句`} · {line.speaker}
                     </span>
                     <div className="flex items-center gap-2">
                       <button
@@ -499,7 +527,7 @@ export default function ListeningPage() {
                         className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-indigo-400 hover:text-indigo-600"
                       >
                         <Volume2 className="h-3.5 w-3.5" />
-                        单句播放
+                        {isEn ? "Play" : "单句播放"}
                       </button>
                       <button
                         onClick={() => (isLooping ? stopAudio() : speakLine(line.text, lineIdx, true))}
@@ -510,7 +538,7 @@ export default function ListeningPage() {
                         }`}
                       >
                         <Repeat className="h-3.5 w-3.5" />
-                        {isLooping ? "循环中" : "单句循环"}
+                        {isLooping ? (isEn ? "Looping" : "循环中") : isEn ? "Loop" : "单句循环"}
                       </button>
                     </div>
                   </div>
@@ -527,7 +555,7 @@ export default function ListeningPage() {
                                 setListeningStarted();
                                 setInputs((prev) => ({ ...prev, [lineIdx]: e.target.value }));
                               }}
-                              placeholder="听写填空"
+                              placeholder={isEn ? "Type word" : "听写填空"}
                               className={`w-28 rounded-md border px-2 py-0.5 font-sans text-sm outline-none ${
                                 !verified
                                   ? "border-indigo-300 bg-indigo-50/40 focus:border-indigo-600"
@@ -546,7 +574,11 @@ export default function ListeningPage() {
                       )}
                     </p>
                   ) : (
-                    <p className="text-xs italic text-gray-400">盲听模式已开启，点击右侧「单句播放」专注听辨细节。</p>
+                    <p className="text-xs italic text-gray-400">
+                      {isEn
+                        ? "Blind listening mode active. Click \"Play\" above to focus on listening."
+                        : "盲听模式已开启，点击右侧「单句播放」专注听辨细节。"}
+                    </p>
                   )}
 
                   {showZh && (line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]) && (
@@ -564,7 +596,9 @@ export default function ListeningPage() {
               {verified && (
                 <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
                   <CheckCircle2 className="h-4 w-4" />
-                  听写核对完成：答对 {correctCount} / {dialogue.lines.length} 空（本篇已记为完成）
+                  {isEn
+                    ? `Dictation checked: ${correctCount} / ${dialogue.lines.length} correct (marked completed)`
+                    : `听写核对完成：答对 ${correctCount} / ${dialogue.lines.length} 空（本篇已记为完成）`}
                 </span>
               )}
             </div>
@@ -580,7 +614,7 @@ export default function ListeningPage() {
               }}
               className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700"
             >
-              核对听写答案
+              {isEn ? "Check Dictation" : "核对听写答案"}
             </button>
           </div>
         </>

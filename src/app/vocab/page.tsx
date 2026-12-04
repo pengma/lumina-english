@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Volume2, Check, Shuffle, RotateCcw, Award, BookOpen } from "lucide-react";
-import { STAGE_CONFIG } from "@/data/seed";
 import gradeUnitsRaw from "@/data/grade-units.json";
 import xiaoxueGradeUnitsRaw from "@/data/xiaoxue-grade-units.json";
 import { scheduleNextReview } from "@/lib/fsrs";
+import { getStageMeta, type UiLanguage } from "@/lib/i18n";
 import {
   fetchCloudVocabMasteredIds,
   fetchVocabPoolForPractice,
@@ -80,16 +80,16 @@ function writeCachedSession(
   }
 }
 
-function getGradeUnitLabel(word: string, stage: LearningStage): string {
+function getGradeUnitLabel(word: string, stage: LearningStage, lang: UiLanguage): string {
   const key = word.trim().toLowerCase();
   if (stage === "xiaoxue") {
-    return XIAOXUE_GRADE_UNITS[key] || "西安小学（陕旅版）1-6年级核心词库";
+    return XIAOXUE_GRADE_UNITS[key] || (lang === "en" ? "Primary School Core Vocab (Grades 1-6)" : "西安小学（陕旅版）1-6年级核心词库");
   }
   const hit = GRADE_UNITS[key];
   if (hit) return hit;
-  if (stage === "zhongkao") return "初中中考核心词库";
-  if (stage === "gaokao") return "高中课标进阶词库";
-  return "雅思核心学术词库";
+  if (stage === "zhongkao") return lang === "en" ? "Middle School Core Vocab" : "初中核心词库";
+  if (stage === "gaokao") return lang === "en" ? "High School Core Vocab" : "高中课标进阶词库";
+  return lang === "en" ? "IELTS Academic Vocab" : "雅思核心学术词库";
 }
 
 function splitSpeakableItems(raw: string): string[] {
@@ -111,7 +111,9 @@ function extractEnglishForSpeech(text: string): string {
 }
 
 export default function VocabPage() {
-  const { user, stage, activeXiaoxueGrade, savedWords, addSavedWord, setVocabDone, setVocabStarted } = useLearning();
+  const { user, stage, uiLang, activeXiaoxueGrade, savedWords, addSavedWord, setVocabDone, setVocabStarted } = useLearning();
+  const isEn = uiLang === "en";
+  const stageMeta = getStageMeta(stage, uiLang);
   const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
 
   const [dailyTarget, setDailyTarget] = useState(30);
@@ -249,7 +251,7 @@ export default function VocabPage() {
     const doneToday = cached?.todayStudiedIds ?? [];
     setTodayStudiedIds(doneToday);
     drawRemainingBatch(dailyTarget, includeMastered, doneToday);
-  }, [prefsLoaded, stage, user?.id, includeMastered, dailyTarget, activeMaxGrade, drawRemainingBatch]);
+  }, [prefsLoaded, stage, user?.id, includeMastered, dailyTarget, activeMaxGrade, drawRemainingBatch, setVocabStarted]);
 
   const handleTargetChange = (val: number) => {
     setDailyTarget(val);
@@ -291,7 +293,7 @@ export default function VocabPage() {
       await resetStageVocabProgress(user.id, masteredIds);
     }
     setTodayStudiedIds([]);
-    setNotice("已重置本阶段词汇学习记录，重新开始！");
+    setNotice(isEn ? "Vocabulary progress reset for this stage!" : "已重置本阶段词汇学习记录，重新开始！");
     if (includeMastered) {
       setIncludeMastered(false);
       saveModulePrefs("vocab", { dailyTarget, includeMastered: false }, user?.id);
@@ -346,7 +348,7 @@ export default function VocabPage() {
     if (res.requeueInSession) {
       nextQueue = [...rest, current];
       setQueue(nextQueue);
-      setNotice(`「${current.word}」已放回本轮末尾巩固`);
+      setNotice(isEn ? `"${current.word}" moved to end of this round` : `「${current.word}」已放回本轮末尾巩固`);
     } else {
       setQueue(nextQueue);
       if (!todayStudiedIds.includes(current.id)) {
@@ -358,7 +360,11 @@ export default function VocabPage() {
       }
       setNotice(
         isMasteredRating
-          ? `已掌握「${current.word}」，今日进度 ${Math.min(nextTodayIds.length, dailyTarget)} / ${dailyTarget}`
+          ? isEn
+            ? `Mastered "${current.word}" · Today: ${Math.min(nextTodayIds.length, dailyTarget)} / ${dailyTarget}`
+            : `已掌握「${current.word}」，今日进度 ${Math.min(nextTodayIds.length, dailyTarget)} / ${dailyTarget}`
+          : isEn
+          ? `Review scheduled: ${res.nextIntervalDays}d`
           : `已记录复习：${res.label}重现`
       );
     }
@@ -398,6 +404,60 @@ export default function VocabPage() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const ratingButtons = isEn
+    ? [
+        {
+          key: "again" as const,
+          title: "Again",
+          sub: "This round",
+          cls: "border-rose-200 bg-rose-50/50 text-rose-700 hover:border-rose-400 hover:bg-rose-50",
+        },
+        {
+          key: "hard" as const,
+          title: "Hard",
+          sub: "Tomorrow",
+          cls: "border-amber-200 bg-amber-50/50 text-amber-800 hover:border-amber-400 hover:bg-amber-50",
+        },
+        {
+          key: "good" as const,
+          title: "Good",
+          sub: "Mastered",
+          cls: "border-emerald-200 bg-emerald-50/50 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50",
+        },
+        {
+          key: "easy" as const,
+          title: "Easy",
+          sub: "Mastered",
+          cls: "border-indigo-200 bg-indigo-50/50 text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50",
+        },
+      ]
+    : [
+        {
+          key: "again" as const,
+          title: "不认识",
+          sub: "本轮重现",
+          cls: "border-rose-200 bg-rose-50/50 text-rose-700 hover:border-rose-400 hover:bg-rose-50",
+        },
+        {
+          key: "hard" as const,
+          title: "模糊",
+          sub: "明天再复习",
+          cls: "border-amber-200 bg-amber-50/50 text-amber-800 hover:border-amber-400 hover:bg-amber-50",
+        },
+        {
+          key: "good" as const,
+          title: "认识",
+          sub: "已掌握",
+          cls: "border-emerald-200 bg-emerald-50/50 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50",
+        },
+        {
+          key: "easy" as const,
+          title: "太简单",
+          sub: "已掌握",
+          cls: "border-indigo-200 bg-indigo-50/50 text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50",
+        },
+      ];
+
   return (
     <div className="mx-auto flex max-w-4xl flex-col px-4 py-5 sm:px-6 sm:py-7">
       {/* Top Bar */}
@@ -407,13 +467,13 @@ export default function VocabPage() {
             href="/"
             className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
           >
-            ← 返回首页
+            {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-            <span className="px-2 text-gray-400">每次词量</span>
+            <span className="px-2 text-gray-400">{isEn ? "Batch" : "每次词量"}</span>
             {TARGET_OPTIONS.map((num) => (
               <button
                 key={num}
@@ -434,7 +494,7 @@ export default function VocabPage() {
                 onClick={() => setAccent(code)}
                 className={`px-2.5 py-1 font-medium ${accent === code ? "bg-white text-gray-900" : "text-gray-500"}`}
               >
-                {code === "en-US" ? "美音" : "英音"}
+                {code === "en-US" ? (isEn ? "US" : "美音") : isEn ? "UK" : "英音"}
               </button>
             ))}
           </div>
@@ -447,7 +507,9 @@ export default function VocabPage() {
       <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-gray-900">
-            {STAGE_CONFIG[stage].vocabBadge}总掌握：{masteredCount} / {totalCount} 词（
+            {stageMeta.vocabBadge}
+            {isEn ? " Mastery: " : "总掌握："}
+            {masteredCount} / {totalCount} {isEn ? "words" : "词"}（
             <span className="text-indigo-600">{masteryPct}%</span>）
           </span>
           <div className="flex items-center gap-3">
@@ -458,15 +520,24 @@ export default function VocabPage() {
                 onChange={handleToggleInclude}
                 className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
               />
-              <span>包含已学单词</span>
+              <span>{isEn ? "Include learned" : "包含已学单词"}</span>
             </label>
             <button
               onClick={() => drawRemainingBatch(dailyTarget, includeMastered, todayStudiedIds)}
-              title={remainingNeeded > 0 ? `只随机抽取今日剩余 ${remainingNeeded} 个单词` : "今日目标已达成"}
+              title={
+                remainingNeeded > 0
+                  ? isEn
+                    ? `Draw remaining ${remainingNeeded} words for today`
+                    : `只随机抽取今日剩余 ${remainingNeeded} 个单词`
+                  : isEn
+                  ? "Today's goal reached"
+                  : "今日目标已达成"
+              }
               className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
             >
               <Shuffle className="h-3 w-3" />
-              换一批{remainingNeeded > 0 ? ` (抽${remainingNeeded}词)` : ""}
+              {isEn ? "Shuffle" : "换一批"}
+              {remainingNeeded > 0 ? (isEn ? ` (${remainingNeeded})` : ` (抽${remainingNeeded}词)`) : ""}
             </button>
           </div>
         </div>
@@ -475,7 +546,7 @@ export default function VocabPage() {
         </div>
 
         <div className="mt-2.5 flex items-center gap-3 text-[11px] text-gray-500">
-          <span>今日已学 {displayDone} / {dailyTarget} 词</span>
+          <span>{isEn ? `Today: ${displayDone} / ${dailyTarget} words` : `今日已学 ${displayDone} / ${dailyTarget} 词`}</span>
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200">
             <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${sessionPct}%` }} />
           </div>
@@ -487,7 +558,7 @@ export default function VocabPage() {
 
       {loading ? (
         <div className="flex min-h-[380px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400">
-          正在从{STAGE_CONFIG[stage].vocabBadge}中随机抽取...
+          {isEn ? `Drawing words from ${stageMeta.vocabBadge}...` : `正在从${stageMeta.vocabBadge}中随机抽取...`}
         </div>
       ) : allMastered && !includeMastered && !current ? (
         <div className="flex min-h-[380px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
@@ -495,13 +566,17 @@ export default function VocabPage() {
             <Award className="h-7 w-7" />
           </div>
           <h2 className="text-xl font-semibold text-gray-900">
-            {STAGE_CONFIG[stage].label}词库已全部掌握（100%）
+            {isEn
+              ? `All ${stageMeta.label} Vocabulary Mastered (100%)`
+              : `${stageMeta.label}词库已全部掌握（100%）`}
           </h2>
           <p className="mt-2 font-serif text-base italic text-indigo-600">
             &ldquo;Outstanding! Every word mastered brings you closer to fluency.&rdquo;
           </p>
           <p className="mt-2 max-w-sm text-xs text-gray-500">
-            你已认识本阶段全部 {totalCount} 个单词！可以切换「包含已学单词」随时复习，或重置进度重新挑战。
+            {isEn
+              ? `You've mastered all ${totalCount} words in this stage! Enable "Include learned" to review anytime, or reset progress.`
+              : `你已认识本阶段全部 ${totalCount} 个单词！可以切换「包含已学单词」随时复习，或重置进度重新挑战。`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
@@ -509,13 +584,13 @@ export default function VocabPage() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
             >
               <RotateCcw className="h-4 w-4" />
-              重新开始学习
+              {isEn ? "Restart Stage" : "重新开始学习"}
             </button>
             <button
               onClick={handleToggleInclude}
               className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
             >
-              抽取已学单词复习
+              {isEn ? "Review Learned Words" : "抽取已学单词复习"}
             </button>
           </div>
         </div>
@@ -524,9 +599,13 @@ export default function VocabPage() {
           <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600">
             <Check className="h-6 w-6" />
           </div>
-          <h2 className="text-xl font-semibold">今日 {dailyTarget} 词打卡目标已达成</h2>
+          <h2 className="text-xl font-semibold">
+            {isEn ? `Daily Goal of ${dailyTarget} Words Complete` : `今日 ${dailyTarget} 词打卡目标已达成`}
+          </h2>
           <p className="mt-2 max-w-sm text-sm text-gray-500">
-            今天你已经累计学习了 {todayDoneCount} 个单词。如果精力充沛，还可以额外加练一批新词！
+            {isEn
+              ? `You've studied ${todayDoneCount} words today. Ready for an extra batch?`
+              : `今天你已经累计学习了 ${todayDoneCount} 个单词。如果精力充沛，还可以额外加练一批新词！`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
@@ -534,10 +613,10 @@ export default function VocabPage() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
             >
               <Shuffle className="h-4 w-4" />
-              额外再抽 {dailyTarget} 词
+              {isEn ? `Practice ${dailyTarget} More` : `额外再抽 ${dailyTarget} 词`}
             </button>
             <Link href="/grammar" className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700">
-              去练语法 →
+              {isEn ? "Go to Grammar →" : "去练语法 →"}
             </Link>
           </div>
         </div>
@@ -546,10 +625,10 @@ export default function VocabPage() {
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-0.5 text-xs font-medium text-slate-600">
-                {STAGE_CONFIG[stage].vocabBadge}
+                {stageMeta.vocabBadge}
               </span>
               <span className="text-[11px] text-slate-400">
-                {source === "supabase" ? "云端词库" : "本地示例"}
+                {source === "supabase" ? (isEn ? "Cloud Bank" : "云端词库") : isEn ? "Local Sample" : "本地示例"}
               </span>
             </div>
 
@@ -561,7 +640,9 @@ export default function VocabPage() {
                   ipa: current.ipa,
                   meaning: `${current.pos} ${current.meaning}`,
                 });
-                if (added) setNotice(`已将「${current.word}」加入生词本`);
+                if (added) {
+                  setNotice(isEn ? `Added "${current.word}" to Vocabulary Book` : `已将「${current.word}」加入生词本`);
+                }
               }}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
                 isWordSaved
@@ -572,10 +653,10 @@ export default function VocabPage() {
               {isWordSaved ? (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  <span>已收藏到生词本</span>
+                  <span>{isEn ? "Saved" : "已收藏到生词本"}</span>
                 </>
               ) : (
-                <span>+ 收藏到生词本</span>
+                <span>{isEn ? "+ Save Word" : "+ 收藏到生词本"}</span>
               )}
             </button>
           </div>
@@ -592,7 +673,7 @@ export default function VocabPage() {
                   <button
                     onClick={() => speak(current.word)}
                     className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 text-slate-700 hover:border-indigo-500 hover:text-indigo-600"
-                    title="朗读单词"
+                    title={isEn ? "Pronounce word" : "朗读单词"}
                   >
                     <Volume2 className="h-4 w-4" />
                   </button>
@@ -605,9 +686,11 @@ export default function VocabPage() {
                     onClick={() => setRevealed(true)}
                     className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 hover:from-indigo-700 hover:to-violet-700"
                   >
-                    查看释义与语境例句
+                    {isEn ? "Show Meaning & Examples" : "查看释义与语境例句"}
                   </button>
-                  <p className="mt-2.5 text-xs text-slate-400">快捷键：按 Space 展开释义</p>
+                  <p className="mt-2.5 text-xs text-slate-400">
+                    {isEn ? "Shortcut: Press Space to reveal" : "快捷键：按 Space 展开释义"}
+                  </p>
                 </div>
               ) : (
                 <div className="mt-3 border-t border-slate-100 pt-4">
@@ -619,7 +702,7 @@ export default function VocabPage() {
                   <div className="mb-3.5 flex justify-center">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/70 px-3 py-0.5 text-xs font-medium text-indigo-700">
                       <BookOpen className="h-3 w-3" />
-                      <span>{getGradeUnitLabel(current.word, stage)}</span>
+                      <span>{getGradeUnitLabel(current.word, stage, uiLang)}</span>
                     </span>
                   </div>
 
@@ -638,7 +721,9 @@ export default function VocabPage() {
 
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     <div className="rounded-lg border border-slate-200/80 p-3 text-xs">
-                      <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-400">高频搭配</div>
+                      <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-400">
+                        {isEn ? "Collocations" : "高频搭配"}
+                      </div>
                       {current.collocation ? (
                         <div className="flex flex-wrap gap-1.5">
                           {splitSpeakableItems(current.collocation).map((item, idx) => {
@@ -649,7 +734,7 @@ export default function VocabPage() {
                                 type="button"
                                 onClick={() => speakText && speak(speakText)}
                                 disabled={!speakText}
-                                title={speakText ? `朗读：${speakText}` : undefined}
+                                title={speakText ? `${isEn ? "Speak: " : "朗读："}${speakText}` : undefined}
                                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/90 bg-slate-50/70 px-2 py-1 text-left font-serif text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-700 disabled:cursor-default disabled:opacity-70"
                               >
                                 <span>{item}</span>
@@ -659,7 +744,9 @@ export default function VocabPage() {
                           })}
                         </div>
                       ) : (
-                        <div className="font-serif text-slate-500">暂无搭配记录</div>
+                        <div className="font-serif text-slate-500">
+                          {isEn ? "No collocations yet" : "暂无搭配记录"}
+                        </div>
                       )}
                     </div>
                     <div
@@ -668,7 +755,13 @@ export default function VocabPage() {
                       }`}
                     >
                       <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-400">
-                        {stage === "xiaoxue" ? "关联拓展词" : "雅思同义替换"}
+                        {stage === "xiaoxue"
+                          ? isEn
+                            ? "Related Words"
+                            : "关联拓展词"
+                          : isEn
+                          ? "IELTS Synonyms"
+                          : "雅思同义替换"}
                       </div>
                       {current.ieltsSynonyms.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
@@ -680,7 +773,7 @@ export default function VocabPage() {
                                 type="button"
                                 onClick={() => speakText && speak(speakText)}
                                 disabled={!speakText}
-                                title={speakText ? `朗读：${speakText}` : undefined}
+                                title={speakText ? `${isEn ? "Speak: " : "朗读："}${speakText}` : undefined}
                                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/90 bg-white/80 px-2 py-1 text-left font-serif text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/80 hover:text-indigo-700 disabled:cursor-default disabled:opacity-70"
                               >
                                 <span>{syn}</span>
@@ -702,34 +795,9 @@ export default function VocabPage() {
             {revealed && (
               <div className="sticky bottom-0 z-20 -mx-5 mt-3 grid grid-cols-4 gap-1.5 border-t border-slate-200/90 bg-white/95 px-4 py-2.5 backdrop-blur md:static md:mx-0 md:mt-0 md:flex md:flex-col md:justify-center md:gap-2.5 md:border-t-0 md:border-l md:border-slate-100 md:bg-transparent md:p-0 md:pl-6">
                 <div className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 md:block">
-                  掌握程度评估
+                  {isEn ? "Rate Mastery" : "掌握程度评估"}
                 </div>
-                {[
-                  {
-                    key: "again" as const,
-                    title: "不认识",
-                    sub: "本轮重现",
-                    cls: "border-rose-200 bg-rose-50/50 text-rose-700 hover:border-rose-400 hover:bg-rose-50",
-                  },
-                  {
-                    key: "hard" as const,
-                    title: "模糊",
-                    sub: "明天再复习",
-                    cls: "border-amber-200 bg-amber-50/50 text-amber-800 hover:border-amber-400 hover:bg-amber-50",
-                  },
-                  {
-                    key: "good" as const,
-                    title: "认识",
-                    sub: "已掌握",
-                    cls: "border-emerald-200 bg-emerald-50/50 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50",
-                  },
-                  {
-                    key: "easy" as const,
-                    title: "太简单",
-                    sub: "已掌握",
-                    cls: "border-indigo-200 bg-indigo-50/50 text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50",
-                  },
-                ].map((b) => (
+                {ratingButtons.map((b) => (
                   <button
                     key={b.key}
                     onClick={() => handleRate(b.key)}

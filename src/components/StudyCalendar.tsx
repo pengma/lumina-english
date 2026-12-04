@@ -5,14 +5,31 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
 import { fetchMonthStudyLogs } from "@/lib/repository";
 
-const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+const WEEKDAYS_ZH = ["一", "二", "三", "四", "五", "六", "日"];
+const WEEKDAYS_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTH_NAMES_EN = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 
 function formatYmd(year: number, monthZero: number, day: number): string {
   return `${year}-${String(monthZero + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 export function StudyCalendar() {
-  const { user, vocabDone, grammarDone, readingDone, listeningDone, speakingDone } = useLearning();
+  const { user, uiLang, vocabDone, grammarDone, readingDone, listeningDone, speakingDone } =
+    useLearning();
+  const isEn = uiLang === "en";
   const now = useMemo(() => new Date(), []);
   const todayStr = formatYmd(now.getFullYear(), now.getMonth(), now.getDate());
 
@@ -86,15 +103,27 @@ export function StudyCalendar() {
     setViewMonth(now.getMonth());
   };
 
+  const weekdays = isEn ? WEEKDAYS_EN : WEEKDAYS_ZH;
+
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-gray-900">
-            {viewYear} 年 {viewMonth + 1} 月打卡日历
+            {isEn
+              ? `${MONTH_NAMES_EN[viewMonth]} ${viewYear} Check-in Calendar`
+              : `${viewYear} 年 ${viewMonth + 1} 月打卡日历`}
           </h3>
           <p className="mt-0.5 text-xs text-gray-400">
-            本月已打卡 <strong className="text-indigo-600">{checkedDaysCount}</strong> 天
+            {isEn ? (
+              <>
+                Checked in <strong className="text-indigo-600">{checkedDaysCount}</strong> days this month
+              </>
+            ) : (
+              <>
+                本月已打卡 <strong className="text-indigo-600">{checkedDaysCount}</strong> 天
+              </>
+            )}
           </p>
         </div>
 
@@ -102,7 +131,7 @@ export function StudyCalendar() {
           <button
             onClick={goPrevMonth}
             className="rounded-lg border border-gray-200 p-1.5 text-gray-600 hover:bg-gray-50"
-            title="上个月"
+            title={isEn ? "Previous month" : "上个月"}
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
@@ -110,12 +139,12 @@ export function StudyCalendar() {
             onClick={goToday}
             className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50"
           >
-            本月
+            {isEn ? "This Month" : "本月"}
           </button>
           <button
             onClick={goNextMonth}
             className="rounded-lg border border-gray-200 p-1.5 text-gray-600 hover:bg-gray-50"
-            title="下个月"
+            title={isEn ? "Next month" : "下个月"}
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
@@ -124,7 +153,7 @@ export function StudyCalendar() {
 
       {/* Weekday headers */}
       <div className="mb-1.5 grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium text-gray-400">
-        {WEEKDAYS.map((w) => (
+        {weekdays.map((w) => (
           <div key={w}>{w}</div>
         ))}
       </div>
@@ -158,7 +187,11 @@ export function StudyCalendar() {
                 isFuture
                   ? `${cell.dateStr}`
                   : isChecked
-                  ? `${cell.dateStr}：已打卡（完成 ${count}/5 项）`
+                  ? isEn
+                    ? `${cell.dateStr}: Completed ${count}/5 modules`
+                    : `${cell.dateStr}：已打卡（完成 ${count}/5 项）`
+                  : isEn
+                  ? `${cell.dateStr}: Not checked in`
                   : `${cell.dateStr}：未打卡`
               }
               className={`flex h-10 flex-col items-center justify-center rounded-lg border text-xs transition ${boxStyle} ${
@@ -182,19 +215,19 @@ export function StudyCalendar() {
       <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-gray-100 pt-3 text-[11px] text-gray-500">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded border border-indigo-200 bg-indigo-50" />
-          已打卡 (1–4项)
+          {isEn ? "Partial (1–4)" : "已打卡 (1–4项)"}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded border border-emerald-200 bg-emerald-50" />
-          全勤 (5/5)
+          {isEn ? "Full (5/5)" : "全勤 (5/5)"}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded border border-gray-200 bg-gray-50" />
-          未打卡
+          {isEn ? "Missed" : "未打卡"}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded ring-2 ring-indigo-600" />
-          今日
+          {isEn ? "Today" : "今日"}
         </span>
       </div>
     </div>

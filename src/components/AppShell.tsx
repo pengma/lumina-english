@@ -18,29 +18,37 @@ import {
   X,
   LogOut,
   Trash2,
+  Languages,
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
-import { STAGE_CONFIG } from "@/data/seed";
+import { getStageMeta } from "@/lib/i18n";
 import { speakEnglish } from "@/lib/speech";
 import { isAdminUser } from "@/lib/username-auth";
 import { AccountSecurityModal } from "@/components/AccountSecurityModal";
 import type { LearningStage } from "@/types/learning";
 
 const NAV_ITEMS = [
-  { href: "/", label: "今日任务", shortLabel: "今日", icon: LayoutGrid },
-  { href: "/vocab", label: "单词卡片", shortLabel: "单词", icon: BookMarked },
-  { href: "/grammar", label: "语法练习", shortLabel: "语法", icon: PenTool },
-  { href: "/reading", label: "阅读理解", shortLabel: "阅读", icon: BookOpen },
-  { href: "/listening", label: "听力精听", shortLabel: "听力", icon: Headphones },
-  { href: "/speaking", label: "AI 对话", shortLabel: "对话", icon: MessageSquare },
-  { href: "/mistakes", label: "错题本", shortLabel: "错题", icon: AlertCircle },
+  { href: "/", labelZh: "今日任务", labelEn: "Today", shortZh: "今日", shortEn: "Today", icon: LayoutGrid },
+  { href: "/vocab", labelZh: "单词卡片", labelEn: "Vocabulary", shortZh: "单词", shortEn: "Vocab", icon: BookMarked },
+  { href: "/grammar", labelZh: "语法练习", labelEn: "Grammar", shortZh: "语法", shortEn: "Grammar", icon: PenTool },
+  { href: "/reading", labelZh: "阅读理解", labelEn: "Reading", shortZh: "阅读", shortEn: "Read", icon: BookOpen },
+  { href: "/listening", labelZh: "听力精听", labelEn: "Listening", shortZh: "听力", shortEn: "Listen", icon: Headphones },
+  { href: "/speaking", labelZh: "AI 对话", labelEn: "AI Speaking", shortZh: "对话", shortEn: "Speak", icon: MessageSquare },
+  { href: "/mistakes", labelZh: "错题本", labelEn: "Mistakes", shortZh: "错题", shortEn: "Mistakes", icon: AlertCircle },
 ];
 
-const SHORT_STAGE_LABEL: Record<LearningStage, string> = {
+const SHORT_STAGE_LABEL_ZH: Record<LearningStage, string> = {
   xiaoxue: "小学",
   zhongkao: "初中",
   gaokao: "高中",
   ielts: "雅思",
+};
+
+const SHORT_STAGE_LABEL_EN: Record<LearningStage, string> = {
+  xiaoxue: "Primary",
+  zhongkao: "Middle",
+  gaokao: "High",
+  ielts: "IELTS",
 };
 
 function getStreakEncouragement(days: number): string {
@@ -60,6 +68,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     authLoading,
     clearMustChangePassword,
     signOut,
+    uiLang,
+    setUiLang,
     stage,
     setStage,
     savedWords,
@@ -79,7 +89,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
 
-  // 未登录时强制跳转到 /login，不允许免登录使用
+  const isEn = uiLang === "en";
+
   useEffect(() => {
     if (!authLoading && !user && pathname !== "/login") {
       router.replace("/login");
@@ -93,7 +104,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (authLoading || !user) {
     return (
       <div className="flex h-dvh items-center justify-center bg-[#f7f7f8] text-sm text-gray-500">
-        {authLoading ? "正在验证账号登录状态..." : "未登录，正在前往登录页面..."}
+        {authLoading
+          ? isEn
+            ? "Verifying account session..."
+            : "正在验证账号登录状态..."
+          : isEn
+          ? "Not signed in, redirecting to login..."
+          : "未登录，正在前往登录页面..."}
       </div>
     );
   }
@@ -121,13 +138,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const doneCount = Object.values(statusMap).filter(Boolean).length;
   const isAdmin = isAdminUser(user.username);
+  const matchedNav = NAV_ITEMS.find((n) => n.href === pathname);
   const pageTitle =
     pathname === "/admin"
-      ? "管理后台"
-      : NAV_ITEMS.find((n) => n.href === pathname)?.label ?? "学习空间";
+      ? isEn
+        ? "Admin"
+        : "管理后台"
+      : matchedNav
+      ? isEn
+        ? matchedNav.labelEn
+        : matchedNav.labelZh
+      : isEn
+      ? "Workspace"
+      : "学习空间";
 
   const speak = (text: string) => {
     speakEnglish(text, "en-US");
+  };
+
+  const toggleUiLang = () => {
+    setUiLang(isEn ? "zh" : "en");
   };
 
   return (
@@ -142,10 +172,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-          核心学习模块
+          {isEn ? "Learning Modules" : "核心学习模块"}
         </div>
         <nav className="space-y-1">
-          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          {NAV_ITEMS.map(({ href, labelZh, labelEn, icon: Icon }) => {
             const active = pathname === href;
             const isDone = statusMap[href];
             const isStarted = startedMap[href];
@@ -160,18 +190,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{label}</span>
+                <span>{isEn ? labelEn : labelZh}</span>
                 {href === "/" ? (
                   <span className="ml-auto rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-600">
                     {doneCount}/5
                   </span>
                 ) : isDone ? (
                   <span className="ml-auto rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700">
-                    已完成
+                    {isEn ? "Done" : "已完成"}
                   </span>
                 ) : isStarted ? (
                   <span className="ml-auto rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700">
-                    学习中
+                    {isEn ? "Active" : "学习中"}
                   </span>
                 ) : null}
               </Link>
@@ -187,7 +217,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               }`}
             >
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>管理后台</span>
+              <span>{isEn ? "Admin Console" : "管理后台"}</span>
               <span className="ml-auto rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
                 Admin
               </span>
@@ -200,7 +230,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setDrawerOpen(true)}
             className="flex w-full items-center justify-between rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-[13px] font-medium text-gray-800 transition hover:border-gray-300"
           >
-            <span>我的生词本</span>
+            <span>{isEn ? "Vocabulary Book" : "我的生词本"}</span>
             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600">
               {savedWords.length}
             </span>
@@ -209,20 +239,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center justify-between gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs">
             <div className="min-w-0">
               <div className="truncate font-medium text-gray-800">{user.username}</div>
-              <div className="text-[10px] text-emerald-600">云端同步已开启</div>
+              <div className="text-[10px] text-emerald-600">
+                {isEn ? "Cloud sync active" : "云端同步已开启"}
+              </div>
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
               <button
                 onClick={() => setSecurityOpen(true)}
                 className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-indigo-600"
-                title="修改密码与密保"
+                title={isEn ? "Account Security" : "修改密码与密保"}
               >
                 <KeyRound className="h-3.5 w-3.5" />
               </button>
               <button
                 onClick={handleSignOut}
                 className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                title="退出登录"
+                title={isEn ? "Sign Out" : "退出登录"}
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
@@ -252,7 +284,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       : "text-slate-500 hover:text-slate-900"
                   }`}
                 >
-                  {STAGE_CONFIG[key].label}
+                  {getStageMeta(key, uiLang).label}
                 </button>
               ))}
             </div>
@@ -270,18 +302,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       : "text-slate-500 hover:text-slate-900"
                   }`}
                 >
-                  <span className="sm:hidden">{SHORT_STAGE_LABEL[key]}</span>
-                  <span className="hidden sm:inline">{STAGE_CONFIG[key].label}</span>
+                  <span className="sm:hidden">
+                    {isEn ? SHORT_STAGE_LABEL_EN[key] : SHORT_STAGE_LABEL_ZH[key]}
+                  </span>
+                  <span className="hidden sm:inline">{getStageMeta(key, uiLang).label}</span>
                 </button>
               ))}
             </div>
 
+            <button
+              type="button"
+              onClick={toggleUiLang}
+              title={isEn ? "切换为中文界面" : "Switch to English UI"}
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 shadow-xs transition hover:border-indigo-300 hover:text-indigo-700 sm:px-2.5 sm:text-xs"
+            >
+              <Languages className="h-3.5 w-3.5 text-indigo-600" />
+              <span>{isEn ? "中文" : "EN"}</span>
+            </button>
+
             <div
-              title="每日学完全部 5 个模块才累计 1 天；中途未登录或未学完不累计，也不清零"
+              title={
+                isEn
+                  ? "Complete all 5 modules in a day to add 1 streak day; missed or partial days do not add or reset."
+                  : "每日学完全部 5 个模块才累计 1 天；中途未登录或未学完不累计，也不清零"
+              }
               className="hidden items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-600 lg:inline-flex"
             >
               <span className={`h-2 w-2 rounded-full ${streakDays > 0 ? "bg-emerald-500" : "bg-gray-300"}`} />
-              <span>已连续学习 {streakDays} 天</span>
+              <span>{isEn ? `${streakDays}-day streak` : `已连续学习 ${streakDays} 天`}</span>
               <span className="text-gray-300">·</span>
               <span className="font-serif italic text-indigo-600">{getStreakEncouragement(streakDays)}</span>
             </div>
@@ -296,16 +344,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       ? "border-indigo-400 bg-indigo-50 text-indigo-700"
                       : "border-indigo-200 bg-indigo-50/70 text-indigo-700"
                   }`}
-                  title="管理后台"
+                  title={isEn ? "Admin Console" : "管理后台"}
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>后台</span>
+                  <span>{isEn ? "Admin" : "后台"}</span>
                 </Link>
               )}
               <button
                 onClick={() => setDrawerOpen(true)}
                 className="relative inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700"
-                title="我的生词本"
+                title={isEn ? "Vocabulary Book" : "我的生词本"}
               >
                 <Bookmark className="h-3.5 w-3.5 text-indigo-600" />
                 <span>{savedWords.length}</span>
@@ -313,14 +361,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 onClick={() => setSecurityOpen(true)}
                 className="rounded-full border border-gray-200 bg-white p-1.5 text-gray-500 hover:text-indigo-600"
-                title="修改密码与密保"
+                title={isEn ? "Account Security" : "修改密码与密保"}
               >
                 <KeyRound className="h-3.5 w-3.5" />
               </button>
               <button
                 onClick={handleSignOut}
                 className="rounded-full border border-gray-200 bg-white p-1.5 text-gray-500 hover:text-gray-800"
-                title="退出登录"
+                title={isEn ? "Sign Out" : "退出登录"}
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
@@ -328,16 +376,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70">{children}</main>
+        <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70">
+          {children}
+        </main>
 
         {/* Mobile / Tablet Bottom Navigation Bar */}
         <nav
-          aria-label="移动端底部导航"
+          aria-label={isEn ? "Mobile bottom navigation" : "移动端底部导航"}
           className={`grid shrink-0 border-t border-slate-200/80 bg-white/95 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden ${
             isAdmin ? "grid-cols-8" : "grid-cols-7"
           }`}
         >
-          {NAV_ITEMS.map(({ href, shortLabel, icon: Icon }) => {
+          {NAV_ITEMS.map(({ href, shortZh, shortEn, icon: Icon }) => {
             const active = pathname === href;
             const isDone = statusMap[href];
             const isStarted = startedMap[href];
@@ -357,7 +407,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <span className="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full bg-amber-400" />
                   ) : null}
                 </div>
-                <span>{shortLabel}</span>
+                <span>{isEn ? shortEn : shortZh}</span>
               </Link>
             );
           })}
@@ -369,7 +419,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               }`}
             >
               <ShieldCheck className="h-4 w-4" />
-              <span>后台</span>
+              <span>{isEn ? "Admin" : "后台"}</span>
             </Link>
           )}
         </nav>
@@ -387,8 +437,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <div className="mb-4 flex items-center justify-between border-b border-gray-200 pb-4">
               <div>
-                <h3 className="text-base font-semibold">我的生词本</h3>
-                <p className="text-xs text-gray-400">已实时同步至你的云端账号</p>
+                <h3 className="text-base font-semibold">{isEn ? "Vocabulary Book" : "我的生词本"}</h3>
+                <p className="text-xs text-gray-400">
+                  {isEn ? "Synced in real time to your cloud account" : "已实时同步至你的云端账号"}
+                </p>
               </div>
               <button
                 onClick={() => setDrawerOpen(false)}
@@ -400,7 +452,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <div className="flex-1 space-y-2.5 overflow-y-auto">
               {savedWords.length === 0 ? (
-                <p className="py-10 text-center text-xs text-gray-400">暂无生词，在单词或阅读中点击收藏即可添加。</p>
+                <p className="py-10 text-center text-xs text-gray-400">
+                  {isEn
+                    ? "No saved words yet. Bookmark words in Vocabulary or Reading."
+                    : "暂无生词，在单词或阅读中点击收藏即可添加。"}
+                </p>
               ) : (
                 savedWords.map((w) => (
                   <div
@@ -418,14 +474,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <button
                         onClick={() => speak(w.word)}
                         className="rounded-full border border-gray-200 p-1.5 text-gray-600 hover:border-indigo-500 hover:text-indigo-600"
-                        title="朗读"
+                        title={isEn ? "Pronounce" : "朗读"}
                       >
                         <Volume2 className="h-3.5 w-3.5" />
                       </button>
                       <button
                         onClick={() => removeSavedWord(w.word)}
                         className="rounded-full border border-gray-200 p-1.5 text-gray-400 hover:border-rose-400 hover:text-rose-600"
-                        title="移除"
+                        title={isEn ? "Remove" : "移除"}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

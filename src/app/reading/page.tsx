@@ -23,15 +23,22 @@ import type { DataSource, ReadingParagraph, ReadingPassage, SavedWord } from "@/
 
 const READING_TARGETS = [1, 2, 3, 5];
 
-function formatTranslateProvider(provider?: string): string | null {
-  if (provider === "youdao-official" || provider === "youdao-free") return "来自有道翻译";
-  if (provider === "tencent-tmt") return "来自腾讯翻译";
-  if (provider === "llm-fallback") return "来自AI实时翻译";
+function formatTranslateProvider(provider?: string, isEn?: boolean): string | null {
+  if (provider === "youdao-official" || provider === "youdao-free") {
+    return isEn ? "via Youdao Translate" : "来自有道翻译";
+  }
+  if (provider === "tencent-tmt") {
+    return isEn ? "via Tencent Translate" : "来自腾讯翻译";
+  }
+  if (provider === "llm-fallback") {
+    return isEn ? "via AI Live Translate" : "来自AI实时翻译";
+  }
   return null;
 }
 
 export default function ReadingPage() {
-  const { user, stage, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
+  const { user, stage, uiLang, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
+  const isEn = uiLang === "en";
 
   const [totalCount, setTotalCount] = useState(1);
   const [sessionPassages, setSessionPassages] = useState<ReadingPassage[]>([SEED_READING_PASSAGE]);
@@ -73,7 +80,7 @@ export default function ReadingPage() {
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showProviderHint = useCallback((provider?: string) => {
-    const label = formatTranslateProvider(provider);
+    const label = formatTranslateProvider(provider, isEn);
     if (!label) return;
     if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
     setTranslateProviderHint(label);
@@ -81,7 +88,7 @@ export default function ReadingPage() {
       setTranslateProviderHint(null);
       hintTimerRef.current = null;
     }, 3000);
-  }, []);
+  }, [isEn]);
 
   useEffect(() => {
     return () => {
@@ -278,7 +285,11 @@ export default function ReadingPage() {
             setLoadingAiQ({});
             setIsAiMode(true);
             setAiModelName(draft.model || null);
-            setAiDraftHint(`已优先恢复上次未完成的 AI 阅读（共 ${draft.passages.length} 篇），帮你节省 Token`);
+            setAiDraftHint(
+              isEn
+                ? `Resumed unfinished AI reading (${draft.passages.length} passages) to save tokens`
+                : `已优先恢复上次未完成的 AI 阅读（共 ${draft.passages.length} 篇），帮你节省 Token`
+            );
             setShowAiGen(true);
             return;
           }
@@ -309,7 +320,7 @@ export default function ReadingPage() {
         ? [data.passage]
         : [];
       if (!res.ok || generated.length === 0) {
-        setAiGenError(data.error || "AI 出题失败，请重试");
+        setAiGenError(data.error || (isEn ? "AI generation failed, please retry" : "AI 出题失败，请重试"));
         return;
       }
       stopArticleReading();
@@ -334,7 +345,7 @@ export default function ReadingPage() {
         // ignore
       }
     } catch {
-      setAiGenError("网络异常，AI 出题失败");
+      setAiGenError(isEn ? "Network error during AI generation" : "网络异常，AI 出题失败");
     } finally {
       setGeneratingAi(false);
     }
@@ -395,7 +406,7 @@ export default function ReadingPage() {
       });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.translations) || data.translations.length === 0) {
-        setTranslateError("当前翻译不可用");
+        setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
         return;
       }
       setPassageTranslations((prev) => ({
@@ -408,7 +419,7 @@ export default function ReadingPage() {
       setShowTranslation(true);
       showProviderHint(data.provider);
     } catch {
-      setTranslateError("当前翻译不可用");
+      setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
     } finally {
       setTranslating(false);
     }
@@ -488,7 +499,7 @@ export default function ReadingPage() {
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-gray-400">
-        正在随机抽取阅读理解篇目...
+        {isEn ? "Drawing reading passages..." : "正在随机抽取阅读理解篇目..."}
       </div>
     );
   }
@@ -499,12 +510,16 @@ export default function ReadingPage() {
         <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
           <Award className="h-7 w-7" />
         </div>
-        <h2 className="text-xl font-semibold text-gray-900">阅读篇目已全部完成（100%）</h2>
+        <h2 className="text-xl font-semibold text-gray-900">
+          {isEn ? "All Reading Passages Completed (100%)" : "阅读篇目已全部完成（100%）"}
+        </h2>
         <p className="mt-2 font-serif text-base italic text-indigo-600">
           &ldquo;Well done! Deep reading builds lasting comprehension.&rdquo;
         </p>
         <p className="mt-2 text-xs text-gray-500">
-          你已完成本阶段全部 {totalCount} 篇阅读理解。可重置进度重新阅读，或勾选「包含已读篇目」。
+          {isEn
+            ? `You've finished all ${totalCount} passages in this stage. Reset progress or check "Include read" to review.`
+            : `你已完成本阶段全部 ${totalCount} 篇阅读理解。可重置进度重新阅读，或勾选「包含已读篇目」。`}
         </p>
         <div className="mt-6 flex gap-3">
           <button
@@ -512,13 +527,13 @@ export default function ReadingPage() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
           >
             <RotateCcw className="h-4 w-4" />
-            重新开始学习
+            {isEn ? "Restart" : "重新开始学习"}
           </button>
           <button
             onClick={handleToggleInclude}
             className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
           >
-            抽取已读篇目
+            {isEn ? "Practice Read Passages" : "抽取已读篇目"}
           </button>
         </div>
       </div>
@@ -537,10 +552,10 @@ export default function ReadingPage() {
               href="/"
               className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
             >
-              ← 返回首页
+              {isEn ? "← Dashboard" : "← 返回首页"}
             </Link>
             <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-              <span className="px-2 text-gray-400">篇数</span>
+              <span className="px-2 text-gray-400">{isEn ? "Passages" : "篇数"}</span>
               {READING_TARGETS.map((num) => (
                 <button
                   key={num}
@@ -570,7 +585,8 @@ export default function ReadingPage() {
               >
                 {sessionPassages.map((p, idx) => (
                   <option key={p.id} value={idx}>
-                    篇目 {idx + 1}：{p.title.slice(0, 24)}
+                    {isEn ? `Passage ${idx + 1}: ` : `篇目 ${idx + 1}：`}
+                    {p.title.slice(0, 24)}
                   </option>
                 ))}
               </select>
@@ -587,7 +603,7 @@ export default function ReadingPage() {
                     readAccent === a ? "bg-white text-gray-900" : "text-gray-500"
                   }`}
                 >
-                  {a === "en-US" ? "美音" : "英音"}
+                  {a === "en-US" ? (isEn ? "US" : "美音") : isEn ? "UK" : "英音"}
                 </button>
               ))}
             </div>
@@ -604,13 +620,14 @@ export default function ReadingPage() {
                 <>
                   <Square className="h-3 w-3 fill-current" />
                   <span>
-                    停止朗读{readStep ? ` (${readStep.current}/${readStep.total})` : ""}
+                    {isEn ? "Stop" : "停止朗读"}
+                    {readStep ? ` (${readStep.current}/${readStep.total})` : ""}
                   </span>
                 </>
               ) : (
                 <>
                   <Volume2 className="h-3.5 w-3.5" />
-                  <span>一键朗读全文</span>
+                  <span>{isEn ? "Read Aloud" : "一键朗读全文"}</span>
                 </>
               )}
             </button>
@@ -625,7 +642,19 @@ export default function ReadingPage() {
               } disabled:opacity-50`}
             >
               {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-              <span>{translating ? "翻译中..." : showTranslation ? "隐藏中文译文" : "一键中文翻译"}</span>
+              <span>
+                {translating
+                  ? isEn
+                    ? "Translating..."
+                    : "翻译中..."
+                  : showTranslation
+                  ? isEn
+                    ? "Hide Chinese"
+                    : "隐藏中文译文"
+                  : isEn
+                  ? "Translate"
+                  : "一键中文翻译"}
+              </span>
             </button>
             {translateProviderHint && (
               <span className="text-xs text-gray-500">{translateProviderHint}</span>
@@ -639,7 +668,13 @@ export default function ReadingPage() {
                   : "border-gray-200 text-gray-600 hover:bg-gray-50"
               }`}
             >
-              {showGrammar ? "✓ 长难句拆解已开启" : "开启长难句结构拆解"}
+              {showGrammar
+                ? isEn
+                  ? "✓ Sentence Analysis On"
+                  : "✓ 长难句拆解已开启"
+                : isEn
+                ? "Sentence Analysis"
+                : "开启长难句结构拆解"}
             </button>
           </div>
         </div>
@@ -654,7 +689,11 @@ export default function ReadingPage() {
         <div className="mb-5 rounded-xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-2.5 text-xs">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-gray-800">
-              阅读总进度：{masteredCount} / {totalCount} 篇（<span className="text-indigo-600">{masteryPct}%</span>）
+              {isEn
+                ? `Reading Progress: ${masteredCount} / ${totalCount} (`
+                : `阅读总进度：${masteredCount} / ${totalCount} 篇（`}
+              <span className="text-indigo-600">{masteryPct}%</span>
+              {isEn ? ")" : "）"}
             </span>
             <div className="flex items-center gap-3">
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
@@ -664,21 +703,27 @@ export default function ReadingPage() {
                   onChange={handleToggleInclude}
                   className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
                 />
-                <span>包含已读篇目</span>
+                <span>{isEn ? "Include read" : "包含已读篇目"}</span>
               </label>
               <button
                 onClick={() => void loadPool(dailyTarget, includeMastered)}
                 className="inline-flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
               >
                 <Shuffle className="h-3 w-3" />
-                换一篇
+                {isEn ? "Shuffle" : "换一篇"}
               </button>
               <button
                 onClick={handleClickAiButton}
                 className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/70"
               >
                 <Sparkles className="h-3 w-3" />
-                {hasSavedAiDraft && !isAiMode ? "继续 AI 阅读" : "AI 出题"}
+                {hasSavedAiDraft && !isAiMode
+                  ? isEn
+                    ? "Resume AI"
+                    : "继续 AI 阅读"
+                  : isEn
+                  ? "AI Generate"
+                  : "AI 出题"}
               </button>
             </div>
           </div>
@@ -695,7 +740,11 @@ export default function ReadingPage() {
                 value={aiTopic}
                 onChange={(e) => setAiTopic(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleGenerateAiReading()}
-                placeholder="可选：输入阅读话题（如：校园科技、环境保护，留空则随机生成）"
+                placeholder={
+                  isEn
+                    ? "Optional topic (e.g., campus tech, environment; blank for random)"
+                    : "可选：输入阅读话题（如：校园科技、环境保护，留空则随机生成）"
+                }
                 className="h-8 min-w-[180px] flex-1 rounded-md border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500"
               />
               <button
@@ -706,10 +755,16 @@ export default function ReadingPage() {
                 {generatingAi ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    AI 生成中...
+                    {isEn ? "Generating..." : "AI 生成中..."}
                   </>
                 ) : isAiMode || hasSavedAiDraft ? (
-                  `重新让 AI 出 ${dailyTarget} 篇`
+                  isEn ? (
+                    `Regenerate ${dailyTarget}`
+                  ) : (
+                    `重新让 AI 出 ${dailyTarget} 篇`
+                  )
+                ) : isEn ? (
+                  `Generate ${dailyTarget}`
                 ) : (
                   `生成 ${dailyTarget} 篇阅读`
                 )}
@@ -724,7 +779,16 @@ export default function ReadingPage() {
             {passage.kicker}
           </span>
           <span className="text-[11px] text-gray-400">
-            · {isAiMode ? "Generated by AI" : source === "supabase" ? "Supabase 云端篇目" : "本地示例篇目"}
+            ·{" "}
+            {isAiMode
+              ? "Generated by AI"
+              : source === "supabase"
+              ? isEn
+                ? "Cloud Passage"
+                : "Supabase 云端篇目"
+              : isEn
+              ? "Local Sample"
+              : "本地示例篇目"}
           </span>
         </div>
 
@@ -737,7 +801,9 @@ export default function ReadingPage() {
           </p>
         )}
         <p className="mt-2 mb-6 text-xs text-gray-400">
-          字数：约 {passage.wordCount} 词 · 建议用时：{passage.estimatedMinutes} 分钟 · 点击虚线词汇可查义并加入生词本
+          {isEn
+            ? `Words: ~${passage.wordCount} · Est. ${passage.estimatedMinutes} min · Click dashed words to look up & save`
+            : `字数：约 ${passage.wordCount} 词 · 建议用时：${passage.estimatedMinutes} 分钟 · 点击虚线词汇可查义并加入生词本`}
         </p>
 
         {activeWord && (
@@ -752,13 +818,13 @@ export default function ReadingPage() {
                 onClick={() => addSavedWord(activeWord)}
                 className="rounded-md bg-gray-900 px-2.5 py-1 font-medium text-white"
               >
-                + 加入生词本
+                {isEn ? "+ Save Word" : "+ 加入生词本"}
               </button>
               <button
                 onClick={() => setActiveWord(null)}
                 className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-gray-600"
               >
-                关闭
+                {isEn ? "Close" : "关闭"}
               </button>
             </div>
           </div>
@@ -785,7 +851,7 @@ export default function ReadingPage() {
 
         {showGrammar && passage.grammarNotes.length > 0 && (
           <div className="mt-6 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs leading-relaxed text-emerald-900">
-            <strong>长难句拆解：</strong>
+            <strong>{isEn ? "Complex Sentence Notes:" : "长难句拆解："}</strong>
             {passage.grammarNotes.map((g, i) => (
               <p key={i}>
                 {i + 1}. <code>{g.sentence}</code> — {g.note}
@@ -800,11 +866,15 @@ export default function ReadingPage() {
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-gray-900">
-              阅读理解题（{passage.questions.length} 题）
+              {isEn ? `Comprehension (${passage.questions.length} Qs)` : `阅读理解题（${passage.questions.length} 题）`}
             </h2>
             <p className="text-xs text-gray-500">
               {submitted
-                ? `批改完成：答对 ${correctCount} / ${passage.questions.length} 题（本篇已记为完成）`
+                ? isEn
+                  ? `Graded: ${correctCount} / ${passage.questions.length} correct (passage marked completed)`
+                  : `批改完成：答对 ${correctCount} / ${passage.questions.length} 题（本篇已记为完成）`
+                : isEn
+                ? "Select answers and click Submit below"
                 : "选完后点击底部提交批改"}
             </p>
           </div>
@@ -816,7 +886,7 @@ export default function ReadingPage() {
               }
               className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 lg:hidden"
             >
-              ↑ 看文章
+              {isEn ? "↑ Passage" : "↑ 看文章"}
             </button>
             {submitted && (
               <button
@@ -827,7 +897,7 @@ export default function ReadingPage() {
                 }}
                 className="rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700"
               >
-                重新作答
+                {isEn ? "Retry" : "重新作答"}
               </button>
             )}
           </div>
@@ -869,7 +939,7 @@ export default function ReadingPage() {
                 {submitted && (
                   <div className="mt-3 space-y-2 rounded-lg border-l-2 border-indigo-500 bg-[#f7f7f8] p-3 text-xs text-gray-600">
                     <p>
-                      <strong>解析：</strong>
+                      <strong>{isEn ? "Explanation: " : "解析："}</strong>
                       {q.explanation}
                     </p>
                     <div className="flex flex-wrap items-center gap-3">
@@ -878,7 +948,7 @@ export default function ReadingPage() {
                           onClick={() => locate(q.evidenceId)}
                           className="font-semibold text-indigo-600 hover:underline"
                         >
-                          ⌖ 定位左侧原文依据句
+                          {isEn ? "⌖ Locate evidence in passage" : "⌖ 定位左侧原文依据句"}
                         </button>
                       )}
                       <button
@@ -887,7 +957,13 @@ export default function ReadingPage() {
                         className="inline-flex items-center gap-1 font-semibold text-violet-700 hover:underline disabled:opacity-50"
                       >
                         <Sparkles className="h-3 w-3" />
-                        {loadingAiQ[String(q.id)] ? "AI 正在解析..." : "调用 AI 深度解析"}
+                        {loadingAiQ[String(q.id)]
+                          ? isEn
+                            ? "AI explaining..."
+                            : "AI 正在解析..."
+                          : isEn
+                          ? "Ask AI Explain"
+                          : "调用 AI 深度解析"}
                       </button>
                     </div>
                     {aiExplanations[String(q.id)] && (
@@ -961,7 +1037,7 @@ export default function ReadingPage() {
               disabled={Object.keys(answers).length < passage.questions.length}
               className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-40"
             >
-              提交批改
+              {isEn ? "Submit Answers" : "提交批改"}
             </button>
           </div>
         )}

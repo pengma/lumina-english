@@ -46,11 +46,11 @@ interface AdminOverviewData {
   dailyCheckIns: DailyCheckInRow[];
 }
 
-function formatDateTime(iso: string | null): string {
-  if (!iso) return "尚未登录";
+function formatDateTime(iso: string | null, isEn: boolean): string {
+  if (!iso) return isEn ? "Never" : "尚未登录";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("zh-CN", {
+  return d.toLocaleString(isEn ? "en-US" : "zh-CN", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -61,7 +61,8 @@ function formatDateTime(iso: string | null): string {
 }
 
 export default function AdminPage() {
-  const { user, authLoading } = useLearning();
+  const { user, authLoading, uiLang } = useLearning();
+  const isEn = uiLang === "en";
   const [data, setData] = useState<AdminOverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -97,7 +98,7 @@ export default function AdminPage() {
       ]);
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || "加载管理员数据失败");
+        throw new Error(json.error || (isEn ? "Failed to load admin data" : "加载管理员数据失败"));
       }
       setData(json as AdminOverviewData);
       if (secRes.ok) {
@@ -106,11 +107,11 @@ export default function AdminPage() {
         if (secJson.securityQuestion) setSecQuestion(secJson.securityQuestion);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "加载管理员数据失败");
+      setError(err instanceof Error ? err.message : isEn ? "Failed to load admin data" : "加载管理员数据失败");
     } finally {
       setLoading(false);
     }
-  }, [allowed]);
+  }, [allowed, isEn]);
 
   useEffect(() => {
     if (!authLoading) {
@@ -139,12 +140,16 @@ export default function AdminPage() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "保存失败");
+      if (!res.ok) throw new Error(json.error || (isEn ? "Save failed" : "保存失败"));
       setHasSecurity(true);
       setSecAnswer("");
-      setSecMsg("密保已保存成功，后续可通过「忘记密码」自助找回。");
+      setSecMsg(
+        isEn
+          ? "Security question saved. You can now use it to recover your password."
+          : "密保已保存成功，后续可通过「忘记密码」自助找回。"
+      );
     } catch (err) {
-      setSecMsg(err instanceof Error ? err.message : "保存失败");
+      setSecMsg(err instanceof Error ? err.message : isEn ? "Save failed" : "保存失败");
     } finally {
       setSecSaving(false);
     }
@@ -169,11 +174,15 @@ export default function AdminPage() {
         body: JSON.stringify({ userId: targetUser.id }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "重置密码失败");
-      setResetNotice(`已将用户「${targetUser.username}」的密码重置为 888888`);
+      if (!res.ok) throw new Error(json.error || (isEn ? "Password reset failed" : "重置密码失败"));
+      setResetNotice(
+        isEn
+          ? `Password for "${targetUser.username}" has been reset to 888888`
+          : `已将用户「${targetUser.username}」的密码重置为 888888`
+      );
       setConfirmTarget(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "重置密码失败");
+      setError(err instanceof Error ? err.message : isEn ? "Password reset failed" : "重置密码失败");
       setConfirmTarget(null);
     } finally {
       setResettingId(null);
@@ -198,13 +207,19 @@ export default function AdminPage() {
         <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-rose-50 text-rose-600">
           <ShieldCheck className="h-6 w-6" />
         </div>
-        <h1 className="text-lg font-semibold text-gray-900">仅管理员可访问</h1>
-        <p className="mt-2 text-xs text-gray-500">当前账号无权查看用户统计与每日打卡数据。</p>
+        <h1 className="text-lg font-semibold text-gray-900">
+          {isEn ? "Admin Access Only" : "仅管理员可访问"}
+        </h1>
+        <p className="mt-2 text-xs text-gray-500">
+          {isEn
+            ? "Your account does not have permission to view user statistics and daily check-ins."
+            : "当前账号无权查看用户统计与每日打卡数据。"}
+        </p>
         <Link
           href="/"
           className="mt-5 rounded-lg bg-gray-900 px-4 py-2 text-xs font-medium text-white hover:bg-gray-800"
         >
-          返回今日任务
+          {isEn ? "Back to Dashboard" : "返回今日任务"}
         </Link>
       </div>
     );
@@ -216,10 +231,10 @@ export default function AdminPage() {
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700">
             <ShieldCheck className="h-3.5 w-3.5" />
-            管理员控制台 · {user?.username}
+            {isEn ? `Admin Console · ${user?.username}` : `管理员控制台 · ${user?.username}`}
           </div>
           <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-gray-900">
-            用户注册与每日打卡统计
+            {isEn ? "Users & Daily Check-in Analytics" : "用户注册与每日打卡统计"}
           </h1>
         </div>
 
@@ -229,7 +244,7 @@ export default function AdminPage() {
           className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          刷新数据
+          {isEn ? "Refresh" : "刷新数据"}
         </button>
       </div>
 
@@ -243,18 +258,20 @@ export default function AdminPage() {
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between text-xs text-gray-500">
-            <span>累计注册用户数</span>
+            <span>{isEn ? "Total Registered Users" : "累计注册用户数"}</span>
             <Users className="h-4 w-4 text-indigo-600" />
           </div>
           <div className="mt-2 font-mono text-3xl font-bold text-gray-900">
             {loading ? "—" : data?.totalUsers ?? 0}
           </div>
-          <p className="mt-1 text-[11px] text-gray-400">包含所有已注册云端学习账号</p>
+          <p className="mt-1 text-[11px] text-gray-400">
+            {isEn ? "All registered cloud learning accounts" : "包含所有已注册云端学习账号"}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between text-xs text-gray-500">
-            <span>今日打卡用户数</span>
+            <span>{isEn ? "Today's Active Users" : "今日打卡用户数"}</span>
             <CalendarCheck2 className="h-4 w-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -263,22 +280,28 @@ export default function AdminPage() {
             </span>
             {!loading && (data?.todayFullCount ?? 0) > 0 && (
               <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                完整打卡 {data?.todayFullCount} 人
+                {isEn ? `Full: ${data?.todayFullCount}` : `完整打卡 ${data?.todayFullCount} 人`}
               </span>
             )}
           </div>
-          <p className="mt-1 text-[11px] text-gray-400">今日至少完成 1 项模块练习的用户（完整打卡需 5/5）</p>
+          <p className="mt-1 text-[11px] text-gray-400">
+            {isEn
+              ? "Users completing ≥1 module today (Full = 5/5)"
+              : "今日至少完成 1 项模块练习的用户（完整打卡需 5/5）"}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between text-xs text-gray-500">
-            <span>累计活跃打卡天数</span>
+            <span>{isEn ? "Active Check-in Days" : "累计活跃打卡天数"}</span>
             <CalendarDays className="h-4 w-4 text-gray-500" />
           </div>
           <div className="mt-2 font-mono text-3xl font-bold text-gray-900">
             {loading ? "—" : data?.dailyCheckIns.length ?? 0}
           </div>
-          <p className="mt-1 text-[11px] text-gray-400">按自然日去重统计</p>
+          <p className="mt-1 text-[11px] text-gray-400">
+            {isEn ? "Unique calendar days with activity" : "按自然日去重统计"}
+          </p>
         </div>
       </div>
 
@@ -287,7 +310,9 @@ export default function AdminPage() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-indigo-600" />
-            <h2 className="text-sm font-semibold text-gray-900">管理员账号密保设置</h2>
+            <h2 className="text-sm font-semibold text-gray-900">
+              {isEn ? "Admin Security Question" : "管理员账号密保设置"}
+            </h2>
           </div>
           {hasSecurity !== null && (
             <span
@@ -295,7 +320,13 @@ export default function AdminPage() {
                 hasSecurity ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
               }`}
             >
-              {hasSecurity ? "已设置密保问题" : "尚未设置密保，建议立即补充"}
+              {hasSecurity
+                ? isEn
+                  ? "Security question set"
+                  : "已设置密保问题"
+                : isEn
+                ? "Not set yet — recommended"
+                : "尚未设置密保，建议立即补充"}
             </span>
           )}
         </div>
@@ -307,7 +338,7 @@ export default function AdminPage() {
             maxLength={60}
             value={secQuestion}
             onChange={(e) => setSecQuestion(e.target.value)}
-            placeholder="输入密保问题，例如：你的出生城市是哪里？"
+            placeholder={isEn ? "Security question, e.g. Birth city?" : "输入密保问题，例如：你的出生城市是哪里？"}
             className="h-9 rounded-lg border border-gray-200 px-3 text-xs outline-none focus:border-indigo-500"
           />
           <input
@@ -316,7 +347,7 @@ export default function AdminPage() {
             maxLength={50}
             value={secAnswer}
             onChange={(e) => setSecAnswer(e.target.value)}
-            placeholder="输入新的密保答案"
+            placeholder={isEn ? "New security answer" : "输入新的密保答案"}
             className="h-9 rounded-lg border border-gray-200 px-3 text-xs outline-none focus:border-indigo-500"
           />
           <button
@@ -324,7 +355,17 @@ export default function AdminPage() {
             disabled={secSaving}
             className="h-9 rounded-lg bg-gray-900 px-4 text-xs font-medium text-white hover:bg-gray-800 disabled:opacity-50"
           >
-            {secSaving ? "保存中..." : hasSecurity ? "更新密保" : "立即设置密保"}
+            {secSaving
+              ? isEn
+                ? "Saving..."
+                : "保存中..."
+              : hasSecurity
+              ? isEn
+                ? "Update"
+                : "更新密保"
+              : isEn
+              ? "Set Now"
+              : "立即设置密保"}
           </button>
         </form>
         {secMsg && <p className="mt-2 text-xs text-indigo-600">{secMsg}</p>}
@@ -334,23 +375,29 @@ export default function AdminPage() {
         {/* Daily Check-ins */}
         <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-gray-900">每日打卡用户明细</h2>
+            <h2 className="text-sm font-semibold text-gray-900">
+              {isEn ? "Daily Check-in Breakdown" : "每日打卡用户明细"}
+            </h2>
             <div className="flex items-center gap-2 text-[10px] text-gray-500">
               <span className="inline-flex items-center gap-1">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                完整打卡(5/5)
+                {isEn ? "Full (5/5)" : "完整打卡(5/5)"}
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="h-2 w-2 rounded-full bg-indigo-400" />
-                部分打卡
+                {isEn ? "Partial" : "部分打卡"}
               </span>
             </div>
           </div>
 
           {loading ? (
-            <p className="py-10 text-center text-xs text-gray-400">正在加载打卡统计...</p>
+            <p className="py-10 text-center text-xs text-gray-400">
+              {isEn ? "Loading check-in stats..." : "正在加载打卡统计..."}
+            </p>
           ) : !data || data.dailyCheckIns.length === 0 ? (
-            <p className="py-10 text-center text-xs text-gray-400">暂无打卡记录</p>
+            <p className="py-10 text-center text-xs text-gray-400">
+              {isEn ? "No check-in records yet" : "暂无打卡记录"}
+            </p>
           ) : (
             <div className="max-h-[440px] space-y-3 overflow-y-auto pr-1">
               {data.dailyCheckIns.map((row) => {
@@ -365,10 +412,12 @@ export default function AdminPage() {
                       <div className="flex items-center gap-2">
                         {row.fullCount > 0 && (
                           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                            完整打卡 {row.fullCount} 人
+                            {isEn ? `Full ${row.fullCount}` : `完整打卡 ${row.fullCount} 人`}
                           </span>
                         )}
-                        <span className="font-semibold text-gray-600">共 {row.count} 人打卡</span>
+                        <span className="font-semibold text-gray-600">
+                          {isEn ? `${row.count} users` : `共 ${row.count} 人打卡`}
+                        </span>
                       </div>
                     </div>
                     <div className="mb-2.5 h-1.5 overflow-hidden rounded-full bg-gray-200">
@@ -382,7 +431,9 @@ export default function AdminPage() {
                         {row.users.map((u) => (
                           <span
                             key={u.userId}
-                            title={`已完成（${u.completedCount}/5）：${u.modules.join("、")}`}
+                            title={`${isEn ? "Completed" : "已完成"}（${u.completedCount}/5）：${u.modules.join(
+                              isEn ? ", " : "、"
+                            )}`}
                             className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                               u.isFull
                                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
@@ -413,7 +464,7 @@ export default function AdminPage() {
         <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-gray-900">
-              注册用户列表（{filteredUsers.length}）
+              {isEn ? `Registered Users (${filteredUsers.length})` : `注册用户列表（${filteredUsers.length}）`}
             </h2>
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
@@ -421,7 +472,7 @@ export default function AdminPage() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="搜索用户名..."
+                placeholder={isEn ? "Search username..." : "搜索用户名..."}
                 className="h-8 w-44 rounded-lg border border-gray-200 bg-[#f7f7f8] pr-3 pl-8 text-xs outline-none focus:border-indigo-500 focus:bg-white"
               />
             </div>
@@ -434,19 +485,23 @@ export default function AdminPage() {
           )}
 
           {loading ? (
-            <p className="py-10 text-center text-xs text-gray-400">正在加载用户列表...</p>
+            <p className="py-10 text-center text-xs text-gray-400">
+              {isEn ? "Loading users..." : "正在加载用户列表..."}
+            </p>
           ) : filteredUsers.length === 0 ? (
-            <p className="py-10 text-center text-xs text-gray-400">没有匹配的注册用户</p>
+            <p className="py-10 text-center text-xs text-gray-400">
+              {isEn ? "No matching users" : "没有匹配的注册用户"}
+            </p>
           ) : (
             <div className="max-h-[440px] overflow-x-auto overflow-y-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 border-b border-gray-200 bg-white text-[11px] text-gray-500">
                   <tr>
                     <th className="py-2 pr-3 font-medium">#</th>
-                    <th className="py-2 pr-3 font-medium">用户名</th>
-                    <th className="py-2 pr-3 font-medium">注册时间</th>
-                    <th className="py-2 pr-3 font-medium">最近登录</th>
-                    <th className="py-2 text-right font-medium">操作</th>
+                    <th className="py-2 pr-3 font-medium">{isEn ? "Username" : "用户名"}</th>
+                    <th className="py-2 pr-3 font-medium">{isEn ? "Created" : "注册时间"}</th>
+                    <th className="py-2 pr-3 font-medium">{isEn ? "Last Sign-in" : "最近登录"}</th>
+                    <th className="py-2 text-right font-medium">{isEn ? "Actions" : "操作"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -458,16 +513,16 @@ export default function AdminPage() {
                           {u.username}
                           {isAdminUser(u.username) && (
                             <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
-                              管理员
+                              {isEn ? "Admin" : "管理员"}
                             </span>
                           )}
                         </span>
                       </td>
                       <td className="py-2.5 pr-3 font-mono text-[11px] text-gray-600">
-                        {formatDateTime(u.createdAt)}
+                        {formatDateTime(u.createdAt, isEn)}
                       </td>
                       <td className="py-2.5 pr-3 font-mono text-[11px] text-gray-400">
-                        {formatDateTime(u.lastSignInAt)}
+                        {formatDateTime(u.lastSignInAt, isEn)}
                       </td>
                       <td className="py-2.5 text-right">
                         <button
@@ -476,7 +531,13 @@ export default function AdminPage() {
                           onClick={() => setConfirmTarget(u)}
                           className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50"
                         >
-                          {resettingId === u.id ? "重置中..." : "重置密码为888888"}
+                          {resettingId === u.id
+                            ? isEn
+                              ? "Resetting..."
+                              : "重置中..."
+                            : isEn
+                            ? "Reset to 888888"
+                            : "重置密码为888888"}
                         </button>
                       </td>
                     </tr>
@@ -503,16 +564,32 @@ export default function AdminPage() {
                 <AlertTriangle className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-gray-900">确认重置密码</h3>
-                <p className="text-[11px] text-gray-400">此操作将立即覆盖该用户当前密码</p>
+                <h3 className="text-sm font-semibold text-gray-900">
+                  {isEn ? "Confirm Password Reset" : "确认重置密码"}
+                </h3>
+                <p className="text-[11px] text-gray-400">
+                  {isEn ? "This will immediately overwrite the user's password" : "此操作将立即覆盖该用户当前密码"}
+                </p>
               </div>
             </div>
             <p className="text-xs leading-relaxed text-gray-600">
-              确定要将用户「<strong className="text-gray-900">{confirmTarget.username}</strong>」的密码重置为{" "}
-              <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono font-semibold text-gray-900">
-                888888
-              </code>{" "}
-              吗？
+              {isEn ? (
+                <>
+                  Reset password for <strong className="text-gray-900">{confirmTarget.username}</strong> to{" "}
+                  <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono font-semibold text-gray-900">
+                    888888
+                  </code>
+                  ?
+                </>
+              ) : (
+                <>
+                  确定要将用户「<strong className="text-gray-900">{confirmTarget.username}</strong>」的密码重置为{" "}
+                  <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono font-semibold text-gray-900">
+                    888888
+                  </code>{" "}
+                  吗？
+                </>
+              )}
             </p>
             <div className="mt-5 flex justify-end gap-2.5">
               <button
@@ -521,7 +598,7 @@ export default function AdminPage() {
                 onClick={() => setConfirmTarget(null)}
                 className="rounded-lg border border-gray-200 bg-white px-3.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
-                取消
+                {isEn ? "Cancel" : "取消"}
               </button>
               <button
                 type="button"
@@ -529,7 +606,13 @@ export default function AdminPage() {
                 onClick={() => void handleConfirmResetPassword()}
                 className="rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
               >
-                {resettingId ? "正在重置..." : "确认重置"}
+                {resettingId
+                  ? isEn
+                    ? "Resetting..."
+                    : "正在重置..."
+                  : isEn
+                  ? "Confirm Reset"
+                  : "确认重置"}
               </button>
             </div>
           </div>

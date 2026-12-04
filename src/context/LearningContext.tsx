@@ -10,6 +10,7 @@ import {
   type XiaoxueGrade,
   type XiaoxueScopeGrade,
 } from "@/lib/xiaoxue-grade";
+import { normalizeUiLanguage, type UiLanguage } from "@/lib/i18n";
 import {
   buildEmptyHeatmap14Days,
   deleteUserSavedWord,
@@ -37,6 +38,8 @@ interface LearningContextValue {
   authLoading: boolean;
   clearMustChangePassword: () => void;
   signOut: () => Promise<void>;
+  uiLang: UiLanguage;
+  setUiLang: (lang: UiLanguage) => void;
   stage: LearningStage;
   setStage: (stage: LearningStage) => void;
   xiaoxueGrade: XiaoxueGrade;
@@ -78,6 +81,7 @@ const LOCAL_DAILY_KEY = "lumina_daily_progress_v1";
 const LOCAL_STARTED_KEY = "lumina_daily_started_v1";
 const LOCAL_STAGE_KEY = "lumina_stage_v1";
 const LOCAL_GRAMMAR_CAT_KEY = "lumina_grammar_cat_v1";
+const LOCAL_UI_LANG_KEY = "lumina_ui_lang_v1";
 const LearningContext = createContext<LearningContextValue | null>(null);
 
 const EMPTY_TODAY: DailyProgressState = {
@@ -96,6 +100,8 @@ function getTodayKey(): string {
 export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [uiLang, setUiLangState] = useState<UiLanguage>("zh");
+  const manualUiLangChangeUserRef = useRef<string | null>(null);
   const [stage, setStageState] = useState<LearningStage>("zhongkao");
   const manualStageChangeUserRef = useRef<string | null>(null);
   const manualGradeChangeUserRef = useRef<string | null>(null);
@@ -117,6 +123,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
 
     const loadGuestState = () => {
       try {
+        const cachedLang = localStorage.getItem(LOCAL_UI_LANG_KEY);
+        if (cachedLang === "en" || cachedLang === "zh") {
+          setUiLangState(cachedLang);
+        }
         const cachedStage = localStorage.getItem(LOCAL_STAGE_KEY);
         if (isValidLearningStage(cachedStage)) {
           setStageState(cachedStage);
@@ -161,6 +171,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         user_metadata?: {
           username?: string;
           must_change_password?: boolean;
+          ui_lang?: unknown;
           xiaoxue_grade?: unknown;
           xiaoxue_scope_grade?: unknown;
           grammar_category_by_stage?: unknown;
@@ -178,6 +189,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         });
 
         try {
+          const cachedUserLang = localStorage.getItem(`${LOCAL_UI_LANG_KEY}_${u.id}`);
+          if ((cachedUserLang === "en" || cachedUserLang === "zh") && manualUiLangChangeUserRef.current !== u.id) {
+            setUiLangState(cachedUserLang);
+          }
           const cachedUserStage = localStorage.getItem(`${LOCAL_STAGE_KEY}_${u.id}`);
           if (isValidLearningStage(cachedUserStage) && manualStageChangeUserRef.current !== u.id) {
             setStageState(cachedUserStage);
@@ -220,6 +235,15 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         }
         if (active && u.user_metadata) {
           const meta = u.user_metadata;
+          if (meta.ui_lang !== undefined && manualUiLangChangeUserRef.current !== u.id) {
+            const nextLang = normalizeUiLanguage(meta.ui_lang, "zh");
+            setUiLangState(nextLang);
+            try {
+              localStorage.setItem(`${LOCAL_UI_LANG_KEY}_${u.id}`, nextLang);
+            } catch {
+              // ignore
+            }
+          }
           if (meta.xiaoxue_grade !== undefined && manualGradeChangeUserRef.current !== u.id) {
             const g = normalizeXiaoxueGrade(meta.xiaoxue_grade, 3);
             setXiaoxueGradeState(g);
@@ -386,11 +410,37 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = uiLang === "en" ? "en" : "zh-CN";
+    }
+  }, [uiLang]);
+
+  const setUiLang = (nextLang: UiLanguage) => {
+    setUiLangState(nextLang);
+    if (user) {
+      manualUiLangChangeUserRef.current = user.id;
+      try {
+        localStorage.setItem(`${LOCAL_UI_LANG_KEY}_${user.id}`, nextLang);
+      } catch {
+        // ignore
+      }
+      void updateUserAuthPreferences({ ui_lang: nextLang });
+    } else {
+      try {
+        localStorage.setItem(LOCAL_UI_LANG_KEY, nextLang);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const signOut = async () => {
     const supabase = createClient();
     if (supabase) {
       await supabase.auth.signOut();
     }
+    manualUiLangChangeUserRef.current = null;
     manualStageChangeUserRef.current = null;
     manualGradeChangeUserRef.current = null;
     manualScopeChangeUserRef.current = null;
@@ -489,6 +539,8 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         authLoading,
         clearMustChangePassword,
         signOut,
+        uiLang,
+        setUiLang,
         stage,
         setStage,
         xiaoxueGrade,
