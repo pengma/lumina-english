@@ -19,6 +19,50 @@ interface VocabRow {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+interface CachedPoolMeta {
+  source: "supabase" | "empty";
+  ids?: string[];
+  items?: Array<{ id: string; category: string }>;
+}
+
+const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000;
+const poolMetaCache = new Map<string, { data: CachedPoolMeta; expiresAt: number }>();
+const dashboardSummaryCache = new Map<
+  LearningStage,
+  {
+    data: { vocabCount: number; readingTitle: string; readingQuestionCount: number; source: DataSource };
+    expiresAt: number;
+  }
+>();
+
+async function fetchCachedPoolMeta(
+  mod: "vocab" | "grammar" | "reading" | "listening",
+  stage: LearningStage,
+  maxGrade?: number
+): Promise<CachedPoolMeta | null> {
+  if (typeof window === "undefined") return null;
+  const gradeParam = stage === "xiaoxue" && typeof maxGrade === "number" ? String(maxGrade) : "";
+  const cacheKey = `${mod}:${stage}:${gradeParam || "all"}`;
+  const hit = poolMetaCache.get(cacheKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    return hit.data;
+  }
+  try {
+    const qs = new URLSearchParams({ module: mod, stage });
+    if (gradeParam) qs.set("maxGrade", gradeParam);
+    const res = await fetch(`/api/content/pool-meta?${qs.toString()}`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as CachedPoolMeta;
+    if (data.source === "supabase") {
+      poolMetaCache.set(cacheKey, { data, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
+      return data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function mapVocabRow(row: VocabRow): VocabWord {
   return {
     id: row.id,
@@ -149,13 +193,9 @@ export async function fetchVocabPoolForPractice(params: {
   }
 
   try {
-    // 并行拉取第 1 页词条 ID（含总数）以及用户云端已掌握词条（单次查询，大幅提速）
-    let idQuery = supabase.from("vocab_words").select("id", { count: "exact" }).eq("stage", params.stage);
-    if (isXiaoxueFiltered) {
-      idQuery = idQuery.eq("grade_level", params.maxGrade!);
-    }
-    const [firstPageRes, progRes] = await Promise.all([
-      idQuery.range(0, 999),
+    // 优先走同源服务端缓存的词库 ID 池，并行拉取用户云端已掌握词条，消除跨海多轮翻页 RTT
+    const [cachedMeta, progRes] = await Promise.all([
+      fetchCachedPoolMeta("vocab", params.stage, isXiaoxueFiltered ? params.maxGrade : undefined),
       params.userId
         ? supabase
             .from("user_vocab_progress")
@@ -166,22 +206,30 @@ export async function fetchVocabPoolForPractice(params: {
         : Promise.resolve({ data: [] as { word_id: string }[], error: null }),
     ]);
 
-    const totalStageCount = firstPageRes.count ?? firstPageRes.data?.length ?? 0;
-    const allStageIds: string[] = (firstPageRes.data ?? []).map((r) => r.id);
-
-    if (totalStageCount > 1000) {
-      const extraPromises = [];
-      for (let offset = 1000; offset < totalStageCount; offset += 1000) {
-        let nextQ = supabase.from("vocab_words").select("id").eq("stage", params.stage);
-        if (isXiaoxueFiltered) {
-          nextQ = nextQ.eq("grade_level", params.maxGrade!);
-        }
-        extraPromises.push(nextQ.range(offset, offset + 999));
+    let allStageIds: string[] = cachedMeta?.ids ?? [];
+    if (allStageIds.length === 0) {
+      let idQuery = supabase.from("vocab_words").select("id", { count: "exact" }).eq("stage", params.stage);
+      if (isXiaoxueFiltered) {
+        idQuery = idQuery.eq("grade_level", params.maxGrade!);
       }
-      const extraResults = await Promise.all(extraPromises);
-      for (const res of extraResults) {
-        if (res.data) {
-          for (const row of res.data) allStageIds.push(row.id);
+      const firstPageRes = await idQuery.range(0, 999);
+      const totalStageCount = firstPageRes.count ?? firstPageRes.data?.length ?? 0;
+      allStageIds = (firstPageRes.data ?? []).map((r) => r.id);
+
+      if (totalStageCount > 1000) {
+        const extraPromises = [];
+        for (let offset = 1000; offset < totalStageCount; offset += 1000) {
+          let nextQ = supabase.from("vocab_words").select("id").eq("stage", params.stage);
+          if (isXiaoxueFiltered) {
+            nextQ = nextQ.eq("grade_level", params.maxGrade!);
+          }
+          extraPromises.push(nextQ.range(offset, offset + 999));
+        }
+        const extraResults = await Promise.all(extraPromises);
+        for (const res of extraResults) {
+          if (res.data) {
+            for (const row of res.data) allStageIds.push(row.id);
+          }
         }
       }
     }
@@ -669,19 +717,23 @@ export async function fetchReadingPoolForPractice(params: {
   }
 
   try {
-    let idQuery = supabase.from("reading_passages").select("id").eq("stage", params.stage);
-    if (isXiaoxueFiltered) {
-      idQuery = idQuery.eq("grade_level", params.maxGrade!);
-    }
-    const [idRes, cloudMastered] = await Promise.all([
-      idQuery.limit(1000),
+    const [cachedMeta, cloudMastered] = await Promise.all([
+      fetchCachedPoolMeta("reading", params.stage, isXiaoxueFiltered ? params.maxGrade : undefined),
       params.userId ? fetchCloudMasteredIds(params.userId, "reading", params.stage) : Promise.resolve([]),
     ]);
 
-    let allIds: string[] = (idRes.data ?? []).map((r) => String(r.id));
-    if (!idRes.error && allIds.length === 0) {
-      const fallbackRes = await supabase.from("reading_passages").select("id").limit(1000);
-      allIds = (fallbackRes.data ?? []).map((r) => String(r.id));
+    let allIds: string[] = cachedMeta?.ids ?? [];
+    if (allIds.length === 0) {
+      let idQuery = supabase.from("reading_passages").select("id").eq("stage", params.stage);
+      if (isXiaoxueFiltered) {
+        idQuery = idQuery.eq("grade_level", params.maxGrade!);
+      }
+      const idRes = await idQuery.limit(1000);
+      allIds = (idRes.data ?? []).map((r) => String(r.id));
+      if (!idRes.error && allIds.length === 0) {
+        const fallbackRes = await supabase.from("reading_passages").select("id").limit(1000);
+        allIds = (fallbackRes.data ?? []).map((r) => String(r.id));
+      }
     }
 
     if (allIds.length === 0) {
@@ -792,36 +844,80 @@ export async function fetchDashboardSummary(stage: LearningStage): Promise<{
   readingQuestionCount: number;
   source: DataSource;
 }> {
-  const supabase = createClient();
-  if (!supabase) {
-    return {
-      vocabCount: SEED_VOCAB.length,
-      readingTitle: SEED_READING_PASSAGE.title,
-      readingQuestionCount: SEED_READING_PASSAGE.questions.length,
-      source: "seed",
-    };
+  const fallback = {
+    vocabCount: SEED_VOCAB.length,
+    readingTitle: SEED_READING_PASSAGE.title,
+    readingQuestionCount: SEED_READING_PASSAGE.questions.length,
+    source: "seed" as DataSource,
+  };
+
+  const memHit = dashboardSummaryCache.get(stage);
+  if (memHit && memHit.expiresAt > Date.now()) {
+    return memHit.data;
   }
 
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch(`/api/content/summary?stage=${encodeURIComponent(stage)}`);
+      if (res.ok) {
+        const data = (await res.json()) as {
+          vocabCount: number;
+          readingTitle: string;
+          readingQuestionCount: number;
+          source: DataSource;
+        };
+        dashboardSummaryCache.set(stage, { data, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
+        return data;
+      }
+    } catch {
+      // fallback to lightweight direct query
+    }
+  }
+
+  const supabase = createClient();
+  if (!supabase) return fallback;
+
   try {
-    const [{ count: stageVocabCount }, { passages, source }] = await Promise.all([
+    const [vocabCountRes, latestPassageRes] = await Promise.all([
       supabase.from("vocab_words").select("id", { count: "exact", head: true }).eq("stage", stage),
-      fetchReadingByStage(stage),
+      supabase
+        .from("reading_passages")
+        .select("id, title")
+        .eq("stage", stage)
+        .order("created_at", { ascending: false })
+        .limit(1),
     ]);
 
-    const firstPassage = passages[0] ?? SEED_READING_PASSAGE;
-    return {
-      vocabCount: stageVocabCount && stageVocabCount > 0 ? stageVocabCount : SEED_VOCAB.length,
-      readingTitle: firstPassage.title,
-      readingQuestionCount: firstPassage.questions.length,
-      source: source === "supabase" || (stageVocabCount ?? 0) > 0 ? "supabase" : "seed",
+    let firstPassage = latestPassageRes.data?.[0];
+    if (!firstPassage) {
+      const fallbackRes = await supabase
+        .from("reading_passages")
+        .select("id, title")
+        .order("created_at", { ascending: false })
+        .limit(1);
+      firstPassage = fallbackRes.data?.[0];
+    }
+
+    let readingQuestionCount = SEED_READING_PASSAGE.questions.length;
+    if (firstPassage?.id) {
+      const { count } = await supabase
+        .from("reading_questions")
+        .select("id", { count: "exact", head: true })
+        .eq("passage_id", firstPassage.id);
+      if (typeof count === "number") readingQuestionCount = count;
+    }
+
+    const stageVocabCount = vocabCountRes.count ?? 0;
+    const result = {
+      vocabCount: stageVocabCount > 0 ? stageVocabCount : SEED_VOCAB.length,
+      readingTitle: firstPassage?.title ?? SEED_READING_PASSAGE.title,
+      readingQuestionCount,
+      source: (firstPassage || stageVocabCount > 0 ? "supabase" : "seed") as DataSource,
     };
+    dashboardSummaryCache.set(stage, { data: result, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
+    return result;
   } catch {
-    return {
-      vocabCount: SEED_VOCAB.length,
-      readingTitle: SEED_READING_PASSAGE.title,
-      readingQuestionCount: SEED_READING_PASSAGE.questions.length,
-      source: "seed",
-    };
+    return fallback;
   }
 }
 
@@ -965,17 +1061,21 @@ export async function fetchGrammarPoolForPractice(params: {
   if (!supabase) return runFallback();
 
   try {
-    let metaQuery = supabase.from("grammar_questions").select("id, category").eq("stage", params.stage);
-    if (isXiaoxueFiltered) {
-      metaQuery = metaQuery.eq("grade_level", params.maxGrade!);
-    }
-    const [metaRes, cloudMastered] = await Promise.all([
-      metaQuery.limit(1000),
+    const [cachedMeta, cloudMastered] = await Promise.all([
+      fetchCachedPoolMeta("grammar", params.stage, isXiaoxueFiltered ? params.maxGrade : undefined),
       params.userId ? fetchCloudMasteredIds(params.userId, "grammar", params.stage) : Promise.resolve([]),
     ]);
 
-    const metaRows = metaRes.data ?? [];
-    if (metaRes.error || metaRows.length === 0) return runFallback();
+    let metaRows = cachedMeta?.items ?? [];
+    if (metaRows.length === 0) {
+      let metaQuery = supabase.from("grammar_questions").select("id, category").eq("stage", params.stage);
+      if (isXiaoxueFiltered) {
+        metaQuery = metaQuery.eq("grade_level", params.maxGrade!);
+      }
+      const metaRes = await metaQuery.limit(1000);
+      if (metaRes.error || !metaRes.data || metaRes.data.length === 0) return runFallback();
+      metaRows = metaRes.data.map((r) => ({ id: String(r.id), category: String(r.category) }));
+    }
 
     const categories = ["全部类型", ...Array.from(new Set(metaRows.map((r) => String(r.category))))];
     const masteredSet = new Set<string>(localSet);
@@ -1101,17 +1201,21 @@ export async function fetchListeningPoolForPractice(params: {
   if (!supabase) return runFallback();
 
   try {
-    let idQuery = supabase.from("listening_dialogues").select("id").eq("stage", params.stage);
-    if (isXiaoxueFiltered) {
-      idQuery = idQuery.eq("grade_level", params.maxGrade!);
-    }
-    const [idRes, cloudMastered] = await Promise.all([
-      idQuery.limit(1000),
+    const [cachedMeta, cloudMastered] = await Promise.all([
+      fetchCachedPoolMeta("listening", params.stage, isXiaoxueFiltered ? params.maxGrade : undefined),
       params.userId ? fetchCloudMasteredIds(params.userId, "listening", params.stage) : Promise.resolve([]),
     ]);
 
-    const allIds = (idRes.data ?? []).map((r) => String(r.id));
-    if (idRes.error || allIds.length === 0) return runFallback();
+    let allIds = cachedMeta?.ids ?? [];
+    if (allIds.length === 0) {
+      let idQuery = supabase.from("listening_dialogues").select("id").eq("stage", params.stage);
+      if (isXiaoxueFiltered) {
+        idQuery = idQuery.eq("grade_level", params.maxGrade!);
+      }
+      const idRes = await idQuery.limit(1000);
+      if (idRes.error || !idRes.data || idRes.data.length === 0) return runFallback();
+      allIds = idRes.data.map((r) => String(r.id));
+    }
 
     const masteredSet = new Set<string>(localSet);
     for (const cid of cloudMastered) masteredSet.add(cid);
@@ -1176,6 +1280,24 @@ export async function fetchCloudVocabMasteredIds(
   const supabase = createClient();
   if (!supabase) return [];
   try {
+    if (stage) {
+      // 优先使用单次关联查询，避免多轮分片串行请求
+      let joinedQuery = supabase
+        .from("user_vocab_progress")
+        .select("word_id, vocab_words!inner(stage, grade_level)")
+        .eq("user_id", userId)
+        .eq("state", "review")
+        .eq("vocab_words.stage", stage)
+        .limit(10000);
+      if (stage === "xiaoxue" && typeof maxGrade === "number") {
+        joinedQuery = joinedQuery.eq("vocab_words.grade_level", maxGrade);
+      }
+      const joinedRes = await joinedQuery;
+      if (!joinedRes.error && joinedRes.data) {
+        return joinedRes.data.map((r) => String(r.word_id));
+      }
+    }
+
     const { data, error } = await supabase
       .from("user_vocab_progress")
       .select("word_id")
@@ -1186,16 +1308,21 @@ export async function fetchCloudVocabMasteredIds(
     const rawIds = data.map((r) => String(r.word_id));
     if (!stage) return rawIds;
 
-    const matchedIds: string[] = [];
+    // 兜底：若关联查询不可用，使用 Promise.all 并发分片查询替代串行循环
+    const chunkPromises = [];
     for (let i = 0; i < rawIds.length; i += 300) {
       const chunk = rawIds.slice(i, i + 300);
       let q = supabase.from("vocab_words").select("id").in("id", chunk).eq("stage", stage);
       if (stage === "xiaoxue" && typeof maxGrade === "number") {
         q = q.eq("grade_level", maxGrade);
       }
-      const { data: wordRows } = await q;
-      if (wordRows) {
-        for (const w of wordRows) matchedIds.push(String(w.id));
+      chunkPromises.push(q);
+    }
+    const chunkResults = await Promise.all(chunkPromises);
+    const matchedIds: string[] = [];
+    for (const res of chunkResults) {
+      if (res.data) {
+        for (const w of res.data) matchedIds.push(String(w.id));
       }
     }
     return matchedIds;

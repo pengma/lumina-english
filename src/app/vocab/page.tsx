@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Volume2, Check, Shuffle, RotateCcw, Award, BookOpen } from "lucide-react";
-import gradeUnitsRaw from "@/data/grade-units.json";
-import xiaoxueGradeUnitsRaw from "@/data/xiaoxue-grade-units.json";
 import { scheduleNextReview } from "@/lib/fsrs";
 import { formatGradeUnitLabel, getStageMeta, hasChinese, stripChineseAnnotations, type UiLanguage } from "@/lib/i18n";
 import {
@@ -20,14 +18,14 @@ import {
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
-import { speakEnglish } from "@/lib/speech";
+import { prefetchEnglish, speakEnglish } from "@/lib/speech";
 import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, FSRSRating, LearningStage, VocabWord } from "@/types/learning";
 
 const TARGET_OPTIONS = [20, 30, 50, 80, 100];
-const GRADE_UNITS = gradeUnitsRaw as Record<string, string>;
-const XIAOXUE_GRADE_UNITS = xiaoxueGradeUnitsRaw as Record<string, string>;
+let cachedGradeUnits: Record<string, string> | null = null;
+let cachedXiaoxueGradeUnits: Record<string, string> | null = null;
 
 interface CachedVocabSession {
   date: string;
@@ -80,13 +78,19 @@ function writeCachedSession(
   }
 }
 
-function getGradeUnitLabel(word: string, stage: LearningStage, lang: UiLanguage): string {
+function getGradeUnitLabel(
+  word: string,
+  stage: LearningStage,
+  lang: UiLanguage,
+  gradeUnits: Record<string, string>,
+  xiaoxueUnits: Record<string, string>
+): string {
   const key = word.trim().toLowerCase();
   if (stage === "xiaoxue") {
-    const raw = XIAOXUE_GRADE_UNITS[key] || "西安小学（陕旅版）1-6年级核心词库";
+    const raw = xiaoxueUnits[key] || "西安小学（陕旅版）1-6年级核心词库";
     return formatGradeUnitLabel(raw, stage, lang);
   }
-  const hit = GRADE_UNITS[key];
+  const hit = gradeUnits[key];
   if (hit) return formatGradeUnitLabel(hit, stage, lang);
   if (stage === "zhongkao") return lang === "en" ? "Middle School Core Vocab" : "初中核心词库";
   if (stage === "gaokao") return lang === "en" ? "High School Core Vocab" : "高中课标进阶词库";
@@ -131,6 +135,35 @@ export default function VocabPage() {
   const [accent, setAccent] = useState<"en-US" | "en-GB">("en-US");
   const [notice, setNotice] = useState("");
   const [enDefinitions, setEnDefinitions] = useState<Record<string, string>>({});
+  const [gradeUnits, setGradeUnits] = useState<Record<string, string>>(() => cachedGradeUnits ?? {});
+  const [xiaoxueUnits, setXiaoxueUnits] = useState<Record<string, string>>(() => cachedXiaoxueGradeUnits ?? {});
+
+  // 按当前学段动态懒加载单元映射表，避免将全部词表 JSON 打包进首屏 JS
+  useEffect(() => {
+    let active = true;
+    if (stage === "xiaoxue") {
+      if (cachedXiaoxueGradeUnits) {
+        setXiaoxueUnits(cachedXiaoxueGradeUnits);
+        return;
+      }
+      import("@/data/xiaoxue-grade-units.json").then((mod) => {
+        cachedXiaoxueGradeUnits = (mod.default ?? mod) as Record<string, string>;
+        if (active) setXiaoxueUnits(cachedXiaoxueGradeUnits);
+      });
+    } else {
+      if (cachedGradeUnits) {
+        setGradeUnits(cachedGradeUnits);
+        return;
+      }
+      import("@/data/grade-units.json").then((mod) => {
+        cachedGradeUnits = (mod.default ?? mod) as Record<string, string>;
+        if (active) setGradeUnits(cachedGradeUnits);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [stage]);
 
   // 仅在首次进入、点击「换一批」或切换「包含已学单词」时向数据库抽取剩余所需词量
   const drawRemainingBatch = useCallback(
@@ -320,7 +353,22 @@ export default function VocabPage() {
   };
 
   const current = queue[0];
+  const nextWord = queue[1]?.word;
   const isWordSaved = current ? savedWords.some((w) => w.word === current.word) : false;
+
+  // 静默预取当前词、下一个词以及展开后的例句发音，点击朗读零等待
+  useEffect(() => {
+    if (loading || !current?.word) return;
+    prefetchEnglish(current.word, accent);
+    if (nextWord) {
+      prefetchEnglish(nextWord, accent);
+    }
+  }, [loading, current?.word, nextWord, accent]);
+
+  useEffect(() => {
+    if (!revealed || !current?.exampleEn) return;
+    prefetchEnglish(current.exampleEn, accent);
+  }, [revealed, current?.exampleEn, accent]);
 
   useEffect(() => {
     if (!isEn || !current?.word) return;
@@ -748,7 +796,7 @@ export default function VocabPage() {
                   <div className="mb-3.5 flex justify-center">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/70 px-3 py-0.5 text-xs font-medium text-indigo-700">
                       <BookOpen className="h-3 w-3" />
-                      <span>{getGradeUnitLabel(current.word, stage, uiLang)}</span>
+                      <span>{getGradeUnitLabel(current.word, stage, uiLang, gradeUnits, xiaoxueUnits)}</span>
                     </span>
                   </div>
 
