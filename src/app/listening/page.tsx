@@ -6,6 +6,7 @@ import { Play, Repeat, Eye, EyeOff, Volume2, CheckCircle2, Shuffle, RotateCcw, A
 import type { ListeningItem } from "@/data/modules";
 import {
   clearCloudMasteredIds,
+  fetchCloudMasteredIds,
   fetchListeningPoolForPractice,
   upsertCloudMasteredIds,
 } from "@/lib/repository";
@@ -19,9 +20,60 @@ import {
 import { speakEnglish, stopSpeaking } from "@/lib/speech";
 import { formatListeningTopic, hasChinese } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
-import type { DataSource } from "@/types/learning";
+import type { DataSource, LearningStage } from "@/types/learning";
 
 const LISTENING_TARGETS = [1, 2, 3];
+
+interface CachedListeningSession {
+  date: string;
+  stage: LearningStage;
+  dailyTarget: number;
+  includeMastered: boolean;
+  items: ListeningItem[];
+  selectedIdx: number;
+  inputs: Record<number, string>;
+  verified: boolean;
+  totalCount: number;
+  masteredIds: string[];
+  source: DataSource;
+}
+
+function getTodayDateStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getListeningSessionKey(userId: string | null | undefined, stage: LearningStage): string {
+  return `lumina_listening_session_${userId || "guest"}_${stage}`;
+}
+
+function readCachedListeningSession(
+  userId: string | null | undefined,
+  stage: LearningStage
+): CachedListeningSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(getListeningSessionKey(userId, stage));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedListeningSession;
+    if (parsed.date !== getTodayDateStr() || parsed.stage !== stage) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedListeningSession(
+  userId: string | null | undefined,
+  session: CachedListeningSession
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(getListeningSessionKey(userId, session.stage), JSON.stringify(session));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function formatTranslateProvider(provider?: string, isEn?: boolean): string | null {
   if (provider === "youdao-official" || provider === "youdao-free") {
@@ -115,6 +167,20 @@ export default function ListeningPage() {
       setTranslateError(null);
       setTranslateProviderHint(null);
       setLoadingPool(false);
+
+      writeCachedListeningSession(user?.id, {
+        date: getTodayDateStr(),
+        stage,
+        dailyTarget: target,
+        includeMastered: includeOld,
+        items: res.items,
+        selectedIdx: 0,
+        inputs: {},
+        verified: false,
+        totalCount: res.totalCount,
+        masteredIds: res.masteredIds,
+        source: res.source,
+      });
     },
     [user?.id, stage]
   );
@@ -123,8 +189,75 @@ export default function ListeningPage() {
     const prefs = getModulePrefs("listening", 1, user?.id);
     setDailyTarget(prefs.dailyTarget);
     setIncludeMastered(prefs.includeMastered);
+
+    const cached = readCachedListeningSession(user?.id, stage);
+    if (
+      cached &&
+      cached.dailyTarget === prefs.dailyTarget &&
+      cached.includeMastered === prefs.includeMastered &&
+      cached.items.length > 0
+    ) {
+      if (Object.keys(cached.inputs).length > 0 || cached.verified) {
+        setListeningStarted();
+      }
+      setTotalCount(cached.totalCount);
+      setMasteredIds(cached.masteredIds);
+      setSource(cached.source);
+      setSessionItems(cached.items);
+      setSelectedIdx(Math.min(cached.selectedIdx, cached.items.length - 1));
+      setInputs(cached.inputs);
+      setVerified(cached.verified);
+      setLoadingPool(false);
+
+      if (user?.id) {
+        void fetchCloudMasteredIds(user.id, "listening", stage).then((cloudIds) => {
+          const cloudSet = new Set(cloudIds);
+          const merged = Array.from(new Set([...cached.masteredIds, ...cloudIds]));
+          const missingInCloud = cached.masteredIds.filter((id) => !cloudSet.has(id));
+          if (missingInCloud.length > 0) {
+            void upsertCloudMasteredIds(user.id, "listening", stage, missingInCloud);
+          }
+          if (merged.length > 0) {
+            addMasteredIds("listening", merged, user.id, stage);
+          }
+          setMasteredIds(merged);
+        });
+      }
+      return;
+    }
+
     void loadSession(prefs.dailyTarget, prefs.includeMastered);
-  }, [stage, user?.id, loadSession]);
+  }, [stage, user?.id, loadSession, setListeningStarted]);
+
+  useEffect(() => {
+    if (loadingPool || sessionItems.length === 0) return;
+    writeCachedListeningSession(user?.id, {
+      date: getTodayDateStr(),
+      stage,
+      dailyTarget,
+      includeMastered,
+      items: sessionItems,
+      selectedIdx,
+      inputs,
+      verified,
+      totalCount,
+      masteredIds,
+      source,
+    });
+  }, [
+    loadingPool,
+    user?.id,
+    stage,
+    dailyTarget,
+    includeMastered,
+    sessionItems,
+    selectedIdx,
+    inputs,
+    verified,
+    totalCount,
+    masteredIds,
+    source,
+  ]);
 
   const handleTargetChange = (val: number) => {
     setDailyTarget(val);

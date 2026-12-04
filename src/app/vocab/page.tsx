@@ -171,9 +171,10 @@ export default function VocabPage() {
         maxGrade: activeMaxGrade,
       });
 
-      const realMastered = includeOld
-        ? localMastered
-        : res.masteredIds.filter((id) => !existingTodayIds.includes(id) || localMastered.includes(id));
+      const realMastered = res.masteredIds;
+      if (realMastered.length > 0) {
+        addMasteredIds("vocab", realMastered, user?.id, stage);
+      }
 
       setQueue(res.words);
       setTotalCount(res.totalCount);
@@ -222,13 +223,29 @@ export default function VocabPage() {
         if (user?.id) {
           void fetchCloudVocabMasteredIds(user.id, stage, activeMaxGrade).then((cloudIds) => {
             const cloudSet = new Set(cloudIds);
-            resetMasteredIds("vocab", user.id, stage);
-            if (cloudIds.length > 0) {
-              addMasteredIds("vocab", cloudIds, user.id, stage);
+            const mergedIds = Array.from(new Set([...cached.masteredIds, ...cloudIds]));
+            const missingInCloud = cached.masteredIds.filter((id) => !cloudSet.has(id));
+            if (missingInCloud.length > 0) {
+              for (const missingId of missingInCloud) {
+                void saveVocabReviewProgress({
+                  userId: user.id,
+                  wordId: missingId,
+                  rating: "good",
+                  nextIntervalDays: 1,
+                });
+              }
             }
-            setMasteredIds(cloudIds);
-            if (!includeMastered && cloudIds.length > 0) {
-              setQueue((prev) => prev.filter((w) => !cloudSet.has(w.id)));
+            if (mergedIds.length > 0) {
+              addMasteredIds("vocab", mergedIds, user.id, stage);
+            }
+            setMasteredIds(mergedIds);
+            const mergedSet = new Set(mergedIds);
+            const nextQueue =
+              !includeMastered && mergedIds.length > 0
+                ? slicedQueue.filter((w) => !mergedSet.has(w.id))
+                : slicedQueue;
+            if (!includeMastered && mergedIds.length > 0) {
+              setQueue(nextQueue);
             }
             writeCachedSession(
               user.id,
@@ -236,10 +253,10 @@ export default function VocabPage() {
                 date: getTodayDateStr(),
                 stage,
                 includeMastered,
-                queue: !includeMastered && cloudIds.length > 0 ? slicedQueue.filter((w) => !cloudSet.has(w.id)) : slicedQueue,
+                queue: nextQueue,
                 todayStudiedIds: doneToday,
                 totalCount: cached.totalCount,
-                masteredIds: cloudIds,
+                masteredIds: mergedIds,
                 source: cached.source,
               },
               activeMaxGrade

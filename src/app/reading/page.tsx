@@ -7,6 +7,7 @@ import { prefetchEnglish, speakEnglish, stopSpeaking, type EnglishAccent } from 
 import { SEED_READING_PASSAGE } from "@/data/seed";
 import {
   clearCloudMasteredIds,
+  fetchCloudMasteredIds,
   fetchReadingPoolForPractice,
   recordWrongQuestion,
   upsertCloudMasteredIds,
@@ -20,9 +21,62 @@ import {
 } from "@/lib/mastery";
 import { formatReadingKicker, formatReadingQuestionType, hasChinese } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
-import type { DataSource, ReadingParagraph, ReadingPassage, SavedWord } from "@/types/learning";
+import type { DataSource, LearningStage, ReadingParagraph, ReadingPassage, SavedWord } from "@/types/learning";
 
 const READING_TARGETS = [1, 2, 3, 5];
+
+interface CachedReadingSession {
+  date: string;
+  stage: LearningStage;
+  dailyTarget: number;
+  includeMastered: boolean;
+  passages: ReadingPassage[];
+  selectedIdx: number;
+  answers: Record<string | number, number>;
+  submitted: boolean;
+  totalCount: number;
+  masteredIds: string[];
+  source: DataSource;
+  isAiMode: boolean;
+  aiModelName: string | null;
+}
+
+function getTodayDateStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getReadingSessionKey(userId: string | null | undefined, stage: LearningStage): string {
+  return `lumina_reading_session_${userId || "guest"}_${stage}`;
+}
+
+function readCachedReadingSession(
+  userId: string | null | undefined,
+  stage: LearningStage
+): CachedReadingSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(getReadingSessionKey(userId, stage));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedReadingSession;
+    if (parsed.date !== getTodayDateStr() || parsed.stage !== stage) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedReadingSession(
+  userId: string | null | undefined,
+  session: CachedReadingSession
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(getReadingSessionKey(userId, session.stage), JSON.stringify(session));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function formatTranslateProvider(provider?: string, isEn?: boolean): string | null {
   if (provider === "youdao-official" || provider === "youdao-free") {
@@ -139,6 +193,22 @@ export default function ReadingPage() {
       setTranslateError(null);
       setTranslateProviderHint(null);
       setLoading(false);
+
+      writeCachedReadingSession(user?.id, {
+        date: getTodayDateStr(),
+        stage,
+        dailyTarget: target,
+        includeMastered: includeOld,
+        passages: res.passages,
+        selectedIdx: 0,
+        answers: {},
+        submitted: false,
+        totalCount: res.totalCount,
+        masteredIds: res.masteredIds,
+        source: res.source,
+        isAiMode: false,
+        aiModelName: null,
+      });
     },
     [user?.id, stage]
   );
@@ -161,8 +231,81 @@ export default function ReadingPage() {
     const prefs = getModulePrefs("reading", 1, user?.id);
     setDailyTarget(prefs.dailyTarget);
     setIncludeMastered(prefs.includeMastered);
+
+    const cached = readCachedReadingSession(user?.id, stage);
+    if (
+      cached &&
+      cached.dailyTarget === prefs.dailyTarget &&
+      cached.includeMastered === prefs.includeMastered &&
+      cached.passages.length > 0
+    ) {
+      if (Object.keys(cached.answers).length > 0 || cached.submitted) {
+        setReadingStarted();
+      }
+      setTotalCount(cached.totalCount);
+      setMasteredIds(cached.masteredIds);
+      setSource(cached.source);
+      setSessionPassages(cached.passages);
+      setSelectedIdx(Math.min(cached.selectedIdx, cached.passages.length - 1));
+      setAnswers(cached.answers);
+      setSubmitted(cached.submitted);
+      setIsAiMode(cached.isAiMode);
+      setAiModelName(cached.aiModelName);
+      setLoading(false);
+
+      if (user?.id) {
+        void fetchCloudMasteredIds(user.id, "reading", stage).then((cloudIds) => {
+          const cloudSet = new Set(cloudIds);
+          const merged = Array.from(new Set([...cached.masteredIds, ...cloudIds]));
+          const missingInCloud = cached.masteredIds.filter((id) => !cloudSet.has(id));
+          if (missingInCloud.length > 0) {
+            void upsertCloudMasteredIds(user.id, "reading", stage, missingInCloud);
+          }
+          if (merged.length > 0) {
+            addMasteredIds("reading", merged, user.id, stage);
+          }
+          setMasteredIds(merged);
+        });
+      }
+      return;
+    }
+
     void loadPool(prefs.dailyTarget, prefs.includeMastered);
-  }, [stage, user?.id, loadPool]);
+  }, [stage, user?.id, loadPool, setReadingStarted]);
+
+  useEffect(() => {
+    if (loading || sessionPassages.length === 0) return;
+    writeCachedReadingSession(user?.id, {
+      date: getTodayDateStr(),
+      stage,
+      dailyTarget,
+      includeMastered,
+      passages: sessionPassages,
+      selectedIdx,
+      answers,
+      submitted,
+      totalCount,
+      masteredIds,
+      source,
+      isAiMode,
+      aiModelName,
+    });
+  }, [
+    loading,
+    user?.id,
+    stage,
+    dailyTarget,
+    includeMastered,
+    sessionPassages,
+    selectedIdx,
+    answers,
+    submitted,
+    totalCount,
+    masteredIds,
+    source,
+    isAiMode,
+    aiModelName,
+  ]);
 
   const handleTargetChange = (val: number) => {
     setDailyTarget(val);

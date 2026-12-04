@@ -5,8 +5,10 @@ import Link from "next/link";
 import { Check, Languages, Loader2, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
 import type { GrammarQuestion } from "@/data/modules";
 import { formatGrammarCategory, formatGrammarTopic } from "@/lib/i18n";
+import type { LearningStage } from "@/types/learning";
 import {
   clearCloudMasteredIds,
+  fetchCloudMasteredIds,
   fetchGrammarPoolForPractice,
   recordWrongQuestion,
   upsertCloudMasteredIds,
@@ -22,6 +24,77 @@ import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
 import { useLearning } from "@/context/LearningContext";
 
 const GRAMMAR_TARGETS = [10, 20, 30];
+
+interface CachedGrammarSession {
+  date: string;
+  stage: LearningStage;
+  category: string;
+  dailyTarget: number;
+  includeMastered: boolean;
+  questions: GrammarQuestion[];
+  index: number;
+  selected: number | null;
+  checked: boolean;
+  score: number;
+  finished: boolean;
+  categories: string[];
+  totalCount: number;
+  masteredIds: string[];
+  masteredCount: number;
+  isAiMode: boolean;
+  aiModelName: string | null;
+}
+
+function getTodayDateStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getGrammarSessionKey(
+  userId: string | null | undefined,
+  stage: LearningStage,
+  category: string,
+  maxGrade?: number
+): string {
+  const gradeSuffix = stage === "xiaoxue" ? `_g${maxGrade ?? "all"}` : "";
+  return `lumina_grammar_session_${userId || "guest"}_${stage}${gradeSuffix}_${encodeURIComponent(category)}`;
+}
+
+function readCachedGrammarSession(
+  userId: string | null | undefined,
+  stage: LearningStage,
+  category: string,
+  maxGrade?: number
+): CachedGrammarSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(getGrammarSessionKey(userId, stage, category, maxGrade));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedGrammarSession;
+    if (parsed.date !== getTodayDateStr() || parsed.stage !== stage || parsed.category !== category) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedGrammarSession(
+  userId: string | null | undefined,
+  session: CachedGrammarSession,
+  maxGrade?: number
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(
+      getGrammarSessionKey(userId, session.stage, session.category, maxGrade),
+      JSON.stringify(session)
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function stripOptionPrefix(opt: string): string {
   return opt.replace(/^[A-Da-d][.、:：\s]\s*/, "").trim() || opt;
@@ -157,6 +230,30 @@ export default function GrammarPage() {
       setTranslateError(null);
       setTranslateProviderHint(null);
       setLoadingPool(false);
+
+      writeCachedGrammarSession(
+        user?.id,
+        {
+          date: getTodayDateStr(),
+          stage,
+          category,
+          dailyTarget: target,
+          includeMastered: includeOld,
+          questions: res.questions,
+          index: 0,
+          selected: null,
+          checked: false,
+          score: 0,
+          finished: false,
+          categories: res.categories,
+          totalCount: res.categoryTotalCount,
+          masteredIds: res.masteredIds,
+          masteredCount: res.categoryMasteredCount,
+          isAiMode: false,
+          aiModelName: null,
+        },
+        activeMaxGrade
+      );
     },
     [user?.id, stage, activeMaxGrade]
   );
@@ -180,8 +277,54 @@ export default function GrammarPage() {
     const validTarget = GRAMMAR_TARGETS.includes(prefs.dailyTarget) ? prefs.dailyTarget : 10;
     setDailyTarget(validTarget);
     setIncludeMastered(prefs.includeMastered);
+
+    const cached = readCachedGrammarSession(user?.id, stage, selectedCategory, activeMaxGrade);
+    if (
+      cached &&
+      cached.dailyTarget === validTarget &&
+      cached.includeMastered === prefs.includeMastered &&
+      cached.questions.length > 0 &&
+      !cached.finished
+    ) {
+      if (cached.index > 0 || cached.checked) {
+        setGrammarStarted();
+      }
+      setCategories(cached.categories.length > 0 ? cached.categories : ["全部类型"]);
+      setTotalCount(cached.totalCount);
+      setMasteredIds(cached.masteredIds);
+      setMasteredCount(cached.masteredCount);
+      setSessionQuestions(cached.questions);
+      setIndex(Math.min(cached.index, cached.questions.length - 1));
+      setSelected(cached.selected);
+      setChecked(cached.checked);
+      setScore(cached.score);
+      setFinished(cached.finished);
+      setIsAiMode(cached.isAiMode);
+      setAiModelName(cached.aiModelName);
+      setLoadingPool(false);
+
+      if (user?.id) {
+        void fetchCloudMasteredIds(user.id, "grammar", stage).then((cloudIds) => {
+          const cloudSet = new Set(cloudIds);
+          const merged = Array.from(new Set([...cached.masteredIds, ...cloudIds]));
+          const missingInCloud = cached.masteredIds.filter((id) => !cloudSet.has(id));
+          if (missingInCloud.length > 0) {
+            void upsertCloudMasteredIds(user.id, "grammar", stage, missingInCloud);
+          }
+          if (merged.length > 0) {
+            addMasteredIds("grammar", merged, user.id, stage);
+          }
+          setMasteredIds(merged);
+          if (selectedCategory === "全部类型") {
+            setMasteredCount(Math.min(cached.totalCount, merged.length));
+          }
+        });
+      }
+      return;
+    }
+
     void loadSession(validTarget, selectedCategory, prefs.includeMastered);
-  }, [user?.id, stage, selectedCategory, loadSession]);
+  }, [user?.id, stage, selectedCategory, activeMaxGrade, loadSession, setGrammarStarted]);
 
   const handleTargetChange = (val: number) => {
     setDailyTarget(val);
@@ -224,13 +367,19 @@ export default function GrammarPage() {
     if (selected === null || !q) return;
     setGrammarStarted();
     setChecked(true);
+    let nextScore = score;
+    let nextMasteredIds = masteredIds;
+    let nextMasteredCount = masteredCount;
     if (selected === q.answer) {
-      setScore((s) => s + 1);
+      nextScore = score + 1;
+      setScore(nextScore);
       const wasMastered = masteredIds.includes(q.id);
       const updated = addMasteredIds("grammar", [q.id], user?.id, stage);
+      nextMasteredIds = updated;
       setMasteredIds(updated);
       if (!wasMastered && !isAiMode) {
-        setMasteredCount((c) => Math.min(totalCount, c + 1));
+        nextMasteredCount = Math.min(totalCount, masteredCount + 1);
+        setMasteredCount(nextMasteredCount);
       }
       if (user?.id) {
         void upsertCloudMasteredIds(user.id, "grammar", stage, [q.id]);
@@ -248,12 +397,59 @@ export default function GrammarPage() {
         explanation: `${q.rule} ${q.explanation}`.trim(),
       });
     }
+
+    writeCachedGrammarSession(
+      user?.id,
+      {
+        date: getTodayDateStr(),
+        stage,
+        category: selectedCategory,
+        dailyTarget,
+        includeMastered,
+        questions: sessionQuestions,
+        index,
+        selected,
+        checked: true,
+        score: nextScore,
+        finished: false,
+        categories,
+        totalCount,
+        masteredIds: nextMasteredIds,
+        masteredCount: nextMasteredCount,
+        isAiMode,
+        aiModelName,
+      },
+      activeMaxGrade
+    );
   };
 
   const handleNext = () => {
     if (index + 1 >= sessionQuestions.length) {
       setFinished(true);
       setGrammarDone(true);
+      writeCachedGrammarSession(
+        user?.id,
+        {
+          date: getTodayDateStr(),
+          stage,
+          category: selectedCategory,
+          dailyTarget,
+          includeMastered,
+          questions: sessionQuestions,
+          index,
+          selected,
+          checked: true,
+          score,
+          finished: true,
+          categories,
+          totalCount,
+          masteredIds,
+          masteredCount,
+          isAiMode,
+          aiModelName,
+        },
+        activeMaxGrade
+      );
       if (isAiMode) {
         try {
           localStorage.removeItem(aiDraftKey);
@@ -272,6 +468,29 @@ export default function GrammarPage() {
     setShowTranslation(false);
     setTranslateError(null);
     setTranslateProviderHint(null);
+    writeCachedGrammarSession(
+      user?.id,
+      {
+        date: getTodayDateStr(),
+        stage,
+        category: selectedCategory,
+        dailyTarget,
+        includeMastered,
+        questions: sessionQuestions,
+        index: nextIndex,
+        selected: null,
+        checked: false,
+        score,
+        finished: false,
+        categories,
+        totalCount,
+        masteredIds,
+        masteredCount,
+        isAiMode,
+        aiModelName,
+      },
+      activeMaxGrade
+    );
     if (isAiMode) {
       try {
         localStorage.setItem(
