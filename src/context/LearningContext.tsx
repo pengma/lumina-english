@@ -398,7 +398,8 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const setSpeakingStarted = useCallback(() => markModuleStarted("speaking"), [markModuleStarted]);
 
   const addSavedWord = (item: SavedWord) => {
-    if (savedWords.some((w) => w.word === item.word)) return false;
+    const targetKey = item.word.trim().toLowerCase();
+    if (!targetKey || savedWords.some((w) => w.word.trim().toLowerCase() === targetKey)) return false;
     const next = [item, ...savedWords];
     setSavedWords(next);
 

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Languages, Loader2, Shuffle, RotateCcw, Award, Sparkles, Volume2, Square } from "lucide-react";
+import { Check, Languages, Loader2, Shuffle, RotateCcw, Award, Sparkles, Volume2, Square } from "lucide-react";
 import { prefetchEnglish, speakEnglish, stopSpeaking, type EnglishAccent } from "@/lib/speech";
 import { SEED_READING_PASSAGE } from "@/data/seed";
 import {
@@ -92,7 +92,7 @@ function formatTranslateProvider(provider?: string, isEn?: boolean): string | nu
 }
 
 export default function ReadingPage() {
-  const { user, stage, uiLang, activeXiaoxueGrade, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
+  const { user, stage, uiLang, activeXiaoxueGrade, savedWords, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
   const isEn = uiLang === "en";
 
   const [totalCount, setTotalCount] = useState(1);
@@ -961,29 +961,59 @@ export default function ReadingPage() {
             : `字数：约 ${passage.wordCount} 词 · 建议用时：${passage.estimatedMinutes} 分钟 · 点击虚线词汇可查义并加入生词本`}
         </p>
 
-        {activeWord && (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs">
-            <div>
-              <strong className="font-serif text-base text-gray-900">{activeWord.word}</strong>{" "}
-              <span className="font-mono text-gray-500">{activeWord.ipa}</span>
-              <span className="ml-2 text-gray-700">{activeWord.meaning}</span>
+        {activeWord && (() => {
+          const isActiveWordSaved = savedWords.some(
+            (w) => w.word.trim().toLowerCase() === activeWord.word.trim().toLowerCase()
+          );
+          return (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <strong className="font-serif text-base text-gray-900">{activeWord.word}</strong>
+                <button
+                  type="button"
+                  onClick={() => speakEnglish(activeWord.word, readAccent)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50"
+                  title={isEn ? "Pronounce word" : "朗读单词"}
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                </button>
+                <span className="font-mono text-gray-500">{activeWord.ipa}</span>
+                <span className="ml-1 text-gray-700">{activeWord.meaning}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isActiveWordSaved}
+                  onClick={() => {
+                    if (isActiveWordSaved) return;
+                    addSavedWord(activeWord);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                    isActiveWordSaved
+                      ? "border border-emerald-500 bg-emerald-50 text-emerald-700"
+                      : "bg-gray-900 text-white hover:bg-gray-800"
+                  }`}
+                >
+                  {isActiveWordSaved ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      <span>{isEn ? "Saved" : "已加入生词本"}</span>
+                    </>
+                  ) : (
+                    <span>{isEn ? "+ Save Word" : "+ 加入生词本"}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveWord(null)}
+                  className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-gray-600 hover:bg-gray-50"
+                >
+                  {isEn ? "Close" : "关闭"}
+                </button>
+              </div>
             </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => addSavedWord(activeWord)}
-                className="rounded-md bg-gray-900 px-2.5 py-1 font-medium text-white"
-              >
-                {isEn ? "+ Save Word" : "+ 加入生词本"}
-              </button>
-              <button
-                onClick={() => setActiveWord(null)}
-                className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-gray-600"
-              >
-                {isEn ? "Close" : "关闭"}
-              </button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         <div className="space-y-5 font-serif text-[17px] leading-[1.9] text-gray-800">
           {passage.paragraphs.map((para, pIdx) => {
