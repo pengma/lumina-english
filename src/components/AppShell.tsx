@@ -25,6 +25,7 @@ import { getStageMeta } from "@/lib/i18n";
 import { speakEnglish } from "@/lib/speech";
 import { isAdminUser } from "@/lib/username-auth";
 import { AccountSecurityModal } from "@/components/AccountSecurityModal";
+import { StageOnboardingGate } from "@/components/StageOnboardingGate";
 import type { LearningStage } from "@/types/learning";
 
 const NAV_ITEMS = [
@@ -72,6 +73,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setUiLang,
     stage,
     setStage,
+    stageHydrated,
+    needsStageSelection,
     savedWords,
     removeSavedWord,
     vocabDone,
@@ -101,17 +104,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <div className="min-h-screen bg-[#f7f7f8]">{children}</div>;
   }
 
-  if (authLoading || !user) {
+  if (authLoading || !user || !stageHydrated) {
     return (
-      <div className="flex h-dvh items-center justify-center bg-[#f7f7f8] text-sm text-gray-500">
+      <div className="flex h-dvh items-center justify-center bg-[#f7f7f8] px-4 text-center text-sm text-gray-500">
         {authLoading
           ? isEn
             ? "Verifying account session..."
             : "正在验证账号登录状态..."
+          : !user
+          ? isEn
+            ? "Not signed in, redirecting to login..."
+            : "未登录，正在前往登录页面..."
           : isEn
-          ? "Not signed in, redirecting to login..."
-          : "未登录，正在前往登录页面..."}
+          ? "Syncing your learning preferences..."
+          : "正在同步你的学习偏好..."}
       </div>
+    );
+  }
+
+  if (needsStageSelection) {
+    return (
+      <>
+        <StageOnboardingGate />
+        <AccountSecurityModal
+          open={Boolean(user.mustChangePassword) || securityOpen}
+          forcedReset={Boolean(user.mustChangePassword)}
+          onClose={() => setSecurityOpen(false)}
+          onPasswordChanged={clearMustChangePassword}
+        />
+      </>
     );
   }
 
@@ -239,9 +260,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center justify-between gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs">
             <div className="min-w-0">
               <div className="truncate font-medium text-gray-800">{user.username}</div>
-              <div className="text-[10px] text-emerald-600">
-                {isEn ? "Cloud sync active" : "云端同步已开启"}
-              </div>
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
               <button

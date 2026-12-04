@@ -160,24 +160,9 @@ export default function DashboardPage() {
             <p className="text-xs font-medium text-slate-400">
               {isEn ? "Today's Study Plan" : "今日学习计划"}
             </p>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
-                summary.source === "supabase"
-                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70"
-                  : "bg-slate-100 text-slate-500"
-              }`}
-            >
-              {summary.source === "supabase"
-                ? isEn
-                  ? "Cloud Bank"
-                  : "云端题库"
-                : isEn
-                ? "Local Seed"
-                : "本地示例数据"}
-            </span>
             {user && (
-              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-medium text-indigo-700 ring-1 ring-indigo-200/70">
-                {isEn ? "Cloud Sync Active" : "账号进度云端同步中"}
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-medium text-emerald-800 ring-1 ring-emerald-200/80">
+                {isEn ? "Progress Synced" : "学习状态已同步"}
               </span>
             )}
           </div>

@@ -42,6 +42,10 @@ interface LearningContextValue {
   setUiLang: (lang: UiLanguage) => void;
   stage: LearningStage;
   setStage: (stage: LearningStage) => void;
+  stageHydrated: boolean;
+  needsStageSelection: boolean;
+  syncedRemoteStage: LearningStage | null;
+  confirmInitialStage: (stage: LearningStage) => void;
   xiaoxueGrade: XiaoxueGrade;
   setXiaoxueGrade: (grade: XiaoxueGrade) => void;
   xiaoxueScopeGrade: XiaoxueScopeGrade;
@@ -80,6 +84,7 @@ const LOCAL_SAVED_KEY = "lumina_saved_words_v1";
 const LOCAL_DAILY_KEY = "lumina_daily_progress_v1";
 const LOCAL_STARTED_KEY = "lumina_daily_started_v1";
 const LOCAL_STAGE_KEY = "lumina_stage_v1";
+const LOCAL_STAGE_CONFIRMED_KEY = "lumina_stage_confirmed_v1";
 const LOCAL_GRAMMAR_CAT_KEY = "lumina_grammar_cat_v1";
 const LOCAL_UI_LANG_KEY = "lumina_ui_lang_v1";
 const LearningContext = createContext<LearningContextValue | null>(null);
@@ -103,6 +108,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [uiLang, setUiLangState] = useState<UiLanguage>("zh");
   const manualUiLangChangeUserRef = useRef<string | null>(null);
   const [stage, setStageState] = useState<LearningStage>("zhongkao");
+  const [stageHydrated, setStageHydrated] = useState(false);
+  const [needsStageSelection, setNeedsStageSelection] = useState(false);
+  const [syncedRemoteStage, setSyncedRemoteStage] = useState<LearningStage | null>(null);
+  const hydratedUserIdRef = useRef<string | null>(null);
   const manualStageChangeUserRef = useRef<string | null>(null);
   const manualGradeChangeUserRef = useRef<string | null>(null);
   const manualScopeChangeUserRef = useRef<string | null>(null);
@@ -158,6 +167,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
 
     if (!supabase) {
       loadGuestState();
+      setStageHydrated(true);
       setAuthLoading(false);
       return;
     }
@@ -180,6 +190,9 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     ) => {
       if (!active) return;
       if (u) {
+        if (hydratedUserIdRef.current !== u.id) {
+          setStageHydrated(false);
+        }
         const displayUsername =
           u.user_metadata?.username || (u.email ? u.email.split("@")[0] : "同学");
         setUser({
@@ -188,6 +201,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           mustChangePassword: Boolean(u.user_metadata?.must_change_password),
         });
 
+        let confirmedOnDevice = false;
         try {
           const cachedUserLang = localStorage.getItem(`${LOCAL_UI_LANG_KEY}_${u.id}`);
           if ((cachedUserLang === "en" || cachedUserLang === "zh") && manualUiLangChangeUserRef.current !== u.id) {
@@ -197,6 +211,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           if (isValidLearningStage(cachedUserStage) && manualStageChangeUserRef.current !== u.id) {
             setStageState(cachedUserStage);
           }
+          confirmedOnDevice = localStorage.getItem(`${LOCAL_STAGE_CONFIRMED_KEY}_${u.id}`) === "1";
           const rawStarted = localStorage.getItem(`${LOCAL_STARTED_KEY}_${u.id}`);
           if (rawStarted) {
             const parsed = JSON.parse(rawStarted) as { date?: string; started?: DailyProgressState };
@@ -225,13 +240,19 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           setStreakDays(remoteStats.streakDays);
           setHeatmap14Days(remoteStats.heatmap14Days);
         }
-        if (active && remoteStage && manualStageChangeUserRef.current !== u.id) {
-          setStageState(remoteStage);
-          try {
-            localStorage.setItem(`${LOCAL_STAGE_KEY}_${u.id}`, remoteStage);
-          } catch {
-            // ignore
+        if (active) {
+          setSyncedRemoteStage(remoteStage);
+          if (remoteStage && manualStageChangeUserRef.current !== u.id) {
+            setStageState(remoteStage);
+            try {
+              localStorage.setItem(`${LOCAL_STAGE_KEY}_${u.id}`, remoteStage);
+            } catch {
+              // ignore
+            }
           }
+          hydratedUserIdRef.current = u.id;
+          setNeedsStageSelection(!confirmedOnDevice);
+          setStageHydrated(true);
         }
         if (active && u.user_metadata) {
           const meta = u.user_metadata;
@@ -282,7 +303,11 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } else {
+        hydratedUserIdRef.current = null;
         setUser(null);
+        setSyncedRemoteStage(null);
+        setNeedsStageSelection(false);
+        setStageHydrated(true);
         todayProgressRef.current = EMPTY_TODAY;
         setTodayProgress(EMPTY_TODAY);
         setTodayStarted(EMPTY_TODAY);
@@ -397,6 +422,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       manualStageChangeUserRef.current = user.id;
       try {
         localStorage.setItem(`${LOCAL_STAGE_KEY}_${user.id}`, nextStage);
+        localStorage.setItem(`${LOCAL_STAGE_CONFIRMED_KEY}_${user.id}`, "1");
       } catch {
         // ignore
       }
@@ -408,6 +434,12 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         // ignore
       }
     }
+  };
+
+  const confirmInitialStage = (chosenStage: LearningStage) => {
+    setStage(chosenStage);
+    setSyncedRemoteStage(chosenStage);
+    setNeedsStageSelection(false);
   };
 
   useEffect(() => {
@@ -440,6 +472,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     if (supabase) {
       await supabase.auth.signOut();
     }
+    hydratedUserIdRef.current = null;
     manualUiLangChangeUserRef.current = null;
     manualStageChangeUserRef.current = null;
     manualGradeChangeUserRef.current = null;
@@ -450,6 +483,9 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     setXiaoxueGradeState(3);
     setXiaoxueScopeGradeState("all");
     setUser(null);
+    setSyncedRemoteStage(null);
+    setNeedsStageSelection(false);
+    setStageHydrated(false);
     setStageState("zhongkao");
   };
 
@@ -543,6 +579,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         setUiLang,
         stage,
         setStage,
+        stageHydrated,
+        needsStageSelection,
+        syncedRemoteStage,
+        confirmInitialStage,
         xiaoxueGrade,
         setXiaoxueGrade,
         xiaoxueScopeGrade,
