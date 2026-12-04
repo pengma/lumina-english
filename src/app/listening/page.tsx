@@ -22,6 +22,13 @@ import type { DataSource, LearningStage } from "@/types/learning";
 
 const LISTENING_TARGETS = [1, 2, 3];
 
+function formatTranslateProvider(provider?: string): string | null {
+  if (provider === "youdao-official" || provider === "youdao-free") return "来自有道翻译";
+  if (provider === "tencent-tmt") return "来自腾讯翻译";
+  if (provider === "llm-fallback") return "来自AI实时翻译";
+  return null;
+}
+
 export default function ListeningPage() {
   const { user, stage, setListeningDone, setListeningStarted } = useLearning();
 
@@ -41,6 +48,25 @@ export default function ListeningPage() {
   const [lineTranslations, setLineTranslations] = useState<Record<string, Record<number, string>>>({});
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
+  const [translateProviderHint, setTranslateProviderHint] = useState<string | null>(null);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showProviderHint = useCallback((provider?: string) => {
+    const label = formatTranslateProvider(provider);
+    if (!label) return;
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    setTranslateProviderHint(label);
+    hintTimerRef.current = setTimeout(() => {
+      setTranslateProviderHint(null);
+      hintTimerRef.current = null;
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    };
+  }, []);
   const [activeLineId, setActiveLineId] = useState<number | null>(null);
   const [loopLineId, setLoopLineId] = useState<number | null>(null);
   const [inputs, setInputs] = useState<Record<number, string>>({});
@@ -79,6 +105,7 @@ export default function ListeningPage() {
       setVerified(false);
       setShowZh(false);
       setTranslateError(null);
+      setTranslateProviderHint(null);
       setLoadingPool(false);
     },
     [user?.id, stage]
@@ -226,7 +253,7 @@ export default function ListeningPage() {
       });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.translations)) {
-        setTranslateError(data.error || "翻译失败，请稍后重试");
+        setTranslateError("当前翻译不可用");
         return;
       }
       const merged = { ...cached };
@@ -235,8 +262,9 @@ export default function ListeningPage() {
       });
       setLineTranslations((prev) => ({ ...prev, [dialogue.id]: merged }));
       setShowZh(true);
+      showProviderHint(data.provider);
     } catch {
-      setTranslateError("网络异常，翻译失败");
+      setTranslateError("当前翻译不可用");
     } finally {
       setTranslating(false);
     }
@@ -302,19 +330,20 @@ export default function ListeningPage() {
             {showTranscript ? "盲听" : "显示"}
           </button>
 
-          {stage !== "gaokao" && (
-            <button
-              onClick={handleToggleZh}
-              disabled={translating}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition ${
-                showZh
-                  ? "border-indigo-400 bg-indigo-50 text-indigo-700"
-                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-              } disabled:opacity-50`}
-            >
-              {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-              {translating ? "翻译中..." : showZh ? "隐藏中文译文" : "一键中文翻译"}
-            </button>
+          <button
+            onClick={handleToggleZh}
+            disabled={translating}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition ${
+              showZh
+                ? "border-indigo-400 bg-indigo-50 text-indigo-700"
+                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+            } disabled:opacity-50`}
+          >
+            {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+            {translating ? "翻译中..." : showZh ? "隐藏中文译文" : "一键中文翻译"}
+          </button>
+          {translateProviderHint && (
+            <span className="text-xs text-gray-500">{translateProviderHint}</span>
           )}
         </div>
       </div>
@@ -439,7 +468,7 @@ export default function ListeningPage() {
           </div>
 
           {translateError && (
-            <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
               {translateError}
             </div>
           )}
@@ -520,7 +549,7 @@ export default function ListeningPage() {
                     <p className="text-xs italic text-gray-400">盲听模式已开启，点击右侧「单句播放」专注听辨细节。</p>
                   )}
 
-                  {stage !== "gaokao" && showZh && (line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]) && (
+                  {showZh && (line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]) && (
                     <p className="mt-2 text-sm font-bold leading-relaxed text-gray-900">
                       {line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]}
                     </p>

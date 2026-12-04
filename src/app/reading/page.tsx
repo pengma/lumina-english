@@ -23,6 +23,13 @@ import type { DataSource, ReadingParagraph, ReadingPassage, SavedWord } from "@/
 
 const READING_TARGETS = [1, 2, 3, 5];
 
+function formatTranslateProvider(provider?: string): string | null {
+  if (provider === "youdao-official" || provider === "youdao-free") return "来自有道翻译";
+  if (provider === "tencent-tmt") return "来自腾讯翻译";
+  if (provider === "llm-fallback") return "来自AI实时翻译";
+  return null;
+}
+
 export default function ReadingPage() {
   const { user, stage, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
 
@@ -62,6 +69,25 @@ export default function ReadingPage() {
   const [showTranslation, setShowTranslation] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
+  const [translateProviderHint, setTranslateProviderHint] = useState<string | null>(null);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showProviderHint = useCallback((provider?: string) => {
+    const label = formatTranslateProvider(provider);
+    if (!label) return;
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    setTranslateProviderHint(label);
+    hintTimerRef.current = setTimeout(() => {
+      setTranslateProviderHint(null);
+      hintTimerRef.current = null;
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   const aiDraftKey = `lumina_ai_reading_draft_${user?.id || "guest"}_${stage}`;
   const readActiveRef = useRef(false);
@@ -103,6 +129,7 @@ export default function ReadingPage() {
       setAiDraftHint(null);
       setShowTranslation(false);
       setTranslateError(null);
+      setTranslateProviderHint(null);
       setLoading(false);
     },
     [user?.id, stage]
@@ -368,7 +395,7 @@ export default function ReadingPage() {
       });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.translations) || data.translations.length === 0) {
-        setTranslateError(data.error || "翻译失败，请稍后重试");
+        setTranslateError("当前翻译不可用");
         return;
       }
       setPassageTranslations((prev) => ({
@@ -379,8 +406,9 @@ export default function ReadingPage() {
         },
       }));
       setShowTranslation(true);
+      showProviderHint(data.provider);
     } catch {
-      setTranslateError("网络异常，翻译失败");
+      setTranslateError("当前翻译不可用");
     } finally {
       setTranslating(false);
     }
@@ -536,6 +564,7 @@ export default function ReadingPage() {
                   setActiveWord(null);
                   setShowTranslation(false);
                   setTranslateError(null);
+                  setTranslateProviderHint(null);
                 }}
                 className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700"
               >
@@ -586,19 +615,20 @@ export default function ReadingPage() {
               )}
             </button>
 
-            {stage !== "gaokao" && (
-              <button
-                onClick={handleToggleTranslate}
-                disabled={translating}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                  showTranslation
-                    ? "border-indigo-500 bg-indigo-50 text-indigo-700"
-                    : "border-gray-200 text-gray-600 hover:bg-gray-50"
-                } disabled:opacity-50`}
-              >
-                {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-                <span>{translating ? "翻译中..." : showTranslation ? "隐藏中文译文" : "一键中文翻译"}</span>
-              </button>
+            <button
+              onClick={handleToggleTranslate}
+              disabled={translating}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                showTranslation
+                  ? "border-indigo-500 bg-indigo-50 text-indigo-700"
+                  : "border-gray-200 text-gray-600 hover:bg-gray-50"
+              } disabled:opacity-50`}
+            >
+              {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+              <span>{translating ? "翻译中..." : showTranslation ? "隐藏中文译文" : "一键中文翻译"}</span>
+            </button>
+            {translateProviderHint && (
+              <span className="text-xs text-gray-500">{translateProviderHint}</span>
             )}
 
             <button
@@ -615,7 +645,7 @@ export default function ReadingPage() {
         </div>
 
         {translateError && (
-          <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
             {translateError}
           </div>
         )}
@@ -701,7 +731,7 @@ export default function ReadingPage() {
         <h1 className="mt-1.5 font-serif text-2xl font-bold leading-snug text-gray-900">
           {passage.title}
         </h1>
-        {stage !== "gaokao" && showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
+        {showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
           <p className="mt-1 text-base font-bold text-gray-900">
             {passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh}
           </p>
@@ -745,7 +775,7 @@ export default function ReadingPage() {
                 }`}
               >
                 <p>{renderAnnotatedText(para.text, para, passage)}</p>
-                {stage !== "gaokao" && showTranslation && paraZh && (
+                {showTranslation && paraZh && (
                   <p className="mt-1.5 font-sans text-[15px] font-bold leading-relaxed text-gray-900">{paraZh}</p>
                 )}
               </div>

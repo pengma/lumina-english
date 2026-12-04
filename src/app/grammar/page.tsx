@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Languages, Loader2, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
 import type { GrammarQuestion } from "@/data/modules";
@@ -25,6 +25,13 @@ const GRAMMAR_TARGETS = [10, 20, 30];
 
 function stripOptionPrefix(opt: string): string {
   return opt.replace(/^[A-Da-d][.、:：\s]\s*/, "").trim() || opt;
+}
+
+function formatTranslateProvider(provider?: string): string | null {
+  if (provider === "youdao-official" || provider === "youdao-free") return "来自有道翻译";
+  if (provider === "tencent-tmt") return "来自腾讯翻译";
+  if (provider === "llm-fallback") return "来自AI实时翻译";
+  return null;
 }
 
 function normalizeSentenceParts(parts: GrammarQuestion["sentenceParts"]): GrammarQuestion["sentenceParts"] {
@@ -81,6 +88,25 @@ export default function GrammarPage() {
   const [showTranslation, setShowTranslation] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
+  const [translateProviderHint, setTranslateProviderHint] = useState<string | null>(null);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showProviderHint = useCallback((provider?: string) => {
+    const label = formatTranslateProvider(provider);
+    if (!label) return;
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    setTranslateProviderHint(label);
+    hintTimerRef.current = setTimeout(() => {
+      setTranslateProviderHint(null);
+      hintTimerRef.current = null;
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   const aiDraftKey = `lumina_ai_grammar_draft_${user?.id || "guest"}_${stage}`;
 
@@ -122,6 +148,7 @@ export default function GrammarPage() {
       setAiDraftHint(null);
       setShowTranslation(false);
       setTranslateError(null);
+      setTranslateProviderHint(null);
       setLoadingPool(false);
     },
     [user?.id, stage, activeMaxGrade]
@@ -241,6 +268,7 @@ export default function GrammarPage() {
     setAiNote(null);
     setShowTranslation(false);
     setTranslateError(null);
+    setTranslateProviderHint(null);
     if (isAiMode) {
       try {
         localStorage.setItem(
@@ -395,13 +423,14 @@ export default function GrammarPage() {
       const data = await res.json();
       const zh = Array.isArray(data.translations) ? data.translations[0] : "";
       if (!res.ok || !zh) {
-        setTranslateError(data.error || "翻译失败，请稍后重试");
+        setTranslateError("当前翻译不可用");
         return;
       }
       setTranslations((prev) => ({ ...prev, [translationKey]: zh }));
       setShowTranslation(true);
+      showProviderHint(data.provider);
     } catch {
-      setTranslateError("网络异常，翻译失败");
+      setTranslateError("当前翻译不可用");
     } finally {
       setTranslating(false);
     }
@@ -620,8 +649,8 @@ export default function GrammarPage() {
             )}
           </p>
 
-          {stage !== "gaokao" && (
-            <div className="mb-6 space-y-2">
+          <div className="mb-6 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleToggleTranslate}
@@ -635,15 +664,18 @@ export default function GrammarPage() {
                 {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
                 {translating ? "正在翻译..." : showTranslation ? "隐藏中文翻译" : "一键中文翻译"}
               </button>
-              {translateError && <p className="text-xs text-rose-600">{translateError}</p>}
-              {showTranslation && currentTranslation && (
-                <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold leading-relaxed text-gray-900">
-                  <span className="mr-1 text-indigo-600">中文参考：</span>
-                  {currentTranslation}
-                </div>
+              {translateProviderHint && (
+                <span className="text-xs text-gray-500">{translateProviderHint}</span>
               )}
             </div>
-          )}
+            {translateError && <p className="text-xs font-medium text-rose-600">{translateError}</p>}
+            {showTranslation && currentTranslation && (
+              <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold leading-relaxed text-gray-900">
+                <span className="mr-1 text-indigo-600">中文参考：</span>
+                {currentTranslation}
+              </div>
+            )}
+          </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">
             {q.options.map((opt, idx) => {
