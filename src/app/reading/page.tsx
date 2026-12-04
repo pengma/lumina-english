@@ -581,7 +581,18 @@ export default function ReadingPage() {
   };
 
   const renderAnnotatedText = (text: string, para: ReadingParagraph, currentPassage: ReadingPassage) => {
-    const dictWords = Object.keys(currentPassage.dictionary);
+    const validDict: Record<string, { ipa: string; meaning: string }> = {};
+    for (const [rawKey, rawVal] of Object.entries(currentPassage.dictionary || {})) {
+      const key = rawKey.trim().toLowerCase();
+      if (!key || !/^[a-z][a-z' -]{0,30}$/.test(key)) continue;
+      if (rawVal && typeof rawVal === "object" && typeof rawVal.meaning === "string" && rawVal.meaning.trim()) {
+        validDict[key] = {
+          ipa: typeof rawVal.ipa === "string" ? rawVal.ipa.trim() : "",
+          meaning: rawVal.meaning.trim(),
+        };
+      }
+    }
+    const dictWords = Object.keys(validDict).sort((a, b) => b.length - a.length);
     const renderWords = (chunk: string, keyPrefix: string) => {
       if (dictWords.length === 0) return chunk;
       const escaped = dictWords.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).filter(Boolean);
@@ -590,7 +601,7 @@ export default function ReadingPage() {
       const parts = chunk.split(pattern);
       return parts.map((part, idx) => {
         const lower = part.toLowerCase();
-        const entry = currentPassage.dictionary[lower];
+        const entry = validDict[lower];
         if (entry) {
           return (
             <button
@@ -947,7 +958,7 @@ export default function ReadingPage() {
           </span>
         </div>
 
-        <h1 className="mt-1.5 font-serif text-2xl font-bold leading-snug text-gray-900">
+        <h1 className="mt-1.5 font-sans text-2xl font-bold tracking-tight leading-snug text-slate-900">
           {passage.title}
         </h1>
         {showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
@@ -968,7 +979,7 @@ export default function ReadingPage() {
           return (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
-                <strong className="font-serif text-base text-gray-900">{activeWord.word}</strong>
+                <strong className="font-sans text-base font-semibold text-slate-900">{activeWord.word}</strong>
                 <button
                   type="button"
                   onClick={() => speakEnglish(activeWord.word, readAccent)}
@@ -1015,7 +1026,7 @@ export default function ReadingPage() {
           );
         })()}
 
-        <div className="space-y-5 font-serif text-[17px] leading-[1.9] text-gray-800">
+        <div className="space-y-5 font-sans text-[16.5px] leading-[1.85] tracking-[0.005em] text-slate-800">
           {passage.paragraphs.map((para, pIdx) => {
             const paraZh = para.zh?.trim() || passageTranslations[passage.id]?.paragraphsZh?.[pIdx];
             return (
