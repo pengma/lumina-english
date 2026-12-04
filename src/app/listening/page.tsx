@@ -341,10 +341,10 @@ export default function ListeningPage() {
           <button
             onClick={handleToggleZh}
             disabled={translating}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1 text-xs font-semibold transition ${
               showZh
-                ? "border-indigo-400 bg-indigo-50 text-indigo-700"
-                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
+                : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
             } disabled:opacity-50`}
           >
             {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
