@@ -91,6 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } = useLearning();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const isEn = uiLang === "en";
 
@@ -137,8 +138,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const handleSignOut = async () => {
-    await signOut();
-    router.replace("/login");
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+      router.replace("/login");
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const statusMap: Record<string, boolean> = {
@@ -183,8 +190,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-dvh w-full max-w-full overflow-hidden bg-slate-50 text-slate-900">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200/80 bg-slate-100/75 px-3.5 py-5 md:flex">
+      {/* Desktop / iPad Sidebar */}
+      <aside className="hidden w-52 shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r border-slate-200/80 bg-slate-100/75 py-4 pr-3 pl-[max(0.75rem,env(safe-area-inset-left))] md:flex lg:w-60 lg:px-3.5 lg:py-5">
         <div className="mb-5 flex items-center gap-2.5 px-2">
           <div className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-indigo-600 to-violet-600 font-serif text-base font-bold text-white shadow-sm shadow-indigo-500/25">
             L
@@ -271,10 +278,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
               <button
                 onClick={handleSignOut}
-                className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                title={isEn ? "Sign Out" : "退出登录"}
+                disabled={signingOut}
+                className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+                title={signingOut ? (isEn ? "Syncing & signing out..." : "正在同步进度并退出...") : isEn ? "Sign Out" : "退出登录"}
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className={`h-3.5 w-3.5 ${signingOut ? "animate-pulse text-indigo-600" : ""}`} />
               </button>
             </div>
           </div>
@@ -283,11 +291,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Column */}
       <div className="flex w-full min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/80 bg-white/90 px-2.5 backdrop-blur-md sm:gap-2 sm:px-4 md:px-6">
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm md:gap-4">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/80 bg-white/90 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] backdrop-blur-md sm:gap-2 sm:px-4 md:px-5 lg:px-6">
+          <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm md:gap-3 lg:gap-4">
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-              <span className="hidden sm:inline">Lumina</span>
-              <span className="hidden sm:inline">/</span>
+              <span className="hidden lg:inline">Lumina</span>
+              <span className="hidden lg:inline">/</span>
               <strong className="truncate font-semibold text-slate-900">{pageTitle}</strong>
             </div>
 
@@ -385,10 +393,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
               <button
                 onClick={handleSignOut}
-                className="rounded-full border border-gray-200 bg-white p-1.5 text-gray-500 hover:text-gray-800"
-                title={isEn ? "Sign Out" : "退出登录"}
+                disabled={signingOut}
+                className="rounded-full border border-gray-200 bg-white p-1.5 text-gray-500 hover:text-gray-800 disabled:opacity-50"
+                title={signingOut ? (isEn ? "Syncing & signing out..." : "正在同步进度并退出...") : isEn ? "Sign Out" : "退出登录"}
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className={`h-3.5 w-3.5 ${signingOut ? "animate-pulse text-indigo-600" : ""}`} />
               </button>
             </div>
           </div>
@@ -401,7 +410,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Mobile / Tablet Bottom Navigation Bar */}
         <nav
           aria-label={isEn ? "Mobile bottom navigation" : "移动端底部导航"}
-          className={`grid shrink-0 border-t border-slate-200/80 bg-white/95 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden ${
+          className={`grid shrink-0 border-t border-slate-200/80 bg-white/95 pt-1 pr-[env(safe-area-inset-right)] pb-[max(0.35rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] backdrop-blur-md md:hidden ${
             isAdmin ? "grid-cols-8" : "grid-cols-7"
           }`}
         >

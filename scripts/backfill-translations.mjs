@@ -126,24 +126,21 @@ async function backfillGrammar(supabase, stageFilter) {
   await runPool(batches, 3, async (batch, bIdx) => {
     const sentences = batch.map((q) => {
       const parts = Array.isArray(q.sentence_parts) ? q.sentence_parts : [];
-      const opts = Array.isArray(q.options) ? q.options : [];
-      const rawAns = String(opts[q.answer] || "______");
-      const ans = rawAns.replace(/^[A-Da-d][.、:：\s]\s*/, "").trim() || rawAns;
       const nonBlank = parts.filter((p) => p.role !== "blank" && p.role !== "zh");
       if (nonBlank.some((p) => /_{2,}/.test(p.text || ""))) {
-        let replaced = false;
         return nonBlank
           .map((p) => String(p.text || ""))
           .join("")
-          .replace(/_{2,}/g, () => {
-            if (!replaced) {
-              replaced = true;
-              return ans;
-            }
-            return "";
-          });
+          .replace(/_{2,}/g, "______")
+          .replace(/\s+/g, " ")
+          .trim();
       }
-      return parts.filter((p) => p.role !== "zh").map((p) => (p.role === "blank" ? ans : p.text || "")).join("");
+      return parts
+        .filter((p) => p.role !== "zh")
+        .map((p) => (p.role === "blank" ? "______" : p.text || ""))
+        .join("")
+        .replace(/\s+/g, " ")
+        .trim();
     });
     try {
       const translations = await translateBatch(sentences, batch[0]?.stage || "zhongkao");

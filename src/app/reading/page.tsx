@@ -39,6 +39,7 @@ interface CachedReadingSession {
   source: DataSource;
   isAiMode: boolean;
   aiModelName: string | null;
+  completedSessionIds?: string[];
 }
 
 function getTodayDateStr(): string {
@@ -104,6 +105,7 @@ export default function ReadingPage() {
   const [dailyTarget, setDailyTarget] = useState(1);
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
+  const [completedSessionIds, setCompletedSessionIds] = useState<string[]>([]);
 
   const [showGrammar, setShowGrammar] = useState(false);
   const [activeWord, setActiveWord] = useState<SavedWord | null>(null);
@@ -154,9 +156,12 @@ export default function ReadingPage() {
   const aiDraftKey = `lumina_ai_reading_draft_${user?.id || "guest"}_${stage}`;
   const readActiveRef = useRef(false);
   const readTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadSeqRef = useRef(0);
+  const activePassageIdRef = useRef<string | null>(null);
 
   const loadPool = useCallback(
     async (target: number, includeOld: boolean) => {
+      const reqSeq = ++loadSeqRef.current;
       setLoading(true);
       const localIds = getMasteredIds("reading", user?.id, stage);
       const res = await fetchReadingPoolForPractice({
@@ -166,6 +171,7 @@ export default function ReadingPage() {
         localMasteredIds: localIds,
         userId: user?.id,
       });
+      if (reqSeq !== loadSeqRef.current) return;
       if (user?.id) {
         if (res.masteredIds.length > 0) {
           addMasteredIds("reading", res.masteredIds, user.id, stage);
@@ -178,6 +184,7 @@ export default function ReadingPage() {
       }
       setTotalCount(res.totalCount);
       setMasteredIds(res.masteredIds);
+      setCompletedSessionIds([]);
       setSource(res.source);
       setSessionPassages(res.passages);
       setSelectedIdx(0);
@@ -190,6 +197,7 @@ export default function ReadingPage() {
       setIsAiMode(false);
       setAiDraftHint(null);
       setShowTranslation(false);
+      setTranslating(false);
       setTranslateError(null);
       setTranslateProviderHint(null);
       setLoading(false);
@@ -208,6 +216,7 @@ export default function ReadingPage() {
         source: res.source,
         isAiMode: false,
         aiModelName: null,
+        completedSessionIds: [],
       });
     },
     [user?.id, stage]
@@ -239,11 +248,19 @@ export default function ReadingPage() {
       cached.includeMastered === prefs.includeMastered &&
       cached.passages.length > 0
     ) {
+      const reqSeq = ++loadSeqRef.current;
       if (Object.keys(cached.answers).length > 0 || cached.submitted) {
         setReadingStarted();
       }
       setTotalCount(cached.totalCount);
       setMasteredIds(cached.masteredIds);
+      setCompletedSessionIds(
+        Array.isArray(cached.completedSessionIds)
+          ? cached.completedSessionIds
+          : cached.submitted && cached.passages[Math.min(cached.selectedIdx, cached.passages.length - 1)]
+          ? [cached.passages[Math.min(cached.selectedIdx, cached.passages.length - 1)].id]
+          : []
+      );
       setSource(cached.source);
       setSessionPassages(cached.passages);
       setSelectedIdx(Math.min(cached.selectedIdx, cached.passages.length - 1));
@@ -255,6 +272,7 @@ export default function ReadingPage() {
 
       if (user?.id) {
         void fetchCloudMasteredIds(user.id, "reading", stage).then((cloudIds) => {
+          if (reqSeq !== loadSeqRef.current) return;
           const cloudSet = new Set(cloudIds);
           const merged = Array.from(new Set([...cached.masteredIds, ...cloudIds]));
           const missingInCloud = cached.masteredIds.filter((id) => !cloudSet.has(id));
@@ -289,6 +307,7 @@ export default function ReadingPage() {
       source,
       isAiMode,
       aiModelName,
+      completedSessionIds,
     });
   }, [
     loading,
@@ -305,6 +324,7 @@ export default function ReadingPage() {
     source,
     isAiMode,
     aiModelName,
+    completedSessionIds,
   ]);
 
   const handleTargetChange = (val: number) => {
@@ -331,10 +351,16 @@ export default function ReadingPage() {
   };
 
   const masteredCount = masteredIds.length;
-  const masteryPct = totalCount > 0 ? Math.min(100, Number(((masteredCount / totalCount) * 100).toFixed(1))) : 0;
+  const remainingCount = Math.max(0, totalCount - masteredCount);
+  const remainingPct =
+    totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
+  const sessionTotal = sessionPassages.length;
+  const sessionDoneCount = completedSessionIds.filter((id) => sessionPassages.some((p) => p.id === id)).length;
+  const sessionPct = sessionTotal > 0 ? Math.min(100, Math.round((sessionDoneCount / sessionTotal) * 100)) : 0;
 
   const passage = sessionPassages[selectedIdx];
+  activePassageIdRef.current = passage?.id ?? null;
   const letters = ["A", "B", "C", "D"];
   const correctCount = passage ? passage.questions.filter((q) => answers[q.id] === q.answer).length : 0;
 
@@ -552,9 +578,10 @@ export default function ReadingPage() {
       return;
     }
     setTranslateError(null);
+    const targetPassageId = passage.id;
     const hasStaticTranslations =
       Boolean(passage.titleZh?.trim()) && passage.paragraphs.every((p) => Boolean(p.zh?.trim()));
-    if (hasStaticTranslations || passageTranslations[passage.id]) {
+    if (hasStaticTranslations || passageTranslations[targetPassageId]) {
       setShowTranslation(true);
       return;
     }
@@ -568,22 +595,30 @@ export default function ReadingPage() {
       });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.translations) || data.translations.length === 0) {
-        setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+        if (activePassageIdRef.current === targetPassageId) {
+          setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+        }
         return;
       }
       setPassageTranslations((prev) => ({
         ...prev,
-        [passage.id]: {
+        [targetPassageId]: {
           titleZh: data.translations[0] || "",
           paragraphsZh: data.translations.slice(1),
         },
       }));
-      setShowTranslation(true);
-      showProviderHint(data.provider);
+      if (activePassageIdRef.current === targetPassageId) {
+        setShowTranslation(true);
+        showProviderHint(data.provider);
+      }
     } catch {
-      setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+      if (activePassageIdRef.current === targetPassageId) {
+        setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+      }
     } finally {
-      setTranslating(false);
+      if (activePassageIdRef.current === targetPassageId) {
+        setTranslating(false);
+      }
     }
   };
 
@@ -860,17 +895,17 @@ export default function ReadingPage() {
           </div>
         )}
 
-        {/* Mastery Progress Bar */}
-        <div className="mb-5 rounded-xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-2.5 text-xs">
+        {/* Mastery Progress Bar (Countdown) + Session Progress Bar (L->R) */}
+        <div className="mb-5 rounded-xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-3 text-xs">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-gray-800">
               {isEn
-                ? `Reading Progress: ${masteredCount} / ${totalCount} (`
-                : `阅读总进度：${masteredCount} / ${totalCount} 篇（`}
-              <span className="text-indigo-600">{masteryPct}%</span>
+                ? `Remaining Bank: ${remainingCount} / ${totalCount} (Done ${masteredCount}, `
+                : `题库剩余：${remainingCount} / ${totalCount} 篇（已读 ${masteredCount} 篇，`}
+              <span className="text-emerald-600">{remainingPct}%</span>
               {isEn ? ")" : "）"}
             </span>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
                 <input
                   type="checkbox"
@@ -902,8 +937,19 @@ export default function ReadingPage() {
               </button>
             </div>
           </div>
+          <div className="flex h-1.5 justify-end overflow-hidden rounded-full bg-gray-200">
+            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${remainingPct}%` }} />
+          </div>
+          <div className="mt-2.5 mb-1 flex items-center justify-between text-[11px] text-gray-600">
+            <span className="font-medium text-gray-700">
+              {isEn
+                ? `Session Progress: ${sessionDoneCount} / ${sessionTotal}`
+                : `本组已读：${sessionDoneCount} / ${sessionTotal} 篇`}
+            </span>
+            <span className="font-mono text-indigo-600">{sessionPct}%</span>
+          </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
-            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${masteryPct}%` }} />
+            <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${sessionPct}%` }} />
           </div>
           {showAiGen && (
             <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-white p-2">
@@ -1192,6 +1238,7 @@ export default function ReadingPage() {
               onClick={() => {
                 if (Object.keys(answers).length < passage.questions.length) return;
                 setSubmitted(true);
+                setCompletedSessionIds((prev) => (prev.includes(passage.id) ? prev : [...prev, passage.id]));
                 setReadingDone(true);
                 if (isAiMode) {
                   try {

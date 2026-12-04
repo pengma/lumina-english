@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Volume2, Check, Shuffle, RotateCcw, Award, BookOpen } from "lucide-react";
 import { scheduleNextReview } from "@/lib/fsrs";
@@ -10,6 +10,7 @@ import {
   fetchVocabPoolForPractice,
   resetStageVocabProgress,
   saveVocabReviewProgress,
+  upsertCloudVocabMasteredIds,
 } from "@/lib/repository";
 import {
   addMasteredIds,
@@ -137,6 +138,8 @@ export default function VocabPage() {
   const [enDefinitions, setEnDefinitions] = useState<Record<string, string>>({});
   const [gradeUnits, setGradeUnits] = useState<Record<string, string>>(() => cachedGradeUnits ?? {});
   const [xiaoxueUnits, setXiaoxueUnits] = useState<Record<string, string>>(() => cachedXiaoxueGradeUnits ?? {});
+  const loadSeqRef = useRef(0);
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
 
   // 按当前学段动态懒加载单元映射表，避免将全部词表 JSON 打包进首屏 JS
   useEffect(() => {
@@ -173,6 +176,7 @@ export default function VocabPage() {
       existingTodayIds: string[],
       forceExtraBatch = false
     ) => {
+      const reqSeq = ++loadSeqRef.current;
       const remainingNeeded = forceExtraBatch ? target : Math.max(0, target - existingTodayIds.length);
       if (remainingNeeded === 0) {
         setQueue([]);
@@ -192,10 +196,14 @@ export default function VocabPage() {
         userId: user?.id,
         maxGrade: activeMaxGrade,
       });
+      if (reqSeq !== loadSeqRef.current) return;
 
       const realMastered = res.masteredIds;
       if (realMastered.length > 0) {
         addMasteredIds("vocab", realMastered, user?.id, stage);
+      }
+      if (user?.id && localMastered.length > 0) {
+        void upsertCloudVocabMasteredIds(user.id, localMastered);
       }
 
       setQueue(res.words);
@@ -238,6 +246,7 @@ export default function VocabPage() {
       const needCount = Math.max(0, target - doneToday.length);
       // 若今日目标还未达成且缓存队列刚好够或还有词，直接秒级恢复
       if (needCount === 0 || cached.queue.length >= needCount || cached.queue.length > 0) {
+        const restoreSeq = ++loadSeqRef.current;
         const slicedQueue = needCount === 0 ? [] : cached.queue.slice(0, needCount);
         setQueue(slicedQueue);
         setTodayStudiedIds(doneToday);
@@ -249,18 +258,12 @@ export default function VocabPage() {
 
         if (user?.id) {
           void fetchCloudVocabMasteredIds(user.id, stage, activeMaxGrade).then((cloudIds) => {
+            if (restoreSeq !== loadSeqRef.current) return;
             const cloudSet = new Set(cloudIds);
             const mergedIds = Array.from(new Set([...cached.masteredIds, ...cloudIds]));
             const missingInCloud = cached.masteredIds.filter((id) => !cloudSet.has(id));
             if (missingInCloud.length > 0) {
-              for (const missingId of missingInCloud) {
-                void saveVocabReviewProgress({
-                  userId: user.id,
-                  wordId: missingId,
-                  rating: "good",
-                  nextIntervalDays: 1,
-                });
-              }
+              void upsertCloudVocabMasteredIds(user.id, missingInCloud);
             }
             if (mergedIds.length > 0) {
               addMasteredIds("vocab", mergedIds, user.id, stage);
@@ -396,7 +399,9 @@ export default function VocabPage() {
   const remainingNeeded = Math.max(0, dailyTarget - todayDoneCount);
 
   const masteredCount = masteredIds.length;
-  const masteryPct = totalCount > 0 ? Math.min(100, Number(((masteredCount / totalCount) * 100).toFixed(1))) : 0;
+  const remainingCount = Math.max(0, totalCount - masteredCount);
+  const remainingPct =
+    totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
 
   const speak = (text: string) => {
@@ -473,24 +478,26 @@ export default function VocabPage() {
     setRevealed(false);
   };
 
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (!current || loading) return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+    if (e.code === "Space" && !revealed) {
+      e.preventDefault();
+      setRevealed(true);
+    } else if (revealed) {
+      if (e.key === "1") handleRate("again");
+      if (e.key === "2") handleRate("hard");
+      if (e.key === "3") handleRate("good");
+      if (e.key === "4") handleRate("easy");
+    }
+  };
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!current || loading) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
-      if (e.code === "Space" && !revealed) {
-        e.preventDefault();
-        setRevealed(true);
-      } else if (revealed) {
-        if (e.key === "1") handleRate("again");
-        if (e.key === "2") handleRate("hard");
-        if (e.key === "3") handleRate("good");
-        if (e.key === "4") handleRate("easy");
-      }
-    };
+    const onKey = (e: KeyboardEvent) => keyHandlerRef.current(e);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   const ratingButtons = isEn
     ? [
@@ -591,16 +598,16 @@ export default function VocabPage() {
 
       <XiaoxueGradeControl className="mb-4" />
 
-      {/* Total Mastery Progress + Today's Progress */}
-      <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4">
+      {/* Total Remaining Progress (Countdown) + Today's Progress (Left-to-Right) */}
+      <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-gray-900">
             {stageMeta.vocabBadge}
-            {isEn ? " Mastery: " : "总掌握："}
-            {masteredCount} / {totalCount} {isEn ? "words" : "词"}（
-            <span className="text-indigo-600">{masteryPct}%</span>）
+            {isEn ? " Remaining: " : "剩余待学："}
+            <span className="font-mono text-indigo-600">{remainingCount}</span> / {totalCount} {isEn ? "words" : "词"}（
+            {isEn ? `${masteredCount} mastered · ${remainingPct}% left` : `已掌握 ${masteredCount} 词 · 剩余 ${remainingPct}%`}）
           </span>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
               <input
                 type="checkbox"
@@ -629,18 +636,20 @@ export default function VocabPage() {
             </button>
           </div>
         </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
-          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${masteryPct}%` }} />
+        <div className="flex h-1.5 justify-end overflow-hidden rounded-full bg-gray-200">
+          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${remainingPct}%` }} />
         </div>
 
-        <div className="mt-2.5 flex items-center gap-3 text-[11px] text-gray-500">
-          <span>{isEn ? `Today: ${displayDone} / ${dailyTarget} words` : `今日已学 ${displayDone} / ${dailyTarget} 词`}</span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200">
+        <div className="mt-3">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] text-gray-600">
+            <span className="font-medium text-gray-700">
+              {isEn ? `Today: ${displayDone} / ${dailyTarget} words` : `今日已学 ${displayDone} / ${dailyTarget} 词`}
+            </span>
+            <span className="font-mono text-indigo-600">{sessionPct}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
             <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${sessionPct}%` }} />
           </div>
-          <span className="font-mono">
-            {displayDone} / {dailyTarget}
-          </span>
         </div>
       </div>
 
@@ -749,7 +758,7 @@ export default function VocabPage() {
             </button>
           </div>
 
-          <div className={revealed ? "grid flex-1 gap-5 md:grid-cols-[1fr_196px] md:items-stretch" : "flex flex-1 flex-col"}>
+          <div className={revealed ? "grid flex-1 gap-5 lg:grid-cols-[1fr_196px] lg:items-stretch" : "flex flex-1 flex-col"}>
             {/* 左侧：单词与释义例句区 */}
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="my-2 text-center">
@@ -891,20 +900,20 @@ export default function VocabPage() {
               )}
             </div>
 
-            {/* 右侧（桌面/平板）或底部吸顶（手机）：记忆评估操作栏 */}
+            {/* 右侧（桌面/平板横屏）或底部吸顶（手机/平板竖屏）：记忆评估操作栏 */}
             {revealed && (
-              <div className="sticky bottom-0 z-20 -mx-5 mt-3 grid grid-cols-4 gap-1.5 border-t border-slate-200/90 bg-white/95 px-4 py-2.5 backdrop-blur md:static md:mx-0 md:mt-0 md:flex md:flex-col md:justify-center md:gap-2.5 md:border-t-0 md:border-l md:border-slate-100 md:bg-transparent md:p-0 md:pl-6">
-                <div className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 md:block">
+              <div className="sticky bottom-0 z-20 -mx-5 mt-3 grid grid-cols-4 gap-1.5 border-t border-slate-200/90 bg-white/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-8 sm:px-6 lg:static lg:mx-0 lg:mt-0 lg:flex lg:flex-col lg:justify-center lg:gap-2.5 lg:border-t-0 lg:border-l lg:border-slate-100 lg:bg-transparent lg:p-0 lg:pl-6">
+                <div className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 lg:block">
                   {isEn ? "Rate Mastery" : "掌握程度评估"}
                 </div>
                 {ratingButtons.map((b) => (
                   <button
                     key={b.key}
                     onClick={() => handleRate(b.key)}
-                    className={`flex flex-col items-center justify-center rounded-xl border px-2 py-2 text-center transition md:flex-row md:justify-between md:px-3.5 md:py-3 ${b.cls}`}
+                    className={`min-h-[44px] touch-manipulation flex flex-col items-center justify-center rounded-xl border px-2 py-2 text-center transition lg:flex-row lg:justify-between lg:px-3.5 lg:py-3 ${b.cls}`}
                   >
                     <span className="text-xs font-semibold sm:text-[13px]">{b.title}</span>
-                    <span className="text-[10px] opacity-75 md:text-[11px]">{b.sub}</span>
+                    <span className="text-[10px] opacity-75 lg:text-[11px]">{b.sub}</span>
                   </button>
                 ))}
               </div>

@@ -11,6 +11,7 @@ import {
   type XiaoxueScopeGrade,
 } from "@/lib/xiaoxue-grade";
 import { normalizeUiLanguage, type UiLanguage } from "@/lib/i18n";
+import { getMasteredIds } from "@/lib/mastery";
 import {
   buildEmptyHeatmap14Days,
   deleteUserSavedWord,
@@ -19,9 +20,13 @@ import {
   fetchUserStudyStats,
   isValidLearningStage,
   updateUserAuthPreferences,
+  upsertCloudMasteredIds,
+  upsertCloudVocabMasteredIds,
   upsertModuleCompletion,
   upsertUserSavedWord,
+  upsertUserSavedWordsBatch,
   upsertUserStage,
+  type CloudMasteryModule,
   type DailyProgressState,
   type HeatmapDay,
   type StudyModuleKey,
@@ -108,8 +113,12 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   userRef.current = user;
   const [authLoading, setAuthLoading] = useState(true);
   const [uiLang, setUiLangState] = useState<UiLanguage>("zh");
+  const uiLangRef = useRef<UiLanguage>("zh");
+  uiLangRef.current = uiLang;
   const manualUiLangChangeUserRef = useRef<string | null>(null);
   const [stage, setStageState] = useState<LearningStage>("zhongkao");
+  const stageRef = useRef<LearningStage>("zhongkao");
+  stageRef.current = stage;
   const [stageHydrated, setStageHydrated] = useState(false);
   const [needsStageSelection, setNeedsStageSelection] = useState(false);
   const [syncedRemoteStage, setSyncedRemoteStage] = useState<LearningStage | null>(null);
@@ -119,10 +128,16 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const manualScopeChangeUserRef = useRef<string | null>(null);
   const manualGrammarCatChangeUserRef = useRef<string | null>(null);
   const [xiaoxueGrade, setXiaoxueGradeState] = useState<XiaoxueGrade>(3);
+  const xiaoxueGradeRef = useRef<XiaoxueGrade>(3);
+  xiaoxueGradeRef.current = xiaoxueGrade;
   const [xiaoxueScopeGrade, setXiaoxueScopeGradeState] = useState<XiaoxueScopeGrade>("all");
+  const xiaoxueScopeGradeRef = useRef<XiaoxueScopeGrade>("all");
+  xiaoxueScopeGradeRef.current = xiaoxueScopeGrade;
   const [grammarCategoryByStage, setGrammarCategoryByStage] = useState<Record<string, string>>({});
   const grammarCategoryByStageRef = useRef<Record<string, string>>({});
   const [savedWords, setSavedWords] = useState<SavedWord[]>(INITIAL_SAVED_WORDS);
+  const savedWordsRef = useRef<SavedWord[]>(INITIAL_SAVED_WORDS);
+  savedWordsRef.current = savedWords;
   const [todayProgress, setTodayProgress] = useState<DailyProgressState>(EMPTY_TODAY);
   const todayProgressRef = useRef<DailyProgressState>(EMPTY_TODAY);
   const [todayStarted, setTodayStarted] = useState<DailyProgressState>(EMPTY_TODAY);
@@ -485,6 +500,47 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
+    const currentUser = userRef.current;
+    if (currentUser?.id) {
+      const uid = currentUser.id;
+      const allStages: LearningStage[] = ["xiaoxue", "zhongkao", "gaokao", "ielts"];
+      const cloudMods: CloudMasteryModule[] = ["grammar", "reading", "listening"];
+      const syncTasks: Promise<unknown>[] = [
+        upsertModuleCompletion(uid, todayProgressRef.current),
+        upsertUserStage(uid, stageRef.current),
+        updateUserAuthPreferences({
+          ui_lang: uiLangRef.current,
+          xiaoxue_grade: xiaoxueGradeRef.current,
+          xiaoxue_scope_grade: xiaoxueScopeGradeRef.current,
+          grammar_category_by_stage: grammarCategoryByStageRef.current,
+        }),
+      ];
+      if (savedWordsRef.current.length > 0) {
+        syncTasks.push(upsertUserSavedWordsBatch(uid, savedWordsRef.current));
+      }
+      const allVocabIds: string[] = [];
+      for (const st of allStages) {
+        const vIds = getMasteredIds("vocab", uid, st);
+        if (vIds.length > 0) allVocabIds.push(...vIds);
+        for (const mod of cloudMods) {
+          const mIds = getMasteredIds(mod, uid, st);
+          if (mIds.length > 0) {
+            syncTasks.push(upsertCloudMasteredIds(uid, mod, st, mIds));
+          }
+        }
+      }
+      if (allVocabIds.length > 0) {
+        syncTasks.push(upsertCloudVocabMasteredIds(uid, allVocabIds));
+      }
+      try {
+        await Promise.race([
+          Promise.allSettled(syncTasks),
+          new Promise((resolve) => setTimeout(resolve, 4000)),
+        ]);
+      } catch {
+        // ignore sync error on sign out
+      }
+    }
     const supabase = createClient();
     if (supabase) {
       await supabase.auth.signOut();
@@ -502,7 +558,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setSyncedRemoteStage(null);
     setNeedsStageSelection(false);
-    setStageHydrated(false);
+    setStageHydrated(true);
     setStageState("zhongkao");
   };
 

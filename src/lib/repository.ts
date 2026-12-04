@@ -358,6 +358,51 @@ export async function saveVocabReviewProgress(params: {
 }
 
 /**
+ * 批量将本地已掌握但云端缺失的单词同步至 user_vocab_progress（不覆盖已有 FSRS 复习记录）
+ */
+export async function upsertCloudVocabMasteredIds(userId: string, wordIds: string[]): Promise<void> {
+  const validIds = Array.from(new Set(wordIds.filter((id) => UUID_REGEX.test(id))));
+  if (validIds.length === 0) return;
+  const supabase = createClient();
+  if (!supabase) return;
+  try {
+    const existingSet = new Set<string>();
+    for (let i = 0; i < validIds.length; i += 300) {
+      const chunk = validIds.slice(i, i + 300);
+      const { data } = await supabase
+        .from("user_vocab_progress")
+        .select("word_id")
+        .eq("user_id", userId)
+        .eq("state", "review")
+        .in("word_id", chunk);
+      if (data) {
+        for (const r of data) existingSet.add(String(r.word_id));
+      }
+    }
+    const missing = validIds.filter((id) => !existingSet.has(id));
+    if (missing.length === 0) return;
+    const nowIso = new Date().toISOString();
+    const dueIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    for (let i = 0; i < missing.length; i += 200) {
+      const rows = missing.slice(i, i + 200).map((wordId) => ({
+        user_id: userId,
+        word_id: wordId,
+        stability: 1,
+        interval_days: 1,
+        reps: 1,
+        lapses: 0,
+        state: "review",
+        due_at: dueIso,
+        last_reviewed_at: nowIso,
+      }));
+      await supabase.from("user_vocab_progress").upsert(rows, { onConflict: "user_id,word_id" });
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
  * 读取与保存个人生词本
  */
 export async function fetchUserSavedWords(userId: string): Promise<SavedWord[] | null> {
@@ -397,6 +442,25 @@ export async function upsertUserSavedWord(userId: string, item: SavedWord): Prom
     return !error;
   } catch {
     return false;
+  }
+}
+
+export async function upsertUserSavedWordsBatch(userId: string, items: SavedWord[]): Promise<void> {
+  if (items.length === 0) return;
+  const supabase = createClient();
+  if (!supabase) return;
+  try {
+    for (let i = 0; i < items.length; i += 200) {
+      const rows = items.slice(i, i + 200).map((item) => ({
+        user_id: userId,
+        word: item.word,
+        ipa: item.ipa,
+        meaning: item.meaning,
+      }));
+      await supabase.from("saved_words").upsert(rows, { onConflict: "user_id,word" });
+    }
+  } catch {
+    // ignore
   }
 }
 

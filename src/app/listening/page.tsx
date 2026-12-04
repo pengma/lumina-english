@@ -36,6 +36,7 @@ interface CachedListeningSession {
   totalCount: number;
   masteredIds: string[];
   source: DataSource;
+  completedSessionIds?: string[];
 }
 
 function getTodayDateStr(): string {
@@ -95,6 +96,7 @@ export default function ListeningPage() {
   const [dailyTarget, setDailyTarget] = useState(1);
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
+  const [completedSessionIds, setCompletedSessionIds] = useState<string[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [source, setSource] = useState<DataSource>("seed");
   const [sessionItems, setSessionItems] = useState<ListeningItem[]>([]);
@@ -134,9 +136,12 @@ export default function ListeningPage() {
   const loopLineRef = useRef<number | null>(null);
   const loopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playAllActiveRef = useRef(false);
+  const loadSeqRef = useRef(0);
+  const activeDialogueIdRef = useRef<string | null>(null);
 
   const loadSession = useCallback(
     async (target: number, includeOld: boolean) => {
+      const reqSeq = ++loadSeqRef.current;
       setLoadingPool(true);
       const localIds = getMasteredIds("listening", user?.id, stage);
       const res = await fetchListeningPoolForPractice({
@@ -146,6 +151,7 @@ export default function ListeningPage() {
         localMasteredIds: localIds,
         userId: user?.id,
       });
+      if (reqSeq !== loadSeqRef.current) return;
       if (user?.id) {
         if (res.masteredIds.length > 0) {
           addMasteredIds("listening", res.masteredIds, user.id, stage);
@@ -158,12 +164,14 @@ export default function ListeningPage() {
       }
       setTotalCount(res.totalCount);
       setMasteredIds(res.masteredIds);
+      setCompletedSessionIds([]);
       setSource(res.source);
       setSessionItems(res.items);
       setSelectedIdx(0);
       setInputs({});
       setVerified(false);
       setShowZh(false);
+      setTranslating(false);
       setTranslateError(null);
       setTranslateProviderHint(null);
       setLoadingPool(false);
@@ -180,6 +188,7 @@ export default function ListeningPage() {
         totalCount: res.totalCount,
         masteredIds: res.masteredIds,
         source: res.source,
+        completedSessionIds: [],
       });
     },
     [user?.id, stage]
@@ -197,11 +206,19 @@ export default function ListeningPage() {
       cached.includeMastered === prefs.includeMastered &&
       cached.items.length > 0
     ) {
+      const reqSeq = ++loadSeqRef.current;
       if (Object.keys(cached.inputs).length > 0 || cached.verified) {
         setListeningStarted();
       }
       setTotalCount(cached.totalCount);
       setMasteredIds(cached.masteredIds);
+      setCompletedSessionIds(
+        Array.isArray(cached.completedSessionIds)
+          ? cached.completedSessionIds
+          : cached.verified && cached.items[Math.min(cached.selectedIdx, cached.items.length - 1)]
+          ? [cached.items[Math.min(cached.selectedIdx, cached.items.length - 1)].id]
+          : []
+      );
       setSource(cached.source);
       setSessionItems(cached.items);
       setSelectedIdx(Math.min(cached.selectedIdx, cached.items.length - 1));
@@ -211,6 +228,7 @@ export default function ListeningPage() {
 
       if (user?.id) {
         void fetchCloudMasteredIds(user.id, "listening", stage).then((cloudIds) => {
+          if (reqSeq !== loadSeqRef.current) return;
           const cloudSet = new Set(cloudIds);
           const merged = Array.from(new Set([...cached.masteredIds, ...cloudIds]));
           const missingInCloud = cached.masteredIds.filter((id) => !cloudSet.has(id));
@@ -243,6 +261,7 @@ export default function ListeningPage() {
       totalCount,
       masteredIds,
       source,
+      completedSessionIds,
     });
   }, [
     loadingPool,
@@ -257,6 +276,7 @@ export default function ListeningPage() {
     totalCount,
     masteredIds,
     source,
+    completedSessionIds,
   ]);
 
   const handleTargetChange = (val: number) => {
@@ -283,10 +303,16 @@ export default function ListeningPage() {
   };
 
   const masteredCount = masteredIds.length;
-  const masteryPct = totalCount > 0 ? Math.min(100, Number(((masteredCount / totalCount) * 100).toFixed(1))) : 0;
+  const remainingCount = Math.max(0, totalCount - masteredCount);
+  const remainingPct =
+    totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
+  const sessionTotal = sessionItems.length;
+  const sessionDoneCount = completedSessionIds.filter((id) => sessionItems.some((it) => it.id === id)).length;
+  const sessionPct = sessionTotal > 0 ? Math.min(100, Math.round((sessionDoneCount / sessionTotal) * 100)) : 0;
 
   const dialogue = sessionItems[selectedIdx];
+  activeDialogueIdRef.current = dialogue?.id ?? null;
 
   const stopAudio = useCallback(() => {
     if (loopTimerRef.current) {
@@ -374,7 +400,8 @@ export default function ListeningPage() {
     }
     setTranslateError(null);
     if (!dialogue) return;
-    const cached = lineTranslations[dialogue.id] || {};
+    const targetDialogueId = dialogue.id;
+    const cached = lineTranslations[targetDialogueId] || {};
     const missingLines = dialogue.lines
       .map((l, idx) => ({ l, idx }))
       .filter(({ l, idx }) => !l.zh?.trim() && !cached[idx]);
@@ -394,25 +421,33 @@ export default function ListeningPage() {
       });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.translations)) {
-        setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+        if (activeDialogueIdRef.current === targetDialogueId) {
+          setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+        }
         return;
       }
       const merged = { ...cached };
       missingLines.forEach(({ idx }, i) => {
         if (data.translations[i]) merged[idx] = data.translations[i];
       });
-      setLineTranslations((prev) => ({ ...prev, [dialogue.id]: merged }));
-      setShowZh(true);
-      showProviderHint(data.provider);
+      setLineTranslations((prev) => ({ ...prev, [targetDialogueId]: merged }));
+      if (activeDialogueIdRef.current === targetDialogueId) {
+        setShowZh(true);
+        showProviderHint(data.provider);
+      }
     } catch {
-      setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+      if (activeDialogueIdRef.current === targetDialogueId) {
+        setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+      }
     } finally {
-      setTranslating(false);
+      if (activeDialogueIdRef.current === targetDialogueId) {
+        setTranslating(false);
+      }
     }
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-5 sm:px-6 sm:py-7">
+    <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6 sm:py-7">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">
           <Link
@@ -499,20 +534,20 @@ export default function ListeningPage() {
         </div>
       </div>
 
-      {/* Mastery Bar */}
-      <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4">
+      {/* Mastery Bar (Countdown) + Session Bar (L->R) */}
+      <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-gray-900">
             {isEn
-              ? `Listening Progress: ${masteredCount} / ${totalCount} (`
-              : `听力总进度：${masteredCount} / ${totalCount} 篇（`}
-            <span className="text-indigo-600">{masteryPct}%</span>
+              ? `Remaining Bank: ${remainingCount} / ${totalCount} (Done ${masteredCount}, `
+              : `题库剩余：${remainingCount} / ${totalCount} 篇（已听 ${masteredCount} 篇，`}
+            <span className="text-emerald-600">{remainingPct}%</span>
             {isEn ? ")" : "）"}
             <span className="ml-2 font-normal text-gray-400">
               · {source === "supabase" ? (isEn ? "Cloud Bank" : "云端素材") : isEn ? "Built-in" : "内置素材"}
             </span>
           </span>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             {sessionItems.length > 1 && (
               <select
                 value={selectedIdx}
@@ -521,8 +556,12 @@ export default function ListeningPage() {
                   setSelectedIdx(Number(e.target.value));
                   setInputs({});
                   setVerified(false);
+                  setShowZh(false);
+                  setTranslating(false);
+                  setTranslateError(null);
+                  setTranslateProviderHint(null);
                 }}
-                className="rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-700"
+                className="max-w-full rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-700"
               >
                 {sessionItems.map((it, i) => (
                   <option key={it.id} value={i}>
@@ -553,8 +592,19 @@ export default function ListeningPage() {
             </button>
           </div>
         </div>
+        <div className="flex h-1.5 justify-end overflow-hidden rounded-full bg-gray-200">
+          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${remainingPct}%` }} />
+        </div>
+        <div className="mt-2.5 mb-1 flex items-center justify-between text-[11px] text-gray-600">
+          <span className="font-medium text-gray-700">
+            {isEn
+              ? `Session Progress: ${sessionDoneCount} / ${sessionTotal}`
+              : `本组已听：${sessionDoneCount} / ${sessionTotal} 篇`}
+          </span>
+          <span className="font-mono text-indigo-600">{sessionPct}%</span>
+        </div>
         <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
-          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${masteryPct}%` }} />
+          <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${sessionPct}%` }} />
         </div>
       </div>
 
@@ -753,6 +803,7 @@ export default function ListeningPage() {
             <button
               onClick={() => {
                 setVerified(true);
+                setCompletedSessionIds((prev) => (prev.includes(dialogue.id) ? prev : [...prev, dialogue.id]));
                 setListeningDone(true);
                 const updated = addMasteredIds("listening", [dialogue.id], user?.id, stage);
                 setMasteredIds(updated);

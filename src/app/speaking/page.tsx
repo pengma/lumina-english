@@ -389,7 +389,7 @@ export default function SpeakingPage() {
         </div>
 
         {/* Quick Hints & Input */}
-        <div className="border-t border-gray-200 bg-[#f7f7f8] px-4 py-3 sm:px-6 sm:py-4">
+        <div className="border-t border-gray-200 bg-[#f7f7f8] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
           {!isFreeMode && (
             <div className="mb-2.5 flex flex-wrap gap-1.5">
               {scenario.hints.map((h, idx) => (

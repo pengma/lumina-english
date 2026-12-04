@@ -154,8 +154,9 @@ function formatTranslateProvider(provider?: string, isEn?: boolean): string | nu
 }
 
 function normalizeSentenceParts(parts: GrammarQuestion["sentenceParts"]): GrammarQuestion["sentenceParts"] {
-  const nonBlank = parts.filter((p) => p.role !== "blank");
-  if (!nonBlank.some((p) => /_{2,}/.test(p.text))) return parts;
+  const filtered = parts.filter((p) => (p.role as string) !== "zh");
+  const nonBlank = filtered.filter((p) => p.role !== "blank");
+  if (!nonBlank.some((p) => /_{2,}/.test(p.text))) return filtered;
   const combined = nonBlank.map((p) => p.text).join("");
   const segments = combined.split(/(_{2,})/);
   const normalized: GrammarQuestion["sentenceParts"] = [];
@@ -171,7 +172,34 @@ function normalizeSentenceParts(parts: GrammarQuestion["sentenceParts"]): Gramma
       normalized.push({ text: seg, role: "clause" });
     }
   }
-  return normalized.length > 0 ? normalized : parts;
+  return normalized.length > 0 ? normalized : filtered;
+}
+
+function getGrammarBlankTransKey(stage: LearningStage): string {
+  return `lumina_grammar_trans_blank_${stage}`;
+}
+
+function readCachedGrammarBlankTrans(stage: LearningStage): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(getGrammarBlankTransKey(stage));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+function writeCachedGrammarBlankTrans(stage: LearningStage, map: Record<string, string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    const entries = Object.entries(map).slice(-200);
+    localStorage.setItem(getGrammarBlankTransKey(stage), JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore
+  }
 }
 
 export default function GrammarPage() {
@@ -408,7 +436,9 @@ export default function GrammarPage() {
     void loadSession(dailyTarget, selectedCategory, false);
   };
 
-  const masteryPct = totalCount > 0 ? Math.min(100, Number(((masteredCount / totalCount) * 100).toFixed(1))) : 0;
+  const remainingCount = Math.max(0, totalCount - masteredCount);
+  const remainingPct =
+    totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
 
   const sessionTargetCount = sessionQuestions.length > 0 ? sessionQuestions.length : dailyTarget;
@@ -838,24 +868,31 @@ export default function GrammarPage() {
     }
   };
 
-  const translationKey = q ? `${q.id}-full` : "";
-  const currentTranslation = q?.sentenceZh?.trim() || (translationKey ? translations[translationKey] : "");
+  useEffect(() => {
+    setTranslations(readCachedGrammarBlankTrans(stage));
+  }, [stage]);
+
+  const translationKey = q ? `${q.id}-blank` : "";
+  const currentTranslation = translationKey ? translations[translationKey] || "" : "";
 
   const handleToggleTranslate = async () => {
-    if (!q) return;
+    if (!q || !translationKey) return;
     if (showTranslation) {
       setShowTranslation(false);
       return;
     }
     setTranslateError(null);
-    if (q.sentenceZh?.trim() || translations[translationKey]) {
+    if (translations[translationKey]) {
       setShowTranslation(true);
       return;
     }
-    const answerText = stripOptionPrefix(q.options[q.answer] || "");
+    // 仅翻译保留空格的题干句，绝不填入或翻译正确答案
+    const targetKey = translationKey;
     const sentence = displaySentenceParts
-      .map((p) => (p.role === "blank" ? answerText : p.text))
-      .join("");
+      .map((p) => (p.role === "blank" ? "______" : p.text))
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim();
     setTranslating(true);
     try {
       const res = await fetch("/api/ai/translate", {
@@ -864,12 +901,16 @@ export default function GrammarPage() {
         body: JSON.stringify({ texts: [sentence], stage }),
       });
       const data = await res.json();
-      const zh = Array.isArray(data.translations) ? data.translations[0] : "";
+      const zh = Array.isArray(data.translations) ? String(data.translations[0] || "").trim() : "";
       if (!res.ok || !zh) {
         setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
         return;
       }
-      setTranslations((prev) => ({ ...prev, [translationKey]: zh }));
+      setTranslations((prev) => {
+        const next = { ...prev, [targetKey]: zh };
+        writeCachedGrammarBlankTrans(stage, next);
+        return next;
+      });
       setShowTranslation(true);
       showProviderHint(data.provider);
     } catch {
@@ -929,17 +970,15 @@ export default function GrammarPage() {
         ))}
       </div>
 
-      {/* Mastery Bar */}
-      <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4">
+      {/* Total Remaining Progress (Countdown) + Session Progress (Left-to-Right) */}
+      <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-gray-900">
-            {isEn
-              ? `Session (${displayCat}): ${sessionDoneCount} / ${sessionTargetCount} (`
-              : `本组练习进度（${displayCat}）：${sessionDoneCount} / ${sessionTargetCount} 题（`}
-            <span className="text-indigo-600">{sessionPct}%</span>
-            {isEn ? ")" : "）"}
+            {isEn ? `Bank Remaining (${displayCat}): ` : `题库剩余待学（${displayCat}）：`}
+            <span className="font-mono text-indigo-600">{remainingCount}</span> / {totalCount} {isEn ? "Qs" : "题"}（
+            {isEn ? `${masteredCount} mastered · ${remainingPct}% left` : `已掌握 ${masteredCount} 题 · 剩余 ${remainingPct}%`}）
           </span>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
               <input
                 type="checkbox"
@@ -969,6 +1008,22 @@ export default function GrammarPage() {
                 ? "AI Generate"
                 : "AI 出题"}
             </button>
+          </div>
+        </div>
+        <div className="flex h-1.5 justify-end overflow-hidden rounded-full bg-gray-200">
+          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${remainingPct}%` }} />
+        </div>
+        <div className="mt-3">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] text-gray-600">
+            <span className="font-medium text-gray-700">
+              {isEn
+                ? `Session: ${sessionDoneCount} / ${sessionTargetCount} Qs`
+                : `本组已练 ${sessionDoneCount} / ${sessionTargetCount} 题`}
+            </span>
+            <span className="font-mono text-indigo-600">{sessionPct}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+            <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${sessionPct}%` }} />
           </div>
         </div>
         {showAiGen && (
@@ -1013,16 +1068,6 @@ export default function GrammarPage() {
             {aiGenError && <p className="w-full text-[11px] text-rose-600">{aiGenError}</p>}
           </div>
         )}
-        <div className="mt-2.5 flex items-center gap-3 text-[11px] text-gray-500">
-          <span>
-            {isEn
-              ? `Bank Mastery: ${masteredCount} / ${totalCount} (${masteryPct}%)`
-              : `题库总掌握：${masteredCount} / ${totalCount} 题（${masteryPct}%）`}
-          </span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200">
-            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${masteryPct}%` }} />
-          </div>
-        </div>
       </div>
 
       {loadingPool ? (
@@ -1245,7 +1290,7 @@ export default function GrammarPage() {
             {/* 右侧（桌面/平板横屏）或下方（手机/平板竖屏）：答案解析与 AI 拆解 */}
             {checked && (
               <div className="min-w-0 lg:border-l lg:border-gray-100 lg:pl-7">
-                <div className="space-y-3 break-words rounded-xl border border-gray-200 bg-[#f7f7f8] p-4 text-xs leading-relaxed lg:max-h-[480px] lg:overflow-y-auto">
+                <div className="space-y-3 break-words rounded-xl border border-gray-200 bg-[#f7f7f8] p-4 text-xs leading-relaxed lg:max-h-[min(480px,calc(100dvh-240px))] lg:overflow-y-auto">
                   <div className="font-semibold text-gray-900">
                     {selected === q.answer
                       ? isEn
