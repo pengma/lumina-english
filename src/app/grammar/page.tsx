@@ -315,7 +315,7 @@ export default function GrammarPage() {
             addMasteredIds("grammar", merged, user.id, stage);
           }
           setMasteredIds(merged);
-          if (selectedCategory === "全部类型") {
+          if (selectedCategory === "全部类型" && activeMaxGrade === undefined) {
             setMasteredCount(Math.min(cached.totalCount, merged.length));
           }
         });

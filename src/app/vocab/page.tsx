@@ -157,16 +157,13 @@ export default function VocabPage() {
 
       setLoading(true);
       const localMastered = getMasteredIds("vocab", user?.id, stage);
-      // 同时排除今天已经学过的单词，避免「换一批」抽到今天刚学过的词
-      const excludeIds = includeOld
-        ? existingTodayIds
-        : Array.from(new Set([...localMastered, ...existingTodayIds]));
 
       const res = await fetchVocabPoolForPractice({
         stage,
         dailyTarget: remainingNeeded,
         includeMastered: includeOld,
-        localMasteredIds: excludeIds,
+        localMasteredIds: localMastered,
+        excludeIds: existingTodayIds,
         userId: user?.id,
         maxGrade: activeMaxGrade,
       });
@@ -429,6 +426,8 @@ export default function VocabPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!current || loading) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
       if (e.code === "Space" && !revealed) {
         e.preventDefault();
         setRevealed(true);

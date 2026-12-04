@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { LearningStage, SavedWord } from "@/types/learning";
 import { INITIAL_SAVED_WORDS } from "@/data/seed";
 import { createClient } from "@/lib/supabase/client";
@@ -104,6 +104,8 @@ function getTodayKey(): string {
 
 export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
+  const userRef = useRef<AuthUser | null>(null);
+  userRef.current = user;
   const [authLoading, setAuthLoading] = useState(true);
   const [uiLang, setUiLangState] = useState<UiLanguage>("zh");
   const manualUiLangChangeUserRef = useRef<string | null>(null);
@@ -332,11 +334,12 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const markModuleStarted = (key: StudyModuleKey) => {
+  const markModuleStarted = useCallback((key: StudyModuleKey) => {
+    const currentUser = userRef.current;
     setTodayStarted((prev) => {
       if (prev[key]) return prev;
       const next: DailyProgressState = { ...prev, [key]: true };
-      const storageKey = user ? `${LOCAL_STARTED_KEY}_${user.id}` : LOCAL_STARTED_KEY;
+      const storageKey = currentUser ? `${LOCAL_STARTED_KEY}_${currentUser.id}` : LOCAL_STARTED_KEY;
       try {
         localStorage.setItem(storageKey, JSON.stringify({ date: getTodayKey(), started: next }));
       } catch {
@@ -344,9 +347,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       }
       return next;
     });
-  };
+  }, []);
 
-  const updateModuleDone = (key: StudyModuleKey, done: boolean) => {
+  const updateModuleDone = useCallback((key: StudyModuleKey, done: boolean) => {
+    const currentUser = userRef.current;
     const prev = todayProgressRef.current;
     const prevCnt = Object.values(prev).filter(Boolean).length;
     const next: DailyProgressState = { ...prev, [key]: done };
@@ -366,8 +370,8 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       setStreakDays((s) => Math.max(0, s - 1));
     }
 
-    if (user) {
-      upsertModuleCompletion(user.id, next).then((res) => {
+    if (currentUser) {
+      upsertModuleCompletion(currentUser.id, next).then((res) => {
         if (typeof res.streakDays === "number") {
           setStreakDays(res.streakDays);
         }
@@ -379,7 +383,19 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         // ignore
       }
     }
-  };
+  }, []);
+
+  const setVocabDone = useCallback((d: boolean) => updateModuleDone("vocab", d), [updateModuleDone]);
+  const setGrammarDone = useCallback((d: boolean) => updateModuleDone("grammar", d), [updateModuleDone]);
+  const setReadingDone = useCallback((d: boolean) => updateModuleDone("reading", d), [updateModuleDone]);
+  const setListeningDone = useCallback((d: boolean) => updateModuleDone("listening", d), [updateModuleDone]);
+  const setSpeakingDone = useCallback((d: boolean) => updateModuleDone("speaking", d), [updateModuleDone]);
+
+  const setVocabStarted = useCallback(() => markModuleStarted("vocab"), [markModuleStarted]);
+  const setGrammarStarted = useCallback(() => markModuleStarted("grammar"), [markModuleStarted]);
+  const setReadingStarted = useCallback(() => markModuleStarted("reading"), [markModuleStarted]);
+  const setListeningStarted = useCallback(() => markModuleStarted("listening"), [markModuleStarted]);
+  const setSpeakingStarted = useCallback(() => markModuleStarted("speaking"), [markModuleStarted]);
 
   const addSavedWord = (item: SavedWord) => {
     if (savedWords.some((w) => w.word === item.word)) return false;
@@ -594,25 +610,25 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         addSavedWord,
         removeSavedWord,
         vocabDone: todayProgress.vocab,
-        setVocabDone: (d) => updateModuleDone("vocab", d),
+        setVocabDone,
         grammarDone: todayProgress.grammar,
-        setGrammarDone: (d) => updateModuleDone("grammar", d),
+        setGrammarDone,
         readingDone: todayProgress.reading,
-        setReadingDone: (d) => updateModuleDone("reading", d),
+        setReadingDone,
         listeningDone: todayProgress.listening,
-        setListeningDone: (d) => updateModuleDone("listening", d),
+        setListeningDone,
         speakingDone: todayProgress.speaking,
-        setSpeakingDone: (d) => updateModuleDone("speaking", d),
+        setSpeakingDone,
         vocabStarted: todayStarted.vocab,
-        setVocabStarted: () => markModuleStarted("vocab"),
+        setVocabStarted,
         grammarStarted: todayStarted.grammar,
-        setGrammarStarted: () => markModuleStarted("grammar"),
+        setGrammarStarted,
         readingStarted: todayStarted.reading,
-        setReadingStarted: () => markModuleStarted("reading"),
+        setReadingStarted,
         listeningStarted: todayStarted.listening,
-        setListeningStarted: () => markModuleStarted("listening"),
+        setListeningStarted,
         speakingStarted: todayStarted.speaking,
-        setSpeakingStarted: () => markModuleStarted("speaking"),
+        setSpeakingStarted,
         streakDays,
         heatmap14Days,
       }}

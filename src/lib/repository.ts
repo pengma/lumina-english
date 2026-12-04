@@ -112,6 +112,7 @@ export async function fetchVocabPoolForPractice(params: {
   dailyTarget: number;
   includeMastered: boolean;
   localMasteredIds: string[];
+  excludeIds?: string[];
   userId?: string | null;
 }): Promise<{
   words: VocabWord[];
@@ -121,6 +122,7 @@ export async function fetchVocabPoolForPractice(params: {
 }> {
   const supabase = createClient();
   const localSet = new Set(params.localMasteredIds);
+  const excludeSet = new Set(params.excludeIds ?? []);
   const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
 
   const filterLocal = () => {
@@ -132,7 +134,7 @@ export async function fetchVocabPoolForPractice(params: {
   if (!supabase) {
     const all = filterLocal();
     const masteredIds = all.filter((w) => localSet.has(w.id)).map((w) => w.id);
-    const pool = params.includeMastered ? all : all.filter((w) => !localSet.has(w.id));
+    const pool = all.filter((w) => !excludeSet.has(w.id) && (params.includeMastered || !localSet.has(w.id)));
     const copy = [...pool];
     for (let i = copy.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -201,9 +203,9 @@ export async function fetchVocabPoolForPractice(params: {
 
     const stageIdSet = new Set(allStageIds);
     const masteredIds = Array.from(masteredSet).filter((id) => stageIdSet.has(id));
-    const candidateIds = params.includeMastered
-      ? allStageIds
-      : allStageIds.filter((id) => !masteredSet.has(id));
+    const candidateIds = allStageIds.filter(
+      (id) => !excludeSet.has(id) && (params.includeMastered || !masteredSet.has(id))
+    );
 
     const shuffled = [...candidateIds];
     for (let i = shuffled.length - 1; i > 0; i--) {

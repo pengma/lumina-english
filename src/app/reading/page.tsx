@@ -579,7 +579,9 @@ export default function ReadingPage() {
     const dictWords = Object.keys(currentPassage.dictionary);
     const renderWords = (chunk: string, keyPrefix: string) => {
       if (dictWords.length === 0) return chunk;
-      const pattern = new RegExp(`\\b(${dictWords.join("|")})\\b`, "gi");
+      const escaped = dictWords.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).filter(Boolean);
+      if (escaped.length === 0) return chunk;
+      const pattern = new RegExp(`\\b(${escaped.join("|")})\\b`, "gi");
       const parts = chunk.split(pattern);
       return parts.map((part, idx) => {
         const lower = part.toLowerCase();
