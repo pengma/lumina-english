@@ -259,7 +259,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div
-              title="若中途中断打卡，连续学习天数将自动清零"
+              title="每日学完全部 5 个模块才累计 1 天；中途未登录或未学完不累计，也不清零"
               className="hidden items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-600 lg:inline-flex"
             >
               <span className={`h-2 w-2 rounded-full ${streakDays > 0 ? "bg-emerald-500" : "bg-gray-300"}`} />

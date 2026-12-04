@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { LearningStage, SavedWord } from "@/types/learning";
 import { INITIAL_SAVED_WORDS } from "@/data/seed";
 import { createClient } from "@/lib/supabase/client";
@@ -9,9 +9,12 @@ import {
   buildEmptyHeatmap14Days,
   deleteUserSavedWord,
   fetchUserSavedWords,
+  fetchUserStage,
   fetchUserStudyStats,
+  isValidLearningStage,
   upsertModuleCompletion,
   upsertUserSavedWord,
+  upsertUserStage,
   type DailyProgressState,
   type HeatmapDay,
   type StudyModuleKey,
@@ -65,6 +68,7 @@ interface LearningContextValue {
 const LOCAL_SAVED_KEY = "lumina_saved_words_v1";
 const LOCAL_DAILY_KEY = "lumina_daily_progress_v1";
 const LOCAL_STARTED_KEY = "lumina_daily_started_v1";
+const LOCAL_STAGE_KEY = "lumina_stage_v1";
 const LearningContext = createContext<LearningContextValue | null>(null);
 
 const EMPTY_TODAY: DailyProgressState = {
@@ -83,11 +87,13 @@ function getTodayKey(): string {
 export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [stage, setStage] = useState<LearningStage>("zhongkao");
+  const [stage, setStageState] = useState<LearningStage>("zhongkao");
+  const manualStageChangeUserRef = useRef<string | null>(null);
   const [xiaoxueGrade, setXiaoxueGradeState] = useState<XiaoxueGrade>(3);
   const [xiaoxueMaxGradeOverride, setXiaoxueMaxGradeOverrideState] = useState<XiaoxueGrade | null>(null);
   const [savedWords, setSavedWords] = useState<SavedWord[]>(INITIAL_SAVED_WORDS);
   const [todayProgress, setTodayProgress] = useState<DailyProgressState>(EMPTY_TODAY);
+  const todayProgressRef = useRef<DailyProgressState>(EMPTY_TODAY);
   const [todayStarted, setTodayStarted] = useState<DailyProgressState>(EMPTY_TODAY);
   const [streakDays, setStreakDays] = useState(0);
   const [heatmap14Days, setHeatmap14Days] = useState<HeatmapDay[]>(() => buildEmptyHeatmap14Days());
@@ -97,6 +103,12 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
 
     const loadGuestState = () => {
       try {
+        const cachedStage = localStorage.getItem(LOCAL_STAGE_KEY);
+        if (isValidLearningStage(cachedStage)) {
+          setStageState(cachedStage);
+        } else {
+          setStageState("zhongkao");
+        }
         const cachedWords = localStorage.getItem(LOCAL_SAVED_KEY);
         if (cachedWords) {
           const parsed = JSON.parse(cachedWords) as SavedWord[];
@@ -106,9 +118,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         if (cachedDaily) {
           const parsed = JSON.parse(cachedDaily) as { date?: string; progress?: DailyProgressState };
           if (parsed.date === getTodayKey() && parsed.progress) {
+            todayProgressRef.current = parsed.progress;
             setTodayProgress(parsed.progress);
             const cnt = Object.values(parsed.progress).filter(Boolean).length;
-            setStreakDays(cnt > 0 ? 1 : 0);
+            setStreakDays(cnt >= 5 ? 1 : 0);
             setHeatmap14Days((prev) =>
               prev.map((d, i) => (i === prev.length - 1 ? { ...d, count: cnt } : d))
             );
@@ -145,6 +158,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         });
 
         try {
+          const cachedUserStage = localStorage.getItem(`${LOCAL_STAGE_KEY}_${u.id}`);
+          if (isValidLearningStage(cachedUserStage) && manualStageChangeUserRef.current !== u.id) {
+            setStageState(cachedUserStage);
+          }
           const rawStarted = localStorage.getItem(`${LOCAL_STARTED_KEY}_${u.id}`);
           if (rawStarted) {
             const parsed = JSON.parse(rawStarted) as { date?: string; started?: DailyProgressState };
@@ -160,19 +177,30 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           setTodayStarted(EMPTY_TODAY);
         }
 
-        const [remoteWords, remoteStats] = await Promise.all([
+        const [remoteWords, remoteStats, remoteStage] = await Promise.all([
           fetchUserSavedWords(u.id),
           fetchUserStudyStats(u.id),
+          fetchUserStage(u.id),
         ]);
 
         if (active && remoteWords) setSavedWords(remoteWords);
         if (active && remoteStats) {
+          todayProgressRef.current = remoteStats.today;
           setTodayProgress(remoteStats.today);
           setStreakDays(remoteStats.streakDays);
           setHeatmap14Days(remoteStats.heatmap14Days);
         }
+        if (active && remoteStage && manualStageChangeUserRef.current !== u.id) {
+          setStageState(remoteStage);
+          try {
+            localStorage.setItem(`${LOCAL_STAGE_KEY}_${u.id}`, remoteStage);
+          } catch {
+            // ignore
+          }
+        }
       } else {
         setUser(null);
+        todayProgressRef.current = EMPTY_TODAY;
         setTodayProgress(EMPTY_TODAY);
         setTodayStarted(EMPTY_TODAY);
         setStreakDays(0);
@@ -211,29 +239,38 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateModuleDone = (key: StudyModuleKey, done: boolean) => {
-    setTodayProgress((prev) => {
-      const next: DailyProgressState = { ...prev, [key]: done };
-      const cnt = Object.values(next).filter(Boolean).length;
-      const todayStr = getTodayKey();
+    const prev = todayProgressRef.current;
+    const prevCnt = Object.values(prev).filter(Boolean).length;
+    const next: DailyProgressState = { ...prev, [key]: done };
+    const cnt = Object.values(next).filter(Boolean).length;
+    const todayStr = getTodayKey();
 
-      setHeatmap14Days((hPrev) =>
-        hPrev.map((d) => (d.date === todayStr ? { ...d, count: cnt } : d))
-      );
-      if (cnt > 0) {
-        setStreakDays((s) => (s === 0 ? 1 : s));
-      }
+    todayProgressRef.current = next;
+    setTodayProgress(next);
 
-      if (user) {
-        upsertModuleCompletion(user.id, next);
-      } else {
-        try {
-          localStorage.setItem(LOCAL_DAILY_KEY, JSON.stringify({ date: todayStr, progress: next }));
-        } catch {
-          // ignore
+    setHeatmap14Days((hPrev) =>
+      hPrev.map((d) => (d.date === todayStr ? { ...d, count: cnt } : d))
+    );
+
+    if (prevCnt < 5 && cnt === 5) {
+      setStreakDays((s) => s + 1);
+    } else if (prevCnt === 5 && cnt < 5) {
+      setStreakDays((s) => Math.max(0, s - 1));
+    }
+
+    if (user) {
+      upsertModuleCompletion(user.id, next).then((res) => {
+        if (typeof res.streakDays === "number") {
+          setStreakDays(res.streakDays);
         }
+      });
+    } else {
+      try {
+        localStorage.setItem(LOCAL_DAILY_KEY, JSON.stringify({ date: todayStr, progress: next }));
+      } catch {
+        // ignore
       }
-      return next;
-    });
+    }
   };
 
   const addSavedWord = (item: SavedWord) => {
@@ -271,12 +308,33 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     setUser((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));
   };
 
+  const setStage = (nextStage: LearningStage) => {
+    setStageState(nextStage);
+    if (user) {
+      manualStageChangeUserRef.current = user.id;
+      try {
+        localStorage.setItem(`${LOCAL_STAGE_KEY}_${user.id}`, nextStage);
+      } catch {
+        // ignore
+      }
+      upsertUserStage(user.id, nextStage);
+    } else {
+      try {
+        localStorage.setItem(LOCAL_STAGE_KEY, nextStage);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const signOut = async () => {
     const supabase = createClient();
     if (supabase) {
       await supabase.auth.signOut();
     }
+    manualStageChangeUserRef.current = null;
     setUser(null);
+    setStageState("zhongkao");
   };
 
   useEffect(() => {

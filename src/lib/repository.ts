@@ -410,17 +410,24 @@ export async function fetchUserStudyStats(userId: string): Promise<UserStudyStat
     startDate.setDate(startDate.getDate() - 30);
     const startStr = getLocalDateString(startDate);
 
-    const { data, error } = await supabase
-      .from("daily_study_logs")
-      .select("study_date, vocab_done, grammar_done, reading_done, listening_done, speaking_done, completed_count")
-      .eq("user_id", userId)
-      .gte("study_date", startStr)
-      .order("study_date", { ascending: false });
+    const [logsRes, fullDaysRes] = await Promise.all([
+      supabase
+        .from("daily_study_logs")
+        .select("study_date, vocab_done, grammar_done, reading_done, listening_done, speaking_done, completed_count")
+        .eq("user_id", userId)
+        .gte("study_date", startStr)
+        .order("study_date", { ascending: false }),
+      supabase
+        .from("daily_study_logs")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .gte("completed_count", 5),
+    ]);
 
-    if (error || !data) return null;
+    if (logsRes.error || !logsRes.data) return null;
 
-    const byDate = new Map<string, (typeof data)[number]>();
-    for (const row of data) {
+    const byDate = new Map<string, (typeof logsRes.data)[number]>();
+    for (const row of logsRes.data) {
       byDate.set(row.study_date, row);
     }
 
@@ -433,21 +440,9 @@ export async function fetchUserStudyStats(userId: string): Promise<UserStudyStat
       speaking: Boolean(todayRow?.speaking_done),
     };
 
-    let streakDays = 0;
-    const cursor = new Date();
-    if (!todayRow || (todayRow.completed_count ?? 0) === 0) {
-      cursor.setDate(cursor.getDate() - 1);
-    }
-    for (let i = 0; i < 31; i++) {
-      const key = getLocalDateString(cursor);
-      const row = byDate.get(key);
-      if (row && (row.completed_count ?? 0) > 0) {
-        streakDays++;
-        cursor.setDate(cursor.getDate() - 1);
-      } else {
-        break;
-      }
-    }
+    // 累计全勤学习天数：历史所有完成全部 5 个模块（completed_count >= 5）的天数总和
+    // 中途未登录或未全部学完的日子不累计、也不清零
+    const streakDays = !fullDaysRes.error && typeof fullDaysRes.count === "number" ? fullDaysRes.count : 0;
 
     const heatmap14Days = buildEmptyHeatmap14Days().map((d) => ({
       date: d.date,
@@ -463,9 +458,9 @@ export async function fetchUserStudyStats(userId: string): Promise<UserStudyStat
 export async function upsertModuleCompletion(
   userId: string,
   nextToday: DailyProgressState
-): Promise<boolean> {
+): Promise<{ ok: boolean; streakDays?: number }> {
   const supabase = createClient();
-  if (!supabase) return false;
+  if (!supabase) return { ok: false };
 
   try {
     const todayStr = getLocalDateString();
@@ -486,16 +481,37 @@ export async function upsertModuleCompletion(
       { onConflict: "user_id,study_date" }
     );
 
-    if (!error && completedCount > 0) {
-      await supabase
-        .from("profiles")
-        .update({ last_study_date: todayStr, updated_at: new Date().toISOString() })
-        .eq("id", userId);
+    if (error) return { ok: false };
+
+    const { count: fullDaysCount, error: countErr } = await supabase
+      .from("daily_study_logs")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .gte("completed_count", 5);
+
+    const streakDays = !countErr && typeof fullDaysCount === "number" ? fullDaysCount : undefined;
+
+    const profilePatch: {
+      id: string;
+      updated_at: string;
+      last_study_date?: string;
+      streak_days?: number;
+    } = {
+      id: userId,
+      updated_at: new Date().toISOString(),
+    };
+    if (completedCount > 0) {
+      profilePatch.last_study_date = todayStr;
+    }
+    if (typeof streakDays === "number") {
+      profilePatch.streak_days = streakDays;
     }
 
-    return !error;
+    await supabase.from("profiles").upsert(profilePatch, { onConflict: "id" });
+
+    return { ok: true, streakDays };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 
@@ -1375,6 +1391,53 @@ export async function deleteWrongQuestion(userId: string, id: string): Promise<b
       .delete()
       .eq("id", id)
       .eq("user_id", userId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+const VALID_STAGES: LearningStage[] = ["xiaoxue", "zhongkao", "gaokao", "ielts"];
+
+export function isValidLearningStage(val: unknown): val is LearningStage {
+  return typeof val === "string" && VALID_STAGES.includes(val as LearningStage);
+}
+
+/**
+ * 读取用户云端保存的当前学段（小学 / 初中 / 高中 / 雅思）
+ */
+export async function fetchUserStage(userId: string): Promise<LearningStage | null> {
+  const supabase = createClient();
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("current_stage")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return isValidLearningStage(data.current_stage) ? data.current_stage : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 保存用户切换的学段到云端 profiles.current_stage，实现跨端跨设备记忆
+ */
+export async function upsertUserStage(userId: string, stage: LearningStage): Promise<boolean> {
+  const supabase = createClient();
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.from("profiles").upsert(
+      {
+        id: userId,
+        current_stage: stage,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
     return !error;
   } catch {
     return false;
