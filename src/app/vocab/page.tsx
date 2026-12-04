@@ -119,7 +119,6 @@ export default function VocabPage() {
 
   const [dailyTarget, setDailyTarget] = useState(30);
   const [includeMastered, setIncludeMastered] = useState(false);
-  const [prefsLoaded, setPrefsLoaded] = useState(false);
 
   const [queue, setQueue] = useState<VocabWord[]>([]);
   const [todayStudiedIds, setTodayStudiedIds] = useState<string[]>([]);
@@ -132,13 +131,6 @@ export default function VocabPage() {
   const [accent, setAccent] = useState<"en-US" | "en-GB">("en-US");
   const [notice, setNotice] = useState("");
   const [enDefinitions, setEnDefinitions] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    const prefs = getModulePrefs("vocab", 30, user?.id);
-    setDailyTarget(prefs.dailyTarget);
-    setIncludeMastered(prefs.includeMastered);
-    setPrefsLoaded(true);
-  }, [user?.id]);
 
   // 仅在首次进入、点击「换一批」或切换「包含已学单词」时向数据库抽取剩余所需词量
   const drawRemainingBatch = useCallback(
@@ -200,12 +192,17 @@ export default function VocabPage() {
 
   // 初始化或切换学段时：优先秒开当天已缓存的进度和词卡队列，不重复抽词、不清零
   useEffect(() => {
-    if (!prefsLoaded) return;
+    const prefs = getModulePrefs("vocab", 30, user?.id);
+    const target = prefs.dailyTarget;
+    const includeOld = prefs.includeMastered;
+    setDailyTarget(target);
+    setIncludeMastered(includeOld);
+
     const cached = readCachedSession(user?.id, stage, activeMaxGrade);
-    if (cached && cached.includeMastered === includeMastered) {
+    if (cached && cached.includeMastered === includeOld) {
       const doneToday = cached.todayStudiedIds ?? [];
       if (doneToday.length > 0) setVocabStarted();
-      const needCount = Math.max(0, dailyTarget - doneToday.length);
+      const needCount = Math.max(0, target - doneToday.length);
       // 若今日目标还未达成且缓存队列刚好够或还有词，直接秒级恢复
       if (needCount === 0 || cached.queue.length >= needCount || cached.queue.length > 0) {
         const slicedQueue = needCount === 0 ? [] : cached.queue.slice(0, needCount);
@@ -238,10 +235,10 @@ export default function VocabPage() {
             setMasteredIds(mergedIds);
             const mergedSet = new Set(mergedIds);
             const nextQueue =
-              !includeMastered && mergedIds.length > 0
+              !includeOld && mergedIds.length > 0
                 ? slicedQueue.filter((w) => !mergedSet.has(w.id))
                 : slicedQueue;
-            if (!includeMastered && mergedIds.length > 0) {
+            if (!includeOld && mergedIds.length > 0) {
               setQueue(nextQueue);
             }
             writeCachedSession(
@@ -249,7 +246,7 @@ export default function VocabPage() {
               {
                 date: getTodayDateStr(),
                 stage,
-                includeMastered,
+                includeMastered: includeOld,
                 queue: nextQueue,
                 todayStudiedIds: doneToday,
                 totalCount: cached.totalCount,
@@ -266,8 +263,8 @@ export default function VocabPage() {
 
     const doneToday = cached?.todayStudiedIds ?? [];
     setTodayStudiedIds(doneToday);
-    drawRemainingBatch(dailyTarget, includeMastered, doneToday);
-  }, [prefsLoaded, stage, user?.id, includeMastered, dailyTarget, activeMaxGrade, drawRemainingBatch, setVocabStarted]);
+    drawRemainingBatch(target, includeOld, doneToday);
+  }, [stage, user?.id, activeMaxGrade, drawRemainingBatch, setVocabStarted]);
 
   const handleTargetChange = (val: number) => {
     setDailyTarget(val);
@@ -304,6 +301,11 @@ export default function VocabPage() {
   };
 
   const handleResetAll = async () => {
+    try {
+      localStorage.removeItem(getSessionKey(user?.id, stage, activeMaxGrade));
+    } catch {
+      // ignore
+    }
     resetMasteredIds("vocab", user?.id, stage);
     if (user && masteredIds.length > 0) {
       await resetStageVocabProgress(user.id, masteredIds);

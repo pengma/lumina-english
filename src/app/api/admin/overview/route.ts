@@ -86,7 +86,8 @@ export async function GET(req: Request) {
   // 2. 拉取 profiles 补充显示名称
   const { data: profilesData } = await admin
     .from("profiles")
-    .select("id, display_name, created_at");
+    .select("id, display_name, created_at")
+    .limit(10000);
 
   const profileMap = new Map<string, { display_name?: string | null; created_at?: string }>();
   for (const p of profilesData ?? []) {
@@ -117,7 +118,9 @@ export async function GET(req: Request) {
   // 3. 拉取每日打卡数据并按日期聚合用户完成明细
   const { data: logsData, error: logsErr } = await admin
     .from("daily_study_logs")
-    .select("study_date, user_id, vocab_done, grammar_done, reading_done, listening_done, speaking_done");
+    .select("study_date, user_id, vocab_done, grammar_done, reading_done, listening_done, speaking_done")
+    .order("study_date", { ascending: false })
+    .limit(10000);
 
   if (logsErr) {
     return NextResponse.json({ error: logsErr.message }, { status: 500 });

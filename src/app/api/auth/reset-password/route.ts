@@ -28,18 +28,21 @@ export async function POST(req: Request) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // 通过 profiles 精确查找用户（不区分大小写）
+  // 通过 profiles 精确查找用户（不区分大小写，转义 LIKE 通配符防止 _ / % 匹配他人账号）
+  const escapedName = cleanName.replace(/[\\%_]/g, "\\$&");
   const { data: profileRows, error: profileErr } = await admin
     .from("profiles")
     .select("id, display_name")
-    .ilike("display_name", cleanName)
-    .limit(1);
+    .ilike("display_name", escapedName)
+    .limit(5);
 
   if (profileErr) {
     return NextResponse.json({ error: profileErr.message }, { status: 500 });
   }
 
-  const profile = profileRows?.[0];
+  const profile = (profileRows ?? []).find(
+    (p) => (p.display_name || "").trim().toLowerCase() === cleanName.toLowerCase()
+  );
   if (!profile) {
     return NextResponse.json({ error: `未找到用户名为「${cleanName}」的账号` }, { status: 404 });
   }
@@ -96,6 +99,10 @@ export async function POST(req: Request) {
 
   const { error: updateErr } = await admin.auth.admin.updateUserById(profile.id, {
     password: newPwd,
+    user_metadata: {
+      ...(authData.user.user_metadata ?? {}),
+      must_change_password: false,
+    },
   });
 
   if (updateErr) {

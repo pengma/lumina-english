@@ -60,13 +60,17 @@ export async function POST(req: Request) {
   });
 
   // 显式检查 profiles 表中是否已有同名（不区分大小写）用户
+  const escapedName = cleanName.replace(/[\\%_]/g, "\\$&");
   const { data: existingProfile } = await admin
     .from("profiles")
     .select("id, display_name")
-    .ilike("display_name", cleanName)
-    .limit(1);
+    .ilike("display_name", escapedName)
+    .limit(5);
 
-  if (existingProfile && existingProfile.length > 0) {
+  const exactMatch = (existingProfile || []).some(
+    (p) => (p.display_name || "").trim().toLowerCase() === cleanName.toLowerCase()
+  );
+  if (exactMatch) {
     return NextResponse.json(
       { error: `用户名「${cleanName}」已被注册，请更换其他用户名` },
       { status: 409 }

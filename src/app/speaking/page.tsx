@@ -169,6 +169,16 @@ export default function SpeakingPage() {
       ]);
       setSpeakingDone(true);
       speak(data.reply);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "ai",
+          text: isEn
+            ? "Network error: unable to reach the AI speaking partner. Please try again."
+            : "网络异常：暂时无法连接 AI 口语伙伴，请稍后重试。",
+        },
+      ]);
     } finally {
       setSending(false);
     }

@@ -92,7 +92,7 @@ function formatTranslateProvider(provider?: string, isEn?: boolean): string | nu
 }
 
 export default function ReadingPage() {
-  const { user, stage, uiLang, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
+  const { user, stage, uiLang, activeXiaoxueGrade, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
   const isEn = uiLang === "en";
 
   const [totalCount, setTotalCount] = useState(1);
@@ -455,7 +455,12 @@ export default function ReadingPage() {
       const res = await fetch("/api/ai/generate-reading", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stage, topic: aiTopic, count: dailyTarget }),
+        body: JSON.stringify({
+          stage,
+          topic: aiTopic,
+          count: dailyTarget,
+          maxGrade: stage === "xiaoxue" ? activeXiaoxueGrade : undefined,
+        }),
       });
       const data = await res.json();
       const generated: ReadingPassage[] = Array.isArray(data.passages)

@@ -19,15 +19,20 @@ export async function POST(req: Request) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const escapedName = cleanName.replace(/[\\%_]/g, "\\$&");
   const { data: profileRows, error } = await admin
     .from("profiles")
-    .select("id")
-    .ilike("display_name", cleanName)
-    .limit(1);
+    .select("id, display_name")
+    .ilike("display_name", escapedName)
+    .limit(5);
 
   if (error) {
     return NextResponse.json({ exists: null, error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ exists: Boolean(profileRows && profileRows.length > 0) });
+  const exactExists = (profileRows ?? []).some(
+    (p) => (p.display_name || "").trim().toLowerCase() === cleanName.toLowerCase()
+  );
+
+  return NextResponse.json({ exists: exactExists });
 }

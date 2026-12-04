@@ -533,6 +533,29 @@ export default function GrammarPage() {
                 : `已优先恢复上次未完成的 AI 题目（第 ${safeIdx + 1}/${draft.questions.length} 题），帮你节省 Token`
             );
             setShowAiGen(true);
+            writeCachedGrammarSession(
+              user?.id,
+              {
+                date: getTodayDateStr(),
+                stage,
+                category: selectedCategory,
+                dailyTarget,
+                includeMastered,
+                questions: draft.questions,
+                index: safeIdx,
+                selected: null,
+                checked: false,
+                score: draft.score || 0,
+                finished: false,
+                categories,
+                totalCount,
+                masteredIds,
+                masteredCount,
+                isAiMode: true,
+                aiModelName: draft.model || null,
+              },
+              activeMaxGrade
+            );
             return;
           }
         }
@@ -577,6 +600,29 @@ export default function GrammarPage() {
       setAiNote(null);
       setShowAiGen(false);
       setHasSavedAiDraft(true);
+      writeCachedGrammarSession(
+        user?.id,
+        {
+          date: getTodayDateStr(),
+          stage,
+          category: selectedCategory,
+          dailyTarget,
+          includeMastered,
+          questions: data.questions,
+          index: 0,
+          selected: null,
+          checked: false,
+          score: 0,
+          finished: false,
+          categories,
+          totalCount,
+          masteredIds,
+          masteredCount,
+          isAiMode: true,
+          aiModelName: data.model || null,
+        },
+        activeMaxGrade
+      );
       try {
         localStorage.setItem(
           aiDraftKey,
