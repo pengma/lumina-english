@@ -234,14 +234,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Column */}
       <div className="flex w-full min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/80 bg-white/90 px-2.5 backdrop-blur-md sm:gap-2 sm:px-4 md:px-6">
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm">
-            <span className="hidden sm:inline">Lumina</span>
-            <span className="hidden sm:inline">/</span>
-            <strong className="truncate font-semibold text-slate-900">{pageTitle}</strong>
+          <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm md:gap-4">
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <span className="hidden sm:inline">Lumina</span>
+              <span className="hidden sm:inline">/</span>
+              <strong className="truncate font-semibold text-slate-900">{pageTitle}</strong>
+            </div>
+
+            <div className="hidden shrink-0 rounded-full border border-slate-200/80 bg-slate-100/80 p-0.5 md:inline-flex">
+              {(["xiaoxue", "zhongkao", "gaokao", "ielts"] as LearningStage[]).map((key) => (
+                <button
+                  key={key}
+                  onClick={() => setStage(key)}
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                    stage === key
+                      ? "bg-white text-indigo-700 shadow-sm"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  {STAGE_CONFIG[key].label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
-            <div className="inline-flex rounded-full border border-slate-200/80 bg-slate-100/80 p-0.5">
+            <div className="inline-flex rounded-full border border-slate-200/80 bg-slate-100/80 p-0.5 md:hidden">
               {(["xiaoxue", "zhongkao", "gaokao", "ielts"] as LearningStage[]).map((key) => (
                 <button
                   key={key}

@@ -3,6 +3,15 @@ export type XiaoxueScopeGrade = XiaoxueGrade | "all";
 
 export const XIAOXUE_GRADES: XiaoxueGrade[] = [1, 2, 3, 4, 5, 6];
 
+export const XIAOXUE_GRADE_LABELS: Record<XiaoxueGrade, string> = {
+  1: "一年级",
+  2: "二年级",
+  3: "三年级",
+  4: "四年级",
+  5: "五年级",
+  6: "六年级",
+};
+
 /**
  * 根据学生所在年级计算默认可见题库上限：
  * 1年级 -> 1-2年级

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLearning } from "@/context/LearningContext";
-import { XIAOXUE_GRADES, type XiaoxueGrade } from "@/lib/xiaoxue-grade";
+import { XIAOXUE_GRADES, XIAOXUE_GRADE_LABELS, type XiaoxueGrade } from "@/lib/xiaoxue-grade";
 
 export function XiaoxueGradeControl({
   compact = false,
@@ -37,7 +37,7 @@ export function XiaoxueGradeControl({
         >
           {XIAOXUE_GRADES.map((g) => (
             <option key={g} value={g}>
-              {g} 年级
+              {XIAOXUE_GRADE_LABELS[g]}
             </option>
           ))}
         </select>
@@ -61,7 +61,7 @@ export function XiaoxueGradeControl({
         >
           {XIAOXUE_GRADES.map((g) => (
             <option key={g} value={String(g)}>
-              {g} 年级
+              {XIAOXUE_GRADE_LABELS[g]}
             </option>
           ))}
           <option value="all">全部</option>
@@ -72,7 +72,7 @@ export function XiaoxueGradeControl({
         <span className="w-full text-[11px] text-indigo-700/80 sm:ml-auto sm:w-auto">
           当前显示{" "}
           <strong>
-            {xiaoxueScopeGrade === "all" ? "全部（1-6年级）" : `${xiaoxueScopeGrade} 年级`}
+            {xiaoxueScopeGrade === "all" ? "全部年级" : XIAOXUE_GRADE_LABELS[xiaoxueScopeGrade]}
           </strong>{" "}
           单词与题目
         </span>

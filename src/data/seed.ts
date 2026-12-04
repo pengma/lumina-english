@@ -3,7 +3,7 @@ import type { LearningStage, ReadingPassage, SavedWord, StageMeta, VocabWord } f
 export const STAGE_CONFIG: Record<LearningStage, StageMeta> = {
   xiaoxue: {
     id: "xiaoxue",
-    label: "小学（1-6年级）",
+    label: "小学",
     subtitle: "当前目标：西安小学（陕旅版/课标）1-6年级核心词汇 + 基础语法与听说读写",
     radarLabel: "小学课标",
     vocabBadge: "小学词汇",
