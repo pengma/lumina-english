@@ -10,14 +10,14 @@ export const STAGE_CONFIG: Record<LearningStage, StageMeta> = {
   },
   zhongkao: {
     id: "zhongkao",
-    label: "初中（中考）",
+    label: "初中",
     subtitle: "当前目标：初中 1987 核心词巩固 + 阅读细节定位训练",
     radarLabel: "中考标准",
     vocabBadge: "初中词汇",
   },
   gaokao: {
     id: "gaokao",
-    label: "高中（高考）",
+    label: "高中",
     subtitle: "当前目标：高中进阶 1924 词熟词生义 + 长难句语篇逻辑训练",
     radarLabel: "高中课标",
     vocabBadge: "高中词汇",

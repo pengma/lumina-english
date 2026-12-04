@@ -203,17 +203,17 @@ export default function SpeakingPage() {
   };
 
   return (
-    <div className="grid h-full lg:grid-cols-[280px_1fr]">
+    <div className="flex min-h-full flex-col lg:grid lg:h-full lg:grid-cols-[280px_1fr]">
       {/* Left: Scenario Picker */}
-      <aside className="border-r border-gray-200 bg-[#f7f7f8] p-5">
+      <aside className="shrink-0 border-b border-gray-200 bg-[#f7f7f8] p-4 sm:p-5 lg:overflow-y-auto lg:border-r lg:border-b-0">
         <Link
           href="/"
-          className="mb-4 inline-block rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          className="mb-3 inline-block rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 lg:mb-4"
         >
           ← 返回首页
         </Link>
         <h2 className="mb-1 text-sm font-semibold text-gray-900">选择情景对话</h2>
-        <p className="mb-4 text-xs text-gray-500">支持固定情景、自由话题与自定义场景</p>
+        <p className="mb-3 text-xs text-gray-500 lg:mb-4">支持固定情景、自由话题与自定义场景</p>
 
         <div className="mb-3 rounded-xl border border-indigo-200 bg-white p-3 shadow-sm">
           <button
@@ -246,12 +246,12 @@ export default function SpeakingPage() {
           </div>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="flex gap-2.5 overflow-x-auto pb-1 lg:block lg:space-y-2.5 lg:overflow-visible lg:pb-0">
           {SPEAKING_SCENARIOS.map((sc) => (
             <button
               key={sc.id}
               onClick={() => switchScenario(sc.id)}
-              className={`w-full rounded-xl border p-3.5 text-left transition ${
+              className={`w-56 shrink-0 rounded-xl border p-3 text-left transition sm:w-64 lg:w-full lg:p-3.5 ${
                 sc.id === scenario.id
                   ? "border-indigo-500 bg-white shadow-sm"
                   : "border-gray-200 bg-white/70 hover:bg-white"
@@ -261,15 +261,15 @@ export default function SpeakingPage() {
                 {sc.stage === "xiaoxue" ? "小学口语" : sc.stage === "ielts" ? "雅思口语" : "中考听说"}
               </span>
               <div className="mt-1.5 text-xs font-semibold text-gray-900">{sc.title}</div>
-              <p className="mt-1 text-[11px] leading-relaxed text-gray-500">{sc.description}</p>
+              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-gray-500 lg:line-clamp-none">{sc.description}</p>
             </button>
           ))}
         </div>
       </aside>
 
       {/* Right: Chat Area */}
-      <section className="flex h-full flex-col bg-white">
-        <div className="flex items-center justify-between gap-3 border-b border-gray-200 px-6 py-4">
+      <section className="flex min-h-[60dvh] flex-1 flex-col bg-white lg:h-full lg:min-h-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <div className="text-xs font-medium text-indigo-600">
               {isFreeMode ? "AI 自由英语对话伙伴" : scenario.role}
@@ -285,7 +285,7 @@ export default function SpeakingPage() {
           )}
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-6">
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
           {messages.map((m, i) => (
             <div key={i} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
               <div
@@ -336,7 +336,7 @@ export default function SpeakingPage() {
         </div>
 
         {/* Quick Hints & Input */}
-        <div className="border-t border-gray-200 bg-[#f7f7f8] px-6 py-4">
+        <div className="border-t border-gray-200 bg-[#f7f7f8] px-4 py-3 sm:px-6 sm:py-4">
           {!isFreeMode && (
             <div className="mb-2.5 flex flex-wrap gap-1.5">
               {scenario.hints.map((h, idx) => (

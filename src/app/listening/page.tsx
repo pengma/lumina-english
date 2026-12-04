@@ -489,7 +489,7 @@ export default function ListeningPage() {
                     isPlaying ? "border-indigo-400 bg-indigo-50/30" : "border-gray-200 bg-white"
                   }`}
                 >
-                  <div className="mb-2.5 flex items-center justify-between">
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-gray-500">
                       第 {lineIdx + 1} 句 · {line.speaker}
                     </span>
@@ -559,7 +559,7 @@ export default function ListeningPage() {
             })}
           </div>
 
-          <div className="mt-6 flex items-center justify-between">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-gray-500">
               {verified && (
                 <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
