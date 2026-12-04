@@ -174,8 +174,19 @@ function speakWithBrowserTTS(
   }
 
   const synth = window.speechSynthesis;
-  const isSingleWord = !text.trim().includes(" ");
-  const normalizedText = isSingleWord || /[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`;
+  const pronounced = text
+    .trim()
+    .replace(/\bXi['’\s-]?an\b/gi, "Shee-ahn")
+    .replace(/\bShaanxi\b/gi, "Shahn-shee")
+    .replace(/\bQinling\b/gi, "Chin-ling")
+    .replace(/\bQingdao\b/gi, "Ching-dow")
+    .replace(/\bChongqing\b/gi, "Chong-ching")
+    .replace(/\bSuzhou\b/gi, "Soo-joh")
+    .replace(/\bHangzhou\b/gi, "Hahng-joh")
+    .replace(/\bGuangzhou\b/gi, "Gwahng-joh")
+    .replace(/\bShenzhen\b/gi, "Shun-jen");
+  const isSingleWord = !pronounced.includes(" ");
+  const normalizedText = isSingleWord || /[.!?]$/.test(pronounced) ? pronounced : `${pronounced}.`;
   const chunks = isSingleWord
     ? [normalizedText]
     : normalizedText.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
@@ -282,15 +293,21 @@ function speakWithBrowserTTS(
   }
 }
 
-export function prefetchEnglish(text: string, accent: EnglishAccent = "en-US") {
+export function prefetchEnglish(
+  text: string,
+  accent: EnglishAccent = "en-US",
+  options?: { sentenceMode?: boolean }
+) {
   if (typeof window === "undefined") return;
   const clean = text.trim();
   if (!clean || clean.length > 300) return;
 
-  const cacheKey = `${accent}::${clean}`;
+  const modeTag = options?.sentenceMode ? "sentence" : "auto";
+  const cacheKey = `${accent}::${modeTag}::${clean}`;
   if (ttsBlobCache.has(cacheKey)) return;
 
-  fetch(`/api/tts?v=3&text=${encodeURIComponent(clean)}&accent=${accent}`)
+  const modeParam = options?.sentenceMode ? "&mode=sentence" : "";
+  fetch(`/api/tts?v=4&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}`)
     .then(async (res) => {
       if (!res.ok) return;
       const blob = await res.blob();
@@ -313,7 +330,7 @@ export function prefetchEnglish(text: string, accent: EnglishAccent = "en-US") {
 export function speakEnglish(
   text: string,
   accent: EnglishAccent = "en-US",
-  options?: { rate?: number; onEnd?: () => void; preferBrowser?: boolean }
+  options?: { rate?: number; onEnd?: () => void; preferBrowser?: boolean; sentenceMode?: boolean }
 ) {
   if (typeof window === "undefined") return;
   const clean = text.trim();
@@ -328,7 +345,8 @@ export function speakEnglish(
   }
 
   if (clean.length <= 300) {
-    const cacheKey = `${accent}::${clean}`;
+    const modeTag = options?.sentenceMode ? "sentence" : "auto";
+    const cacheKey = `${accent}::${modeTag}::${clean}`;
     const playBlobUrl = (blobUrl: string) => {
       if (gen !== playbackGeneration) return;
       const audio = new Audio(blobUrl);
@@ -365,9 +383,10 @@ export function speakEnglish(
 
     const controller = new AbortController();
     activeAbort = controller;
-    const timeout = setTimeout(() => controller.abort(), 3000);
+    const timeout = setTimeout(() => controller.abort(), 5000);
 
-    fetch(`/api/tts?v=3&text=${encodeURIComponent(clean)}&accent=${accent}`, {
+    const modeParam = options?.sentenceMode ? "&mode=sentence" : "";
+    fetch(`/api/tts?v=4&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}`, {
       signal: controller.signal,
     })
       .then(async (res) => {

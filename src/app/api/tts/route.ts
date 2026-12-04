@@ -108,14 +108,30 @@ async function fetchVolcengineTTS(text: string, accent: "en-US" | "en-GB"): Prom
   }
 }
 
+function normalizeChineseProperNounsForTTS(raw: string): string {
+  return raw
+    .replace(/\bXi['’\s-]?an\b/gi, "Shee-ahn")
+    .replace(/\bShaanxi\b/gi, "Shahn-shee")
+    .replace(/\bQinling\b/gi, "Chin-ling")
+    .replace(/\bQingdao\b/gi, "Ching-dow")
+    .replace(/\bChongqing\b/gi, "Chong-ching")
+    .replace(/\bSuzhou\b/gi, "Soo-joh")
+    .replace(/\bHangzhou\b/gi, "Hahng-joh")
+    .replace(/\bGuangzhou\b/gi, "Gwahng-joh")
+    .replace(/\bShenzhen\b/gi, "Shun-jen");
+}
+
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const text = (searchParams.get("text") || "").trim();
+  const rawText = (searchParams.get("text") || "").trim();
   const accent = searchParams.get("accent") === "en-GB" ? "en-GB" : "en-US";
+  const mode = searchParams.get("mode") || "";
 
-  if (!text || text.length > 300) {
+  if (!rawText || rawText.length > 300) {
     return NextResponse.json({ error: "Invalid text length" }, { status: 400 });
   }
+
+  const text = normalizeChineseProperNounsForTTS(rawText);
 
   // 1. 若已配置火山引擎豆包语音合成（TTS），优先使用豆包自然语音
   const volcBuf = await fetchVolcengineTTS(text, accent);
@@ -141,7 +157,9 @@ export async function GET(req: Request) {
     });
   }
 
-  const ttsText = text.includes(" ") ? `, ${text}` : text;
+  // 句子模式或带句末标点的短句（如 "Hello!"）统一加前置逗号，强制走同一套句子合成音色，避免与单词词典录音串音
+  const isSentence = mode === "sentence" || text.includes(" ") || /[.!?]/.test(text);
+  const ttsText = isSentence ? `, ${text}` : text;
   const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(ttsText)}&type=${
     accent === "en-GB" ? "1" : "2"
   }`;

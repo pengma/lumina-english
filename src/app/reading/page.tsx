@@ -363,12 +363,23 @@ export default function ReadingPage() {
 
     const chunks: Array<{ paraId: string; text: string }> = [];
     for (const para of passage.paragraphs) {
-      const sentences = para.text
+      const rawSentences = para.text
         .split(/(?<=[.!?])\s+/)
         .map((s) => s.trim())
         .filter(Boolean);
+
+      // 合并过短的开头/感叹句（如 "Hello!"）与下一句，保证同一段语气连贯、音色一致
+      const sentences: string[] = [];
+      for (const s of rawSentences) {
+        if (sentences.length > 0 && sentences[sentences.length - 1].length < 32 && sentences[sentences.length - 1].length + s.length + 1 <= 220) {
+          sentences[sentences.length - 1] = `${sentences[sentences.length - 1]} ${s}`;
+        } else {
+          sentences.push(s);
+        }
+      }
+
       for (const s of sentences) {
-        if (s.length <= 280) {
+        if (s.length <= 260) {
           chunks.push({ paraId: para.id, text: s });
         } else {
           const parts = s.match(/[^,;]+[,;]?/g) || [s];
@@ -392,12 +403,13 @@ export default function ReadingPage() {
       const item = chunks[idx];
       const nextItem = chunks[idx + 1];
       if (nextItem) {
-        prefetchEnglish(nextItem.text, readAccent);
+        prefetchEnglish(nextItem.text, readAccent, { sentenceMode: true });
       }
       setActiveParaId(item.paraId);
       setReadStep({ current: idx + 1, total: chunks.length });
       speakEnglish(item.text, readAccent, {
         rate: 0.98,
+        sentenceMode: true,
         onEnd: () => {
           if (!readActiveRef.current) return;
           const pauseMs = nextItem && nextItem.paraId !== item.paraId ? 260 : 60;
