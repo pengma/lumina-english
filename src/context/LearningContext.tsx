@@ -107,6 +107,45 @@ function getTodayKey(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
+function normalizeDailyProgressState(raw: unknown): DailyProgressState {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...EMPTY_TODAY };
+  const obj = raw as Record<string, unknown>;
+  return {
+    vocab: Boolean(obj.vocab),
+    grammar: Boolean(obj.grammar),
+    reading: Boolean(obj.reading),
+    listening: Boolean(obj.listening),
+    speaking: Boolean(obj.speaking),
+  };
+}
+
+function parseDatedStartedState(raw: unknown, todayStr: string): DailyProgressState {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...EMPTY_TODAY };
+  const obj = raw as { date?: unknown; started?: unknown };
+  if (obj.date !== todayStr) return { ...EMPTY_TODAY };
+  return normalizeDailyProgressState(obj.started);
+}
+
+function mergeDailyProgress(a: DailyProgressState, b: DailyProgressState): DailyProgressState {
+  return {
+    vocab: a.vocab || b.vocab,
+    grammar: a.grammar || b.grammar,
+    reading: a.reading || b.reading,
+    listening: a.listening || b.listening,
+    speaking: a.speaking || b.speaking,
+  };
+}
+
+function hasMissingStartedFlags(target: DailyProgressState, source: DailyProgressState): boolean {
+  return (
+    (source.vocab && !target.vocab) ||
+    (source.grammar && !target.grammar) ||
+    (source.reading && !target.reading) ||
+    (source.listening && !target.listening) ||
+    (source.speaking && !target.speaking)
+  );
+}
+
 export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const userRef = useRef<AuthUser | null>(null);
@@ -141,6 +180,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const [todayProgress, setTodayProgress] = useState<DailyProgressState>(EMPTY_TODAY);
   const todayProgressRef = useRef<DailyProgressState>(EMPTY_TODAY);
   const [todayStarted, setTodayStarted] = useState<DailyProgressState>(EMPTY_TODAY);
+  const todayStartedRef = useRef<DailyProgressState>(EMPTY_TODAY);
+  const todayStartedOwnerRef = useRef<string>("");
+  const lastPushedStartedKeyRef = useRef<string>("");
+  const lastVisibilitySyncRef = useRef<number>(0);
   const [streakDays, setStreakDays] = useState(0);
   const [heatmap14Days, setHeatmap14Days] = useState<HeatmapDay[]>(() => buildEmptyHeatmap14Days());
 
@@ -164,10 +207,11 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           const parsed = JSON.parse(cachedWords) as SavedWord[];
           if (Array.isArray(parsed)) setSavedWords(parsed);
         }
+        const todayStr = getTodayKey();
         const cachedDaily = localStorage.getItem(LOCAL_DAILY_KEY);
         if (cachedDaily) {
           const parsed = JSON.parse(cachedDaily) as { date?: string; progress?: DailyProgressState };
-          if (parsed.date === getTodayKey() && parsed.progress) {
+          if (parsed.date === todayStr && parsed.progress) {
             todayProgressRef.current = parsed.progress;
             setTodayProgress(parsed.progress);
             const cnt = Object.values(parsed.progress).filter(Boolean).length;
@@ -177,6 +221,13 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
             );
           }
         }
+        const cachedStarted = localStorage.getItem(LOCAL_STARTED_KEY);
+        const guestStarted = cachedStarted
+          ? parseDatedStartedState(JSON.parse(cachedStarted), todayStr)
+          : { ...EMPTY_TODAY };
+        todayStartedRef.current = guestStarted;
+        todayStartedOwnerRef.current = `guest:${todayStr}`;
+        setTodayStarted(guestStarted);
       } catch {
         // ignore storage errors
       }
@@ -202,6 +253,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           xiaoxue_grade?: unknown;
           xiaoxue_scope_grade?: unknown;
           grammar_category_by_stage?: unknown;
+          daily_started_state?: unknown;
         };
       } | null
     ) => {
@@ -218,7 +270,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           mustChangePassword: Boolean(u.user_metadata?.must_change_password),
         });
 
+        const todayStr = getTodayKey();
+        const ownerKey = `${u.id}:${todayStr}`;
         let confirmedOnDevice = false;
+        let localStarted: DailyProgressState = { ...EMPTY_TODAY };
         try {
           const cachedUserLang = localStorage.getItem(`${LOCAL_UI_LANG_KEY}_${u.id}`);
           if ((cachedUserLang === "en" || cachedUserLang === "zh") && manualUiLangChangeUserRef.current !== u.id) {
@@ -231,17 +286,35 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           confirmedOnDevice = localStorage.getItem(`${LOCAL_STAGE_CONFIRMED_KEY}_${u.id}`) === "1";
           const rawStarted = localStorage.getItem(`${LOCAL_STARTED_KEY}_${u.id}`);
           if (rawStarted) {
-            const parsed = JSON.parse(rawStarted) as { date?: string; started?: DailyProgressState };
-            if (parsed.date === getTodayKey() && parsed.started) {
-              setTodayStarted(parsed.started);
-            } else {
-              setTodayStarted(EMPTY_TODAY);
-            }
-          } else {
-            setTodayStarted(EMPTY_TODAY);
+            localStarted = parseDatedStartedState(JSON.parse(rawStarted), todayStr);
           }
         } catch {
-          setTodayStarted(EMPTY_TODAY);
+          localStarted = { ...EMPTY_TODAY };
+        }
+        if (todayStartedOwnerRef.current === ownerKey) {
+          localStarted = mergeDailyProgress(localStarted, todayStartedRef.current);
+        }
+        const remoteStarted = parseDatedStartedState(u.user_metadata?.daily_started_state, todayStr);
+        const mergedStarted = mergeDailyProgress(localStarted, remoteStarted);
+        todayStartedRef.current = mergedStarted;
+        todayStartedOwnerRef.current = ownerKey;
+        setTodayStarted(mergedStarted);
+        try {
+          localStorage.setItem(
+            `${LOCAL_STARTED_KEY}_${u.id}`,
+            JSON.stringify({ date: todayStr, started: mergedStarted })
+          );
+        } catch {
+          // ignore
+        }
+        if (hasMissingStartedFlags(remoteStarted, mergedStarted)) {
+          const pushKey = `${ownerKey}:${JSON.stringify(mergedStarted)}`;
+          if (lastPushedStartedKeyRef.current !== pushKey) {
+            lastPushedStartedKeyRef.current = pushKey;
+            void updateUserAuthPreferences({
+              daily_started_state: { date: todayStr, started: mergedStarted },
+            });
+          }
         }
 
         const [remoteWords, remoteStats, remoteStage] = await Promise.all([
@@ -327,6 +400,8 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         setStageHydrated(true);
         todayProgressRef.current = EMPTY_TODAY;
         setTodayProgress(EMPTY_TODAY);
+        todayStartedRef.current = EMPTY_TODAY;
+        todayStartedOwnerRef.current = "";
         setTodayStarted(EMPTY_TODAY);
         setStreakDays(0);
         setHeatmap14Days(buildEmptyHeatmap14Days());
@@ -343,25 +418,82 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       syncUser(session?.user ?? null);
     });
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      const currentUser = userRef.current;
+      if (!currentUser?.id) return;
+      const now = Date.now();
+      if (now - lastVisibilitySyncRef.current < 15000) return;
+      lastVisibilitySyncRef.current = now;
+      const uid = currentUser.id;
+      Promise.all([supabase.auth.getUser(), fetchUserStudyStats(uid)])
+        .then(([authRes, remoteStats]) => {
+          if (!active || userRef.current?.id !== uid) return;
+          if (remoteStats) {
+            todayProgressRef.current = remoteStats.today;
+            setTodayProgress(remoteStats.today);
+            setStreakDays(remoteStats.streakDays);
+            setHeatmap14Days(remoteStats.heatmap14Days);
+          }
+          const freshUser = authRes.data.user;
+          if (freshUser && freshUser.id === uid) {
+            const todayStr = getTodayKey();
+            const ownerKey = `${uid}:${todayStr}`;
+            const remoteStarted = parseDatedStartedState(
+              freshUser.user_metadata?.daily_started_state,
+              todayStr
+            );
+            const base = todayStartedOwnerRef.current === ownerKey ? todayStartedRef.current : EMPTY_TODAY;
+            const merged = mergeDailyProgress(base, remoteStarted);
+            todayStartedRef.current = merged;
+            todayStartedOwnerRef.current = ownerKey;
+            setTodayStarted(merged);
+            try {
+              localStorage.setItem(
+                `${LOCAL_STARTED_KEY}_${uid}`,
+                JSON.stringify({ date: todayStr, started: merged })
+              );
+            } catch {
+              // ignore
+            }
+          }
+        })
+        .catch(() => {
+          // ignore transient refresh errors
+        });
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     return () => {
       active = false;
       sub.subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
 
   const markModuleStarted = useCallback((key: StudyModuleKey) => {
     const currentUser = userRef.current;
-    setTodayStarted((prev) => {
-      if (prev[key]) return prev;
-      const next: DailyProgressState = { ...prev, [key]: true };
-      const storageKey = currentUser ? `${LOCAL_STARTED_KEY}_${currentUser.id}` : LOCAL_STARTED_KEY;
-      try {
-        localStorage.setItem(storageKey, JSON.stringify({ date: getTodayKey(), started: next }));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    const todayStr = getTodayKey();
+    const ownerKey = `${currentUser ? currentUser.id : "guest"}:${todayStr}`;
+    const base = todayStartedOwnerRef.current === ownerKey ? todayStartedRef.current : EMPTY_TODAY;
+    if (base[key]) return;
+    const next: DailyProgressState = { ...base, [key]: true };
+    todayStartedRef.current = next;
+    todayStartedOwnerRef.current = ownerKey;
+    setTodayStarted(next);
+    const storageKey = currentUser ? `${LOCAL_STARTED_KEY}_${currentUser.id}` : LOCAL_STARTED_KEY;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ date: todayStr, started: next }));
+    } catch {
+      // ignore
+    }
+    if (currentUser?.id) {
+      lastPushedStartedKeyRef.current = `${ownerKey}:${JSON.stringify(next)}`;
+      void updateUserAuthPreferences({
+        daily_started_state: { date: todayStr, started: next },
+      });
+    }
   }, []);
 
   const updateModuleDone = useCallback((key: StudyModuleKey, done: boolean) => {
@@ -513,6 +645,13 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           xiaoxue_grade: xiaoxueGradeRef.current,
           xiaoxue_scope_grade: xiaoxueScopeGradeRef.current,
           grammar_category_by_stage: grammarCategoryByStageRef.current,
+          daily_started_state: {
+            date: getTodayKey(),
+            started:
+              todayStartedOwnerRef.current === `${uid}:${getTodayKey()}`
+                ? todayStartedRef.current
+                : EMPTY_TODAY,
+          },
         }),
       ];
       if (savedWordsRef.current.length > 0) {
@@ -555,6 +694,9 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     setGrammarCategoryByStage({});
     setXiaoxueGradeState(3);
     setXiaoxueScopeGradeState("all");
+    todayStartedRef.current = EMPTY_TODAY;
+    todayStartedOwnerRef.current = "";
+    setTodayStarted(EMPTY_TODAY);
     setUser(null);
     setSyncedRemoteStage(null);
     setNeedsStageSelection(false);
