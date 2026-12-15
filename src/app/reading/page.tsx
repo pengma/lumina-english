@@ -23,7 +23,7 @@ import { formatReadingKicker, formatReadingQuestionType, hasChinese } from "@/li
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, LearningStage, ReadingParagraph, ReadingPassage, SavedWord } from "@/types/learning";
 
-const READING_TARGETS = [1, 2, 3, 5];
+const READING_TARGETS = [3, 5, 7];
 
 interface CachedReadingSession {
   date: string;
@@ -109,7 +109,7 @@ export default function ReadingPage() {
   const [source, setSource] = useState<DataSource>("seed");
   const [loading, setLoading] = useState(true);
 
-  const [dailyTarget, setDailyTarget] = useState(1);
+  const [dailyTarget, setDailyTarget] = useState(3);
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [completedSessionIds, setCompletedSessionIds] = useState<string[]>([]);
@@ -257,14 +257,18 @@ export default function ReadingPage() {
   }, [aiDraftKey]);
 
   useEffect(() => {
-    const prefs = getModulePrefs("reading", 1, user?.id);
-    setDailyTarget(prefs.dailyTarget);
+    const prefs = getModulePrefs("reading", 3, user?.id);
+    const effectiveTarget = READING_TARGETS.includes(prefs.dailyTarget) ? prefs.dailyTarget : 3;
+    if (effectiveTarget !== prefs.dailyTarget) {
+      saveModulePrefs("reading", { dailyTarget: effectiveTarget, includeMastered: prefs.includeMastered }, user?.id);
+    }
+    setDailyTarget(effectiveTarget);
     setIncludeMastered(prefs.includeMastered);
 
     const cached = readCachedReadingSession(user?.id, stage);
     if (
       cached &&
-      cached.dailyTarget === prefs.dailyTarget &&
+      cached.dailyTarget === effectiveTarget &&
       cached.includeMastered === prefs.includeMastered &&
       cached.passages.length > 0
     ) {
@@ -308,7 +312,7 @@ export default function ReadingPage() {
       return;
     }
 
-    void loadPool(prefs.dailyTarget, prefs.includeMastered);
+    void loadPool(effectiveTarget, prefs.includeMastered);
   }, [stage, user?.id, loadPool, setReadingStarted]);
 
   useEffect(() => {
@@ -383,6 +387,47 @@ export default function ReadingPage() {
   activePassageIdRef.current = passage?.id ?? null;
   const letters = ["A", "B", "C", "D"];
   const correctCount = passage ? passage.questions.filter((q) => answers[q.id] === q.answer).length : 0;
+  const isCurrentAllCorrect = Boolean(
+    passage && passage.questions.length > 0 && correctCount === passage.questions.length
+  );
+  const nextPendingIdx = sessionPassages.findIndex(
+    (p, idx) => idx !== selectedIdx && !completedSessionIds.includes(p.id)
+  );
+  const allSessionPassagesDone =
+    sessionPassages.length > 0 && sessionPassages.every((p) => completedSessionIds.includes(p.id));
+
+  const handleRotateFailedPassage = () => {
+    if (!passage) return;
+    stopArticleReading();
+    if (sessionPassages.length > 1) {
+      const nextPassages = [...sessionPassages.filter((_, idx) => idx !== selectedIdx), passage];
+      const nextIdx = nextPassages.findIndex(
+        (p) => p.id !== passage.id && !completedSessionIds.includes(p.id)
+      );
+      setSessionPassages(nextPassages);
+      setSelectedIdx(nextIdx >= 0 ? nextIdx : 0);
+    }
+    setAnswers({});
+    setSubmitted(false);
+    setHighlightedEv(null);
+    setActiveWord(null);
+    setShowTranslation(false);
+    setTranslateError(null);
+    setTranslateProviderHint(null);
+  };
+
+  const handleGoToNextPendingPassage = () => {
+    if (nextPendingIdx < 0) return;
+    stopArticleReading();
+    setSelectedIdx(nextPendingIdx);
+    setAnswers({});
+    setSubmitted(false);
+    setHighlightedEv(null);
+    setActiveWord(null);
+    setShowTranslation(false);
+    setTranslateError(null);
+    setTranslateProviderHint(null);
+  };
 
   useEffect(() => {
     return () => {
@@ -805,6 +850,7 @@ export default function ReadingPage() {
               >
                 {sessionPassages.map((p, idx) => (
                   <option key={p.id} value={idx}>
+                    {completedSessionIds.includes(p.id) ? "✓ " : ""}
                     {isEn ? `Passage ${idx + 1}: ` : `篇目 ${idx + 1}：`}
                     {p.title.slice(0, 24)}
                   </option>
@@ -852,32 +898,36 @@ export default function ReadingPage() {
               )}
             </button>
 
-            <button
-              onClick={handleToggleTranslate}
-              disabled={translating}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold transition ${
-                showTranslation
-                  ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
-                  : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
-              } disabled:opacity-50`}
-            >
-              {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-              <span>
-                {translating
-                  ? isEn
-                    ? "Translating..."
-                    : "翻译中..."
-                  : showTranslation
-                  ? isEn
-                    ? "Hide Chinese"
-                    : "隐藏中文译文"
-                  : isEn
-                  ? "Translate"
-                  : "一键中文翻译"}
-              </span>
-            </button>
-            {translateProviderHint && (
-              <span className="text-xs text-gray-500">{translateProviderHint}</span>
+            {stage === "xiaoxue" && (
+              <>
+                <button
+                  onClick={handleToggleTranslate}
+                  disabled={translating}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold transition ${
+                    showTranslation
+                      ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
+                      : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
+                  } disabled:opacity-50`}
+                >
+                  {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+                  <span>
+                    {translating
+                      ? isEn
+                        ? "Translating..."
+                        : "翻译中..."
+                      : showTranslation
+                      ? isEn
+                        ? "Hide Chinese"
+                        : "隐藏中文译文"
+                      : isEn
+                      ? "Translate"
+                      : "一键中文翻译"}
+                  </span>
+                </button>
+                {translateProviderHint && (
+                  <span className="text-xs text-gray-500">{translateProviderHint}</span>
+                )}
+              </>
             )}
 
             <button
@@ -958,6 +1008,11 @@ export default function ReadingPage() {
               {isEn
                 ? `Session Progress: ${sessionDoneCount} / ${sessionTotal}`
                 : `本组已读：${sessionDoneCount} / ${sessionTotal} 篇`}
+              {!includeMastered && !isAiMode && sessionTotal > 0 && sessionTotal < dailyTarget && (
+                isEn
+                  ? ` (only ${sessionTotal} left in bank)`
+                  : `（题库仅剩 ${sessionTotal} 篇，已按剩余篇数抽取）`
+              )}
             </span>
             <span className="font-mono text-indigo-600">{sessionPct}%</span>
           </div>
@@ -1032,7 +1087,7 @@ export default function ReadingPage() {
         <h1 className="mt-1.5 font-sans text-2xl font-bold tracking-tight leading-snug text-slate-900">
           {passage.title}
         </h1>
-        {showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
+        {stage === "xiaoxue" && showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
           <p className="mt-1 text-base font-bold text-gray-900">
             {passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh}
           </p>
@@ -1108,7 +1163,7 @@ export default function ReadingPage() {
                 }`}
               >
                 <p>{renderAnnotatedText(para.text, para, passage)}</p>
-                {showTranslation && paraZh && (
+                {stage === "xiaoxue" && showTranslation && paraZh && (
                   <p className="mt-1.5 font-sans text-[15px] font-bold leading-relaxed text-gray-900">{paraZh}</p>
                 )}
               </div>
@@ -1137,9 +1192,13 @@ export default function ReadingPage() {
             </h2>
             <p className="text-xs text-gray-500">
               {submitted
-                ? isEn
-                  ? `Graded: ${correctCount} / ${passage.questions.length} correct (passage marked completed)`
-                  : `批改完成：答对 ${correctCount} / ${passage.questions.length} 题（本篇已记为完成）`
+                ? isCurrentAllCorrect
+                  ? isEn
+                    ? `Graded: ${correctCount} / ${passage.questions.length} correct (passed!)`
+                    : `批改完成：全对 ${correctCount} / ${passage.questions.length} 题（本篇已通过）`
+                  : isEn
+                  ? `Graded: ${correctCount} / ${passage.questions.length} correct — 100% required to pass`
+                  : `批改完成：答对 ${correctCount} / ${passage.questions.length} 题，需全对才算完成`
                 : isEn
                 ? "Select answers and click Submit below"
                 : "选完后点击底部提交批改"}
@@ -1155,16 +1214,18 @@ export default function ReadingPage() {
             >
               {isEn ? "↑ Passage" : "↑ 看文章"}
             </button>
-            {submitted && (
+            {submitted && !isCurrentAllCorrect && (
               <button
-                onClick={() => {
-                  setAnswers({});
-                  setSubmitted(false);
-                  setHighlightedEv(null);
-                }}
-                className="rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700"
+                onClick={handleRotateFailedPassage}
+                className="rounded-lg border border-rose-200 bg-white px-3 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
               >
-                {isEn ? "Retry" : "重新作答"}
+                {sessionPassages.length > 1
+                  ? isEn
+                    ? "Rotate & Retry"
+                    : "放回末尾重做"
+                  : isEn
+                  ? "Retry"
+                  : "重新作答"}
               </button>
             )}
           </div>
@@ -1250,41 +1311,51 @@ export default function ReadingPage() {
             <button
               onClick={() => {
                 if (Object.keys(answers).length < passage.questions.length) return;
+                const allCorrect =
+                  passage.questions.length > 0 &&
+                  passage.questions.every((q) => answers[q.id] === q.answer);
                 setSubmitted(true);
-                setCompletedSessionIds((prev) => (prev.includes(passage.id) ? prev : [...prev, passage.id]));
-                setReadingDone(true);
-                if (isAiMode) {
-                  try {
-                    const raw = localStorage.getItem(aiDraftKey);
-                    if (raw) {
-                      const draft = JSON.parse(raw) as {
-                        passages?: ReadingPassage[];
-                        submittedIds?: string[];
-                        model?: string;
-                      };
-                      const nextIds = Array.from(new Set([...(draft.submittedIds || []), passage.id]));
-                      if (draft.passages && nextIds.length >= draft.passages.length) {
-                        localStorage.removeItem(aiDraftKey);
-                        setHasSavedAiDraft(false);
-                      } else {
-                        localStorage.setItem(
-                          aiDraftKey,
-                          JSON.stringify({ ...draft, submittedIds: nextIds })
-                        );
+
+                if (allCorrect) {
+                  const nextCompleted = completedSessionIds.includes(passage.id)
+                    ? completedSessionIds
+                    : [...completedSessionIds, passage.id];
+                  setCompletedSessionIds(nextCompleted);
+                  if (sessionPassages.every((p) => nextCompleted.includes(p.id))) {
+                    setReadingDone(true);
+                  }
+                  if (isAiMode) {
+                    try {
+                      const raw = localStorage.getItem(aiDraftKey);
+                      if (raw) {
+                        const draft = JSON.parse(raw) as {
+                          passages?: ReadingPassage[];
+                          submittedIds?: string[];
+                          model?: string;
+                        };
+                        const nextIds = Array.from(new Set([...(draft.submittedIds || []), passage.id]));
+                        if (draft.passages && nextIds.length >= draft.passages.length) {
+                          localStorage.removeItem(aiDraftKey);
+                          setHasSavedAiDraft(false);
+                        } else {
+                          localStorage.setItem(
+                            aiDraftKey,
+                            JSON.stringify({ ...draft, submittedIds: nextIds })
+                          );
+                        }
                       }
+                    } catch {
+                      // ignore
                     }
-                  } catch {
-                    // ignore
                   }
-                }
-                if (!isAiMode) {
-                  const updated = addMasteredIds("reading", [passage.id], user?.id, stage);
-                  setMasteredIds(updated);
-                  if (user?.id) {
-                    void upsertCloudMasteredIds(user.id, "reading", stage, [passage.id]);
+                  if (!isAiMode) {
+                    const updated = addMasteredIds("reading", [passage.id], user?.id, stage);
+                    setMasteredIds(updated);
+                    if (user?.id) {
+                      void upsertCloudMasteredIds(user.id, "reading", stage, [passage.id]);
+                    }
                   }
-                }
-                if (user?.id) {
+                } else if (user?.id) {
                   for (const q of passage.questions) {
                     if (answers[q.id] !== q.answer) {
                       void recordWrongQuestion(user.id, {
@@ -1307,6 +1378,52 @@ export default function ReadingPage() {
             >
               {isEn ? "Submit Answers" : "提交批改"}
             </button>
+          </div>
+        )}
+
+        {submitted && !isCurrentAllCorrect && (
+          <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
+            <p className="font-semibold">
+              {isEn
+                ? `Got ${correctCount} / ${passage.questions.length}. All questions must be answered correctly in one submission to count as completed.`
+                : `本篇答对 ${correctCount} / ${passage.questions.length} 题，未全对不计入完成，需重新作答直到一次性全对。`}
+            </p>
+            <button
+              onClick={handleRotateFailedPassage}
+              className="mt-3 w-full rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
+            >
+              {sessionPassages.length > 1
+                ? isEn
+                  ? "Rotate to End & Retry Next Round →"
+                  : "放回本组末尾 · 进入下一轮重做 →"
+                : isEn
+                ? "Clear & Retry This Passage →"
+                : "清空答案 · 重新作答本篇 →"}
+            </button>
+          </div>
+        )}
+
+        {submitted && isCurrentAllCorrect && nextPendingIdx >= 0 && (
+          <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800">
+            <p className="font-semibold">
+              {isEn
+                ? "✓ 100% correct! This passage is now marked completed."
+                : "✓ 本篇一次性全对，已计入完成！"}
+            </p>
+            <button
+              onClick={handleGoToNextPendingPassage}
+              className="mt-3 w-full rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
+            >
+              {isEn ? "Continue to Next Unfinished Passage →" : "继续下一篇未完成阅读 →"}
+            </button>
+          </div>
+        )}
+
+        {submitted && allSessionPassagesDone && (
+          <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
+            {isEn
+              ? "✓ All passages in today's batch passed with 100%!"
+              : "✓ 今日全部篇目已一次性全对完成！"}
           </div>
         )}
       </aside>

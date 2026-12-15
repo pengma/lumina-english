@@ -213,8 +213,11 @@ export default function VocabPage() {
   const [gradeUnits, setGradeUnits] = useState<Record<string, string>>(() => cachedGradeUnits ?? {});
   const [xiaoxueUnits, setXiaoxueUnits] = useState<Record<string, string>>(() => cachedXiaoxueGradeUnits ?? {});
   const [completionInputs, setCompletionInputs] = useState<string[]>([]);
-  const [completionStatus, setCompletionStatus] = useState<"idle" | "wrong" | "correct" | "revealed">("idle");
+  const [completionStatus, setCompletionStatus] = useState<"idle" | "wrong" | "correct" | "assisted" | "revealed">("idle");
   const [wrongBlankCount, setWrongBlankCount] = useState(0);
+  const [wrongAttempts, setWrongAttempts] = useState(0);
+  const [hintsUsed, setHintsUsed] = useState(0);
+  const [completionAttemptSeq, setCompletionAttemptSeq] = useState(0);
   const [showIpaHint, setShowIpaHint] = useState(false);
   const blankInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const loadSeqRef = useRef(0);
@@ -237,6 +240,8 @@ export default function VocabPage() {
     setRevealed(false);
     setCompletionStatus("idle");
     setWrongBlankCount(0);
+    setWrongAttempts(0);
+    setHintsUsed(0);
     setShowIpaHint(false);
     try {
       localStorage.setItem(`lumina_vocab_mode_${user?.id || "guest"}`, mode);
@@ -704,6 +709,8 @@ export default function VocabPage() {
     setCompletionInputs(Array(blankSlots.length).fill(""));
     setCompletionStatus("idle");
     setWrongBlankCount(0);
+    setWrongAttempts(0);
+    setHintsUsed(0);
     setShowIpaHint(false);
     blankInputRefs.current = [];
     // 仅在桌面端或外接鼠标/键盘设备自动聚焦，避免手机触屏刚切题就弹出虚拟键盘挡住释义
@@ -719,7 +726,7 @@ export default function VocabPage() {
       }, 40);
       return () => window.clearTimeout(timer);
     }
-  }, [current?.id, studyMode, loading, blankSlots.length]);
+  }, [current?.id, studyMode, loading, blankSlots.length, completionAttemptSeq]);
 
   // 静默预取当前词、下一个词以及展开后的例句发音，点击朗读零等待
   useEffect(() => {
@@ -757,23 +764,24 @@ export default function VocabPage() {
 
   const effectiveBatchTarget =
     batchWords.length > 0 ? Math.min(dailyTarget, batchWords.length) : dailyTarget;
-  const flashDoneDisplay = Math.min(todayStudiedIds.length, dailyTarget);
-  const compDoneDisplay = Math.min(todayCompletionIds.length, dailyTarget);
+  const isShortageBatch =
+    !includeMastered && batchWords.length > 0 && batchWords.length < dailyTarget;
+  const flashDoneDisplay = Math.min(todayStudiedIds.length, effectiveBatchTarget);
+  const compDoneDisplay = Math.min(todayCompletionIds.length, effectiveBatchTarget);
   const flashGoalMet =
-    (todayStudiedIds.length >= dailyTarget || (queue.length === 0 && batchWords.length > 0)) &&
+    (todayStudiedIds.length >= effectiveBatchTarget || (queue.length === 0 && batchWords.length > 0)) &&
     effectiveBatchTarget > 0;
   const compGoalMet =
-    (todayCompletionIds.length >= dailyTarget || (completionQueue.length === 0 && batchWords.length > 0)) &&
+    (todayCompletionIds.length >= effectiveBatchTarget || (completionQueue.length === 0 && batchWords.length > 0)) &&
     effectiveBatchTarget > 0;
   const bothGoalsMet = flashGoalMet && compGoalMet;
 
-  const totalDailySteps = dailyTarget * 2;
-  const completedDailySteps = flashDoneDisplay + compDoneDisplay;
-  const sessionPct =
-    totalDailySteps > 0 ? Math.min(100, Math.round((completedDailySteps / totalDailySteps) * 100)) : 0;
+  const activeModeDone = studyMode === "flashcard" ? flashDoneDisplay : compDoneDisplay;
+  const modeSessionPct =
+    effectiveBatchTarget > 0 ? Math.min(100, Math.round((activeModeDone / effectiveBatchTarget) * 100)) : 0;
 
   const lockedCount = new Set([...todayStudiedIds, ...todayCompletionIds]).size;
-  const shuffleableCount = Math.max(0, dailyTarget - lockedCount);
+  const shuffleableCount = Math.max(0, effectiveBatchTarget - lockedCount);
 
   const masteredCount = masteredIds.length;
   const remainingCount = Math.max(0, totalCount - masteredCount);
@@ -786,7 +794,7 @@ export default function VocabPage() {
   };
 
   const handleBlankInputChange = (blankOrder: number, rawValue: string) => {
-    if (completionStatus === "correct" || completionStatus === "revealed") return;
+    if (completionStatus === "correct" || completionStatus === "assisted" || completionStatus === "revealed") return;
     const cleaned = rawValue.replace(/[^a-zA-Z]/g, "");
     const prevVal = completionInputs[blankOrder] ?? "";
     const next = [...completionInputs];
@@ -823,7 +831,9 @@ export default function VocabPage() {
   };
 
   const handleCheckCompletion = () => {
-    if (!current || blankSlots.length === 0) {
+    if (!current) return;
+    if (blankSlots.length === 0) {
+      setCompletionStatus(hintsUsed === 0 && wrongAttempts === 0 ? "correct" : "assisted");
       setRevealed(true);
       return;
     }
@@ -841,7 +851,8 @@ export default function VocabPage() {
 
     if (wrongCount === 0) {
       setCompletionInputs(blankSlots.map((s) => s.char));
-      setCompletionStatus("correct");
+      // 只有 0 提示且本轮一次性填对（无错误提交）才算独立通过；否则记为 assisted，放回下一轮重测
+      setCompletionStatus(hintsUsed === 0 && wrongAttempts === 0 ? "correct" : "assisted");
       setWrongBlankCount(0);
       setRevealed(true);
       if (typeof document !== "undefined") {
@@ -849,6 +860,7 @@ export default function VocabPage() {
       }
       speak(current.word);
     } else {
+      setWrongAttempts((n) => n + 1);
       setCompletionStatus("wrong");
       setWrongBlankCount(wrongCount);
       if (firstWrongIdx >= 0) {
@@ -868,6 +880,7 @@ export default function VocabPage() {
       handleCheckCompletion();
       return;
     }
+    setHintsUsed((n) => n + 1);
     const next = [...completionInputs];
     next[targetIdx] = blankSlots[targetIdx].char;
     setCompletionInputs(next);
@@ -926,8 +939,113 @@ export default function VocabPage() {
     }
   };
 
+  // 单词补全严格结算：仅当 0 提示且本轮一次性填对（0 错误）并回车通过时才移出队列并计入已完成；
+  // 用过提示、出现过错字母、直接看答案或用户主动选择再练，一律放回本轮末尾等待下一轮重测
+  const handleCompletionAdvance = (passed: boolean) => {
+    if (!current || studyMode !== "completion") return;
+    setVocabStarted();
+    const strictlyPassed =
+      passed && completionStatus === "correct" && hintsUsed === 0 && wrongAttempts === 0;
+    const rating: FSRSRating = strictlyPassed ? "good" : "again";
+    const res = scheduleNextReview(rating);
+
+    let nextMasteredIds = masteredIds;
+    if (strictlyPassed) {
+      addMasteredIds("vocab", [current.id], user?.id, stage);
+      if (!masteredIds.includes(current.id)) {
+        nextMasteredIds = [...masteredIds, current.id];
+        setMasteredIds(nextMasteredIds);
+      }
+    }
+
+    if (user) {
+      saveVocabReviewProgress({
+        userId: user.id,
+        wordId: current.id,
+        rating,
+        nextIntervalDays: res.nextIntervalDays,
+      });
+    }
+
+    const rest = completionQueue.slice(1);
+    let nextCompQueue = completionQueue;
+    let nextCompIds = todayCompletionIds;
+
+    if (strictlyPassed) {
+      nextCompQueue = rest;
+      setCompletionQueue(nextCompQueue);
+      if (!todayCompletionIds.includes(current.id)) {
+        nextCompIds = [...todayCompletionIds, current.id];
+        setTodayCompletionIds(nextCompIds);
+      }
+      setNotice(
+        isEn
+          ? `First-try match! Word Fill: ${Math.min(nextCompIds.length, effectiveBatchTarget)}/${effectiveBatchTarget}`
+          : `一次性独立拼写通过「${current.word}」· 今日单词补全 ${Math.min(nextCompIds.length, effectiveBatchTarget)}/${effectiveBatchTarget} 词`
+      );
+    } else {
+      nextCompQueue = [...rest, current];
+      setCompletionQueue(nextCompQueue);
+      if (completionStatus === "revealed") {
+        setNotice(
+          isEn
+            ? `Answer viewed — "${current.word}" sent to the end of this round (not counted yet)`
+            : `已看答案，「${current.word}」放回本轮末尾重测（不计入已学会）`
+        );
+      } else if (completionStatus === "assisted") {
+        setNotice(
+          hintsUsed > 0
+            ? isEn
+              ? `Hint used — "${current.word}" sent to the end of this round until spelled unaided on the first try`
+              : `本次使用了字母提示，「${current.word}」放回末尾，下一轮一次性独立拼对才算学会`
+            : isEn
+            ? `Retried after mistake — "${current.word}" sent to the end of this round for a clean first-try pass`
+            : `本次有拼写错误，「${current.word}」放回末尾，下一轮一次性全部填对才算学会`
+        );
+      } else {
+        setNotice(
+          isEn
+            ? `"${current.word}" moved to the end of this round for another try`
+            : `「${current.word}」已放回本轮末尾，稍后重新独立拼写`
+        );
+      }
+    }
+
+    const nextFlashDone =
+      todayStudiedIds.length >= effectiveBatchTarget || (queue.length === 0 && batchWords.length > 0);
+    const nextCompDone =
+      nextCompIds.length >= effectiveBatchTarget || (nextCompQueue.length === 0 && batchWords.length > 0);
+    if (nextFlashDone && nextCompDone) {
+      setVocabDone(true);
+    }
+
+    writeCachedSession(
+      user?.id,
+      {
+        date: getTodayDateStr(),
+        stage,
+        includeMastered,
+        batchWords,
+        queue,
+        completionQueue: nextCompQueue,
+        completionShuffled: true,
+        todayStudiedIds,
+        todayCompletionIds: nextCompIds,
+        totalCount,
+        masteredIds: nextMasteredIds,
+        source,
+      },
+      activeMaxGrade
+    );
+
+    setRevealed(false);
+    setCompletionAttemptSeq((n) => n + 1);
+  };
+
+  // 记忆卡片严格结算：「认识」「太简单」才计入已学会；
+  // 「模糊」插回本轮靠前位置稍后重测，「不认识」放回末尾，均不计入已完成
   const handleRate = (rating: FSRSRating) => {
-    if (!current) return;
+    if (!current || studyMode !== "flashcard") return;
     setVocabStarted();
     const res = scheduleNextReview(rating);
     const isMasteredRating = rating === "good" || rating === "easy";
@@ -950,59 +1068,45 @@ export default function VocabPage() {
       });
     }
 
+    const rest = queue.slice(1);
     let nextFlashQueue = queue;
-    let nextCompQueue = completionQueue;
     let nextFlashIds = todayStudiedIds;
-    let nextCompIds = todayCompletionIds;
 
-    if (studyMode === "flashcard") {
-      const rest = queue.slice(1);
-      if (res.requeueInSession) {
-        nextFlashQueue = [...rest, current];
-        setQueue(nextFlashQueue);
-        setNotice(isEn ? `"${current.word}" moved to end of this round` : `「${current.word}」已放回记忆卡片末尾巩固`);
-      } else {
-        nextFlashQueue = rest;
-        setQueue(nextFlashQueue);
-        if (!todayStudiedIds.includes(current.id)) {
-          nextFlashIds = [...todayStudiedIds, current.id];
-          setTodayStudiedIds(nextFlashIds);
-        }
-        setNotice(
-          isMasteredRating
-            ? isEn
-              ? `Flashcards: ${Math.min(nextFlashIds.length, dailyTarget)}/${dailyTarget} · Word Fill: ${Math.min(nextCompIds.length, dailyTarget)}/${dailyTarget}`
-              : `已掌握「${current.word}」· 卡片 ${Math.min(nextFlashIds.length, dailyTarget)}/${dailyTarget} · 补全 ${Math.min(nextCompIds.length, dailyTarget)}/${dailyTarget}`
-            : isEn
-            ? `Review scheduled: ${res.nextIntervalDays}d`
-            : `已记录复习：${res.label}重现`
-        );
-      }
+    if (rating === "again") {
+      nextFlashQueue = [...rest, current];
+      setQueue(nextFlashQueue);
+      setNotice(
+        isEn
+          ? `"${current.word}" moved to the end of Flashcards (not counted yet)`
+          : `「${current.word}」已放回记忆卡片末尾，学会前不计入完成`
+      );
+    } else if (rating === "hard") {
+      const insertAt = Math.min(3, rest.length);
+      nextFlashQueue = [...rest.slice(0, insertAt), current, ...rest.slice(insertAt)];
+      setQueue(nextFlashQueue);
+      setNotice(
+        isEn
+          ? `"${current.word}" scheduled for a quick retry in this round (not counted yet)`
+          : `「${current.word}」尚不熟练，稍后将在本轮重新抽测（不计入完成）`
+      );
     } else {
-      const rest = completionQueue.slice(1);
-      if (res.requeueInSession) {
-        nextCompQueue = [...rest, current];
-        setCompletionQueue(nextCompQueue);
-        setNotice(isEn ? `"${current.word}" moved to end of Word Fill` : `「${current.word}」已放回单词补全末尾巩固`);
-      } else {
-        nextCompQueue = rest;
-        setCompletionQueue(nextCompQueue);
-        if (!todayCompletionIds.includes(current.id)) {
-          nextCompIds = [...todayCompletionIds, current.id];
-          setTodayCompletionIds(nextCompIds);
-        }
-        setNotice(
-          isEn
-            ? `Word Fill: ${Math.min(nextCompIds.length, dailyTarget)}/${dailyTarget} · Flashcards: ${Math.min(nextFlashIds.length, dailyTarget)}/${dailyTarget}`
-            : `已完成「${current.word}」补全 · 补全 ${Math.min(nextCompIds.length, dailyTarget)}/${dailyTarget} · 卡片 ${Math.min(nextFlashIds.length, dailyTarget)}/${dailyTarget}`
-        );
+      nextFlashQueue = rest;
+      setQueue(nextFlashQueue);
+      if (!todayStudiedIds.includes(current.id)) {
+        nextFlashIds = [...todayStudiedIds, current.id];
+        setTodayStudiedIds(nextFlashIds);
       }
+      setNotice(
+        isEn
+          ? `Mastered "${current.word}" · Flashcards: ${Math.min(nextFlashIds.length, effectiveBatchTarget)}/${effectiveBatchTarget}`
+          : `已掌握「${current.word}」· 今日记忆卡片 ${Math.min(nextFlashIds.length, effectiveBatchTarget)}/${effectiveBatchTarget} 词`
+      );
     }
 
     const nextFlashDone =
-      nextFlashIds.length >= dailyTarget || (nextFlashQueue.length === 0 && batchWords.length > 0);
+      nextFlashIds.length >= effectiveBatchTarget || (nextFlashQueue.length === 0 && batchWords.length > 0);
     const nextCompDone =
-      nextCompIds.length >= dailyTarget || (nextCompQueue.length === 0 && batchWords.length > 0);
+      todayCompletionIds.length >= effectiveBatchTarget || (completionQueue.length === 0 && batchWords.length > 0);
     if (nextFlashDone && nextCompDone) {
       setVocabDone(true);
     }
@@ -1015,10 +1119,10 @@ export default function VocabPage() {
         includeMastered,
         batchWords,
         queue: nextFlashQueue,
-        completionQueue: nextCompQueue,
+        completionQueue,
         completionShuffled: true,
         todayStudiedIds: nextFlashIds,
-        todayCompletionIds: nextCompIds,
+        todayCompletionIds,
         totalCount,
         masteredIds: nextMasteredIds,
         source,
@@ -1036,15 +1140,14 @@ export default function VocabPage() {
     if (e.code === "Space" && !revealed && studyMode === "flashcard") {
       e.preventDefault();
       setRevealed(true);
-    } else if (revealed) {
+    } else if (revealed && studyMode === "flashcard") {
       if (e.key === "1") handleRate("again");
       if (e.key === "2") handleRate("hard");
       if (e.key === "3") handleRate("good");
       if (e.key === "4") handleRate("easy");
-      if (e.key === "Enter" && studyMode === "completion" && completionStatus === "correct") {
-        e.preventDefault();
-        handleRate("good");
-      }
+    } else if (revealed && studyMode === "completion" && e.key === "Enter") {
+      e.preventDefault();
+      handleCompletionAdvance(completionStatus === "correct" && hintsUsed === 0 && wrongAttempts === 0);
     }
   };
 
@@ -1059,13 +1162,13 @@ export default function VocabPage() {
         {
           key: "again" as const,
           title: "Again",
-          sub: "This round",
+          sub: "End of round",
           cls: "border-rose-200 bg-rose-50/50 text-rose-700 hover:border-rose-400 hover:bg-rose-50",
         },
         {
           key: "hard" as const,
           title: "Hard",
-          sub: "Tomorrow",
+          sub: "Retry soon",
           cls: "border-amber-200 bg-amber-50/50 text-amber-800 hover:border-amber-400 hover:bg-amber-50",
         },
         {
@@ -1085,13 +1188,13 @@ export default function VocabPage() {
         {
           key: "again" as const,
           title: "不认识",
-          sub: "本轮重现",
+          sub: "末尾重测",
           cls: "border-rose-200 bg-rose-50/50 text-rose-700 hover:border-rose-400 hover:bg-rose-50",
         },
         {
           key: "hard" as const,
           title: "模糊",
-          sub: "明天再复习",
+          sub: "稍后重测",
           cls: "border-amber-200 bg-amber-50/50 text-amber-800 hover:border-amber-400 hover:bg-amber-50",
         },
         {
@@ -1141,7 +1244,7 @@ export default function VocabPage() {
                     : "bg-gray-200/70 text-gray-600"
                 }`}
               >
-                {flashGoalMet ? "✓" : `${flashDoneDisplay}/${dailyTarget}`}
+                {flashGoalMet ? "✓" : `${flashDoneDisplay}/${effectiveBatchTarget}`}
               </span>
             </button>
             <button
@@ -1164,7 +1267,7 @@ export default function VocabPage() {
                     : "bg-gray-200/70 text-gray-600"
                 }`}
               >
-                {compGoalMet ? "✓" : `${compDoneDisplay}/${dailyTarget}`}
+                {compGoalMet ? "✓" : `${compDoneDisplay}/${effectiveBatchTarget}`}
               </span>
             </button>
           </div>
@@ -1261,14 +1364,22 @@ export default function VocabPage() {
         <div className="mt-3">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-gray-600">
             <span className="font-medium text-gray-700">
-              {isEn
-                ? `Today's Task: Cards ${flashDoneDisplay}/${dailyTarget} · Fill ${compDoneDisplay}/${dailyTarget}`
-                : `今日打卡：记忆卡片 ${flashDoneDisplay}/${dailyTarget} 词 · 单词补全 ${compDoneDisplay}/${dailyTarget} 词`}
+              {studyMode === "flashcard"
+                ? isEn
+                  ? `Today's Flashcards: ${flashDoneDisplay}/${effectiveBatchTarget} words`
+                  : `今日记忆卡片：${flashDoneDisplay}/${effectiveBatchTarget} 词`
+                : isEn
+                ? `Today's Word Fill: ${compDoneDisplay}/${effectiveBatchTarget} words`
+                : `今日单词补全：${compDoneDisplay}/${effectiveBatchTarget} 词`}
+              {isShortageBatch &&
+                (isEn
+                  ? ` (only ${effectiveBatchTarget} left in bank)`
+                  : `（题库仅剩 ${effectiveBatchTarget} 词，已按剩余词量抽取）`)}
             </span>
-            <span className="font-mono text-indigo-600">{sessionPct}%</span>
+            <span className="font-mono text-indigo-600">{modeSessionPct}%</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
-            <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${sessionPct}%` }} />
+            <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${modeSessionPct}%` }} />
           </div>
         </div>
       </div>
@@ -1319,20 +1430,20 @@ export default function VocabPage() {
           <h2 className="text-lg font-semibold text-gray-900 sm:text-xl">
             {studyMode === "flashcard"
               ? isEn
-                ? `Flashcards Done (${flashDoneDisplay}/${dailyTarget})! One Step Left`
-                : `记忆卡片已完成（${flashDoneDisplay}/${dailyTarget} 词）！还差最后一步`
+                ? `Flashcards Done (${flashDoneDisplay}/${effectiveBatchTarget})! One Step Left`
+                : `记忆卡片已完成（${flashDoneDisplay}/${effectiveBatchTarget} 词）！还差最后一步`
               : isEn
-              ? `Word Fill Done (${compDoneDisplay}/${dailyTarget})! One Step Left`
-              : `单词补全已完成（${compDoneDisplay}/${dailyTarget} 词）！还差最后一步`}
+              ? `Word Fill Done (${compDoneDisplay}/${effectiveBatchTarget})! One Step Left`
+              : `单词补全已完成（${compDoneDisplay}/${effectiveBatchTarget} 词）！还差最后一步`}
           </h2>
           <p className="mt-2 max-w-md text-sm text-gray-500">
             {studyMode === "flashcard"
               ? isEn
-                ? `Complete Word Fill for the same ${dailyTarget} words (${compDoneDisplay}/${dailyTarget} done) to finish today's vocabulary check-in.`
-                : `请继续在「单词补全」中完成这批相同的 ${dailyTarget} 个单词（当前 ${compDoneDisplay}/${dailyTarget} 词），全部完成后即计入今日单词打卡！`
+                ? `Complete Word Fill for the same ${effectiveBatchTarget} words (${compDoneDisplay}/${effectiveBatchTarget} done) to finish today's vocabulary check-in.`
+                : `请继续在「单词补全」中完成这批相同的 ${effectiveBatchTarget} 个单词（当前 ${compDoneDisplay}/${effectiveBatchTarget} 词），全部完成后即计入今日单词打卡！`
               : isEn
-              ? `Complete Flashcards for the same ${dailyTarget} words (${flashDoneDisplay}/${dailyTarget} done) to finish today's vocabulary check-in.`
-              : `请继续在「记忆卡片」中完成这批相同的 ${dailyTarget} 个单词（当前 ${flashDoneDisplay}/${dailyTarget} 词），全部完成后即计入今日单词打卡！`}
+              ? `Complete Flashcards for the same ${effectiveBatchTarget} words (${flashDoneDisplay}/${effectiveBatchTarget} done) to finish today's vocabulary check-in.`
+              : `请继续在「记忆卡片」中完成这批相同的 ${effectiveBatchTarget} 个单词（当前 ${flashDoneDisplay}/${effectiveBatchTarget} 词），全部完成后即计入今日单词打卡！`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
@@ -1360,8 +1471,8 @@ export default function VocabPage() {
           </div>
           <h2 className="text-lg font-semibold text-gray-900 sm:text-xl">
             {isEn
-              ? `Daily Goal of ${dailyTarget} Words Complete!`
-              : `今日 ${dailyTarget} 词双项打卡目标已达成`}
+              ? `Daily Goal of ${effectiveBatchTarget} Words Complete!`
+              : `今日 ${effectiveBatchTarget} 词双项打卡目标已达成`}
           </h2>
           <p className="mt-2 max-w-md text-sm text-gray-500">
             {isEn
@@ -1520,12 +1631,17 @@ export default function VocabPage() {
                           }
                           const val = completionInputs[slot.blankOrder] ?? "";
                           const isSlotCorrect = val.trim().toLowerCase() === slot.char.toLowerCase();
-                          const isLocked = completionStatus === "correct" || completionStatus === "revealed";
+                          const isLocked =
+                            completionStatus === "correct" ||
+                            completionStatus === "assisted" ||
+                            completionStatus === "revealed";
                           const inputTone =
                             completionStatus === "correct"
                               ? "border-emerald-500 bg-emerald-50/60 text-emerald-700"
+                              : completionStatus === "assisted"
+                              ? "border-amber-500 bg-amber-50/60 text-amber-800"
                               : completionStatus === "revealed"
-                              ? "border-indigo-500 bg-indigo-50/60 text-indigo-700"
+                              ? "border-rose-400 bg-rose-50/60 text-rose-700"
                               : completionStatus === "wrong"
                               ? isSlotCorrect
                                 ? "border-emerald-500 bg-emerald-50/50 text-emerald-700"
@@ -1560,22 +1676,48 @@ export default function VocabPage() {
                     ))}
                   </div>
 
-                  {completionStatus === "wrong" && (
-                    <p className="mt-3 text-xs font-medium text-rose-600">
+                  {!revealed && hintsUsed > 0 && (
+                    <p className="mt-2.5 text-xs font-medium text-amber-700">
                       {isEn
-                        ? `${wrongBlankCount} letter(s) need fixing. Edit and try again, or use a hint.`
-                        : `有 ${wrongBlankCount} 个字母还不正确，请修改后再试，或点击提示。`}
+                        ? `Hint used (${hintsUsed}) — will return in the next round for a clean first-try check.`
+                        : `已使用 ${hintsUsed} 次字母提示，本词将进入下一轮重测，一次性独立填对才算学会。`}
+                    </p>
+                  )}
+                  {completionStatus === "wrong" && (
+                    <p className="mt-2.5 text-xs font-medium text-rose-600">
+                      {isEn
+                        ? `${wrongBlankCount} letter(s) need fixing. Fix to review now — it will return in the next round for a first-try pass.`
+                        : `有 ${wrongBlankCount} 个字母还不正确，请先修正加深记忆（本词将进入下一轮，一次性填对才算过）。`}
                     </p>
                   )}
                   {completionStatus === "correct" && (
                     <p className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
                       <Check className="h-3.5 w-3.5" />
-                      <span>{isEn ? "Spot on! Spelling is 100% correct." : "拼写完全正确！"}</span>
+                      <span>{isEn ? "First-try unaided match! Ready to count as learned." : "一次性独立拼写 100% 正确！本词已学会"}</span>
+                    </p>
+                  )}
+                  {completionStatus === "assisted" && (
+                    <p className="mt-3 inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+                      <Lightbulb className="h-3.5 w-3.5" />
+                      <span>
+                        {hintsUsed > 0
+                          ? isEn
+                            ? `Completed with ${hintsUsed} hint(s) — will requeue for a clean first-try pass`
+                            : `本次使用了 ${hintsUsed} 次提示，暂不计入学会，将放回末尾下一轮重测`
+                          : isEn
+                          ? "Fixed after a mistake — will requeue for a clean first-try pass"
+                          : "本次有拼写错误，暂不计入学会，将放回末尾下一轮一次性重测"}
+                      </span>
                     </p>
                   )}
                   {completionStatus === "revealed" && (
-                    <p className="mt-3 text-xs font-medium text-indigo-600">
-                      {isEn ? `Full word: ${current.word}` : `完整拼写：${current.word}`}
+                    <p className="mt-3 inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700">
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>
+                        {isEn
+                          ? `Full word: ${current.word} — will requeue to the end of this round`
+                          : `完整拼写：${current.word} · 查看答案不计入学会，将放回末尾重测`}
+                      </span>
                     </p>
                   )}
                 </div>
@@ -1741,8 +1883,8 @@ export default function VocabPage() {
               )}
             </div>
 
-            {/* 右侧（桌面/iPad 横屏）或底部吸顶（iPhone/Android/iPad 竖屏）：记忆评估操作栏 */}
-            {revealed && (
+            {/* 右侧（桌面/iPad 横屏）或底部吸顶（iPhone/Android/iPad 竖屏）：记忆卡片评估栏 / 单词补全严格结算栏 */}
+            {revealed && studyMode === "flashcard" && (
               <div className="sticky bottom-0 z-20 -mx-4 mt-3 grid grid-cols-4 gap-1.5 border-t border-slate-200/90 bg-white/95 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-6 sm:px-6 md:-mx-8 md:px-8 lg:static lg:mx-0 lg:mt-0 lg:flex lg:flex-col lg:justify-center lg:gap-2.5 lg:border-t-0 lg:border-l lg:border-slate-100 lg:bg-transparent lg:p-0 lg:pl-6">
                 <div className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 lg:block">
                   {isEn ? "Rate Mastery" : "掌握程度评估"}
@@ -1757,10 +1899,62 @@ export default function VocabPage() {
                     <span className="text-[10px] opacity-75 lg:text-[11px]">{b.sub}</span>
                   </button>
                 ))}
-                {studyMode === "completion" && completionStatus === "correct" && (
-                  <p className="col-span-4 hidden text-center text-[11px] text-slate-400 lg:block">
-                    {isEn ? "Press Enter for Good, or 1–4" : "按 Enter 快捷标记「认识」，或按 1-4"}
-                  </p>
+              </div>
+            )}
+            {revealed && studyMode === "completion" && (
+              <div className="sticky bottom-0 z-20 -mx-4 mt-3 flex flex-col gap-2 border-t border-slate-200/90 bg-white/95 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-6 sm:px-6 md:-mx-8 md:px-8 lg:static lg:mx-0 lg:mt-0 lg:justify-center lg:gap-2.5 lg:border-t-0 lg:border-l lg:border-slate-100 lg:bg-transparent lg:p-0 lg:pl-6">
+                <div className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 lg:block">
+                  {isEn ? "Spelling Check" : "拼写验收结果"}
+                </div>
+                {completionStatus === "correct" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleCompletionAdvance(true)}
+                      className="flex min-h-[48px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+                    >
+                      <Check className="h-4 w-4 shrink-0" />
+                      <span>{isEn ? "Passed · Next" : "拼写通过 · 下一词"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCompletionAdvance(false)}
+                      className="flex min-h-[42px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                      <span>{isEn ? "Requeue to review again" : "再练一次（放回末尾）"}</span>
+                    </button>
+                    <p className="hidden text-center text-[11px] text-slate-400 lg:block">
+                      {isEn ? "Press Enter for next word" : "按 Enter 进入下一词"}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleCompletionAdvance(false)}
+                      className="flex min-h-[48px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-700"
+                    >
+                      <RotateCcw className="h-4 w-4 shrink-0" />
+                      <span>{isEn ? "Requeue · Retry Later" : "放回末尾 · 稍后重测"}</span>
+                    </button>
+                    <p className="text-center text-[11px] leading-relaxed text-amber-700">
+                      {completionStatus === "assisted"
+                        ? hintsUsed > 0
+                          ? isEn
+                            ? "Hints used — must spell unaided on the first try next round to pass."
+                            : "已使用提示，需下一轮一次性独立填对才算学会。"
+                          : isEn
+                          ? "Had a mistake this round — must pass on the first try next round."
+                          : "本轮有拼写错误，需下一轮一次性全部填对才算学会。"
+                        : isEn
+                        ? "Answer shown — stays in today's list until spelled unaided on the first try."
+                        : "已看答案，留在今日未学会名单中，下一轮一次性填对才算学会。"}
+                    </p>
+                    <p className="hidden text-center text-[11px] text-slate-400 lg:block">
+                      {isEn ? "Press Enter to continue" : "按 Enter 继续下一词"}
+                    </p>
+                  </>
                 )}
               </div>
             )}

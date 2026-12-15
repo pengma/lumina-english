@@ -32,6 +32,8 @@ interface CachedGrammarSession {
   dailyTarget: number;
   includeMastered: boolean;
   questions: GrammarQuestion[];
+  batchTotalCount?: number;
+  passedIds?: string[];
   index: number;
   selected: number | null;
   checked: boolean;
@@ -215,12 +217,12 @@ export default function GrammarPage() {
   const [totalCount, setTotalCount] = useState(0);
   const [masteredCount, setMasteredCount] = useState(0);
   const [sessionQuestions, setSessionQuestions] = useState<GrammarQuestion[]>([]);
+  const [batchTotalCount, setBatchTotalCount] = useState(0);
+  const [passedIds, setPassedIds] = useState<string[]>([]);
   const [loadingPool, setLoadingPool] = useState(true);
 
-  const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
-  const [answers, setAnswers] = useState<Record<number, number>>({});
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
   const [aiNotes, setAiNotes] = useState<Record<string, string>>({});
@@ -292,10 +294,10 @@ export default function GrammarPage() {
       setMasteredIds(res.masteredIds);
       setMasteredCount(res.categoryMasteredCount);
       setSessionQuestions(res.questions);
-      setIndex(0);
+      setBatchTotalCount(res.questions.length);
+      setPassedIds([]);
       setSelected(null);
       setChecked(false);
-      setAnswers({});
       setScore(0);
       setFinished(false);
       setAiNotes(persistedAiNotes);
@@ -316,6 +318,8 @@ export default function GrammarPage() {
           dailyTarget: target,
           includeMastered: includeOld,
           questions: res.questions,
+          batchTotalCount: res.questions.length,
+          passedIds: [],
           index: 0,
           selected: null,
           checked: false,
@@ -365,7 +369,10 @@ export default function GrammarPage() {
       !cached.finished
     ) {
       const restoreSeq = ++loadSeqRef.current;
-      if (cached.index > 0 || cached.checked) {
+      const restoredPassedIds = Array.isArray(cached.passedIds) ? cached.passedIds : [];
+      const restoredTotal =
+        cached.batchTotalCount && cached.batchTotalCount > 0 ? cached.batchTotalCount : cached.questions.length;
+      if (restoredPassedIds.length > 0 || cached.checked) {
         setGrammarStarted();
       }
       const mergedAiNotes = {
@@ -377,10 +384,10 @@ export default function GrammarPage() {
       setMasteredIds(cached.masteredIds);
       setMasteredCount(cached.masteredCount);
       setSessionQuestions(cached.questions);
-      setIndex(Math.min(cached.index, cached.questions.length - 1));
+      setBatchTotalCount(restoredTotal);
+      setPassedIds(restoredPassedIds);
       setSelected(cached.selected);
       setChecked(cached.checked);
-      setAnswers(cached.answers ?? {});
       setScore(cached.score);
       setFinished(cached.finished);
       setAiNotes(mergedAiNotes);
@@ -441,164 +448,32 @@ export default function GrammarPage() {
     totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
 
-  const sessionTargetCount = sessionQuestions.length > 0 ? sessionQuestions.length : dailyTarget;
-  const answeredCount = Object.keys(answers).length;
+  const sessionTargetCount = batchTotalCount > 0 ? batchTotalCount : sessionQuestions.length || dailyTarget;
   const sessionDoneCount = finished
-    ? sessionQuestions.length
-    : Math.min(sessionQuestions.length, Math.max(answeredCount, index + (checked ? 1 : 0)));
+    ? sessionTargetCount
+    : Math.min(sessionTargetCount, passedIds.length);
   const sessionPct =
     sessionTargetCount > 0 ? Math.min(100, Math.round((sessionDoneCount / sessionTargetCount) * 100)) : 0;
 
-  const q = sessionQuestions[index];
+  const q = sessionQuestions[0];
   const aiNoteKey = q ? `${q.id}_${uiLang}` : "";
   const currentAiNote = aiNoteKey ? aiNotes[aiNoteKey] ?? null : null;
   const displaySentenceParts = q ? normalizeSentenceParts(q.sentenceParts) : [];
   const letters = ["A", "B", "C", "D"];
 
-  const advanceToNext = (
-    currentIndex: number,
-    currentSelected: number | null,
-    currentScore: number,
-    currentMasteredIds: string[],
-    currentMasteredCount: number,
-    currentAnswers: Record<number, number>
-  ) => {
-    if (currentIndex + 1 >= sessionQuestions.length) {
-      setFinished(true);
-      setGrammarDone(true);
-      writeCachedGrammarSession(
-        user?.id,
-        {
-          date: getTodayDateStr(),
-          stage,
-          category: selectedCategory,
-          dailyTarget,
-          includeMastered,
-          questions: sessionQuestions,
-          index: currentIndex,
-          selected: currentSelected,
-          checked: true,
-          answers: currentAnswers,
-          score: currentScore,
-          finished: true,
-          categories,
-          totalCount,
-          masteredIds: currentMasteredIds,
-          masteredCount: currentMasteredCount,
-          isAiMode,
-          aiModelName,
-          aiNotes,
-        },
-        activeMaxGrade
-      );
-      if (isAiMode) {
-        try {
-          localStorage.removeItem(aiDraftKey);
-        } catch {
-          // ignore
-        }
-        setHasSavedAiDraft(false);
-      }
-      return;
-    }
-    const nextIndex = currentIndex + 1;
-    const nextChosen = currentAnswers[nextIndex];
-    const nextChecked = nextChosen !== undefined;
-    setIndex(nextIndex);
-    setSelected(nextChecked ? nextChosen : null);
-    setChecked(nextChecked);
-    setAiExplainError(null);
-    setShowTranslation(false);
-    setTranslateError(null);
-    setTranslateProviderHint(null);
-    writeCachedGrammarSession(
-      user?.id,
-      {
-        date: getTodayDateStr(),
-        stage,
-        category: selectedCategory,
-        dailyTarget,
-        includeMastered,
-        questions: sessionQuestions,
-        index: nextIndex,
-        selected: nextChecked ? nextChosen : null,
-        checked: nextChecked,
-        answers: currentAnswers,
-        score: currentScore,
-        finished: false,
-        categories,
-        totalCount,
-        masteredIds: currentMasteredIds,
-        masteredCount: currentMasteredCount,
-        isAiMode,
-        aiModelName,
-        aiNotes,
-      },
-      activeMaxGrade
-    );
-    if (isAiMode) {
-      try {
-        localStorage.setItem(
-          aiDraftKey,
-          JSON.stringify({ questions: sessionQuestions, index: nextIndex, score: currentScore, model: aiModelName })
-        );
-      } catch {
-        // ignore
-      }
-    }
-  };
-
-  const handlePrev = () => {
-    if (index <= 0) return;
-    const prevIndex = index - 1;
-    const prevChosen = answers[prevIndex];
-    const prevChecked = prevChosen !== undefined;
-    setIndex(prevIndex);
-    setSelected(prevChecked ? prevChosen : null);
-    setChecked(prevChecked);
-    setAiExplainError(null);
-    setShowTranslation(false);
-    setTranslateError(null);
-    setTranslateProviderHint(null);
-    writeCachedGrammarSession(
-      user?.id,
-      {
-        date: getTodayDateStr(),
-        stage,
-        category: selectedCategory,
-        dailyTarget,
-        includeMastered,
-        questions: sessionQuestions,
-        index: prevIndex,
-        selected: prevChecked ? prevChosen : null,
-        checked: prevChecked,
-        answers,
-        score,
-        finished: false,
-        categories,
-        totalCount,
-        masteredIds,
-        masteredCount,
-        isAiMode,
-        aiModelName,
-        aiNotes,
-      },
-      activeMaxGrade
-    );
-  };
-
   const handleCheck = () => {
     if (selected === null || !q || checked) return;
     setGrammarStarted();
     setChecked(true);
-    const nextAnswers = { ...answers, [index]: selected };
-    setAnswers(nextAnswers);
+    let nextPassedIds = passedIds;
     let nextScore = score;
     let nextMasteredIds = masteredIds;
     let nextMasteredCount = masteredCount;
     const isCorrect = selected === q.answer;
     if (isCorrect) {
-      nextScore = score + 1;
+      nextPassedIds = passedIds.includes(q.id) ? passedIds : [...passedIds, q.id];
+      setPassedIds(nextPassedIds);
+      nextScore = nextPassedIds.length;
       setScore(nextScore);
       const wasMastered = masteredIds.includes(q.id);
       const updated = addMasteredIds("grammar", [q.id], user?.id, stage);
@@ -634,10 +509,12 @@ export default function GrammarPage() {
         dailyTarget,
         includeMastered,
         questions: sessionQuestions,
-        index,
+        batchTotalCount: sessionTargetCount,
+        passedIds: nextPassedIds,
+        index: 0,
         selected,
         checked: true,
-        answers: nextAnswers,
+        answers: {},
         score: nextScore,
         finished: false,
         categories,
@@ -653,7 +530,103 @@ export default function GrammarPage() {
   };
 
   const handleNext = () => {
-    advanceToNext(index, selected, score, masteredIds, masteredCount, answers);
+    if (!q) return;
+    const isCorrect = selected === q.answer;
+    const rest = sessionQuestions.slice(1);
+    const nextQueue = isCorrect ? rest : [...rest, q];
+
+    if (nextQueue.length === 0) {
+      setSessionQuestions([]);
+      setFinished(true);
+      setGrammarDone(true);
+      writeCachedGrammarSession(
+        user?.id,
+        {
+          date: getTodayDateStr(),
+          stage,
+          category: selectedCategory,
+          dailyTarget,
+          includeMastered,
+          questions: [],
+          batchTotalCount: sessionTargetCount,
+          passedIds,
+          index: 0,
+          selected: null,
+          checked: false,
+          answers: {},
+          score,
+          finished: true,
+          categories,
+          totalCount,
+          masteredIds,
+          masteredCount,
+          isAiMode,
+          aiModelName,
+          aiNotes,
+        },
+        activeMaxGrade
+      );
+      if (isAiMode) {
+        try {
+          localStorage.removeItem(aiDraftKey);
+        } catch {
+          // ignore
+        }
+        setHasSavedAiDraft(false);
+      }
+      return;
+    }
+
+    setSessionQuestions(nextQueue);
+    setSelected(null);
+    setChecked(false);
+    setAiExplainError(null);
+    setShowTranslation(false);
+    setTranslateError(null);
+    setTranslateProviderHint(null);
+    writeCachedGrammarSession(
+      user?.id,
+      {
+        date: getTodayDateStr(),
+        stage,
+        category: selectedCategory,
+        dailyTarget,
+        includeMastered,
+        questions: nextQueue,
+        batchTotalCount: sessionTargetCount,
+        passedIds,
+        index: 0,
+        selected: null,
+        checked: false,
+        answers: {},
+        score,
+        finished: false,
+        categories,
+        totalCount,
+        masteredIds,
+        masteredCount,
+        isAiMode,
+        aiModelName,
+        aiNotes,
+      },
+      activeMaxGrade
+    );
+    if (isAiMode) {
+      try {
+        localStorage.setItem(
+          aiDraftKey,
+          JSON.stringify({
+            questions: nextQueue,
+            batchTotalCount: sessionTargetCount,
+            passedIds,
+            score,
+            model: aiModelName,
+          })
+        );
+      } catch {
+        // ignore
+      }
+    }
   };
 
   const handleClickAiButton = () => {
@@ -664,30 +637,33 @@ export default function GrammarPage() {
         if (raw) {
           const draft = JSON.parse(raw) as {
             questions?: GrammarQuestion[];
-            index?: number;
+            batchTotalCount?: number;
+            passedIds?: string[];
             score?: number;
             model?: string;
           };
           if (Array.isArray(draft.questions) && draft.questions.length > 0) {
             loadSeqRef.current += 1;
-            const safeIdx = Math.min(draft.index || 0, draft.questions.length - 1);
+            const restoredPassed = Array.isArray(draft.passedIds) ? draft.passedIds : [];
+            const restoredTotal =
+              draft.batchTotalCount && draft.batchTotalCount > 0 ? draft.batchTotalCount : draft.questions.length;
             const persistedAiNotes = readCachedGrammarAiNotes(user?.id, stage);
             setSessionQuestions(draft.questions);
+            setBatchTotalCount(restoredTotal);
+            setPassedIds(restoredPassed);
             setIsAiMode(true);
             setAiModelName(draft.model || null);
-            setIndex(safeIdx);
             setSelected(null);
             setChecked(false);
-            setAnswers({});
-            setScore(draft.score || 0);
+            setScore(restoredPassed.length || draft.score || 0);
             setFinished(false);
             setAiNotes(persistedAiNotes);
             setAiExplainError(null);
             setHasSavedAiDraft(true);
             setAiDraftHint(
               isEn
-                ? `Resumed unfinished AI questions (${safeIdx + 1}/${draft.questions.length}) to save tokens`
-                : `已优先恢复上次未完成的 AI 题目（第 ${safeIdx + 1}/${draft.questions.length} 题），帮你节省 Token`
+                ? `Resumed unfinished AI questions (${draft.questions.length} left) to save tokens`
+                : `已优先恢复上次未完成的 AI 题目（还剩 ${draft.questions.length} 题），帮你节省 Token`
             );
             setShowAiGen(true);
             writeCachedGrammarSession(
@@ -699,11 +675,13 @@ export default function GrammarPage() {
                 dailyTarget,
                 includeMastered,
                 questions: draft.questions,
-                index: safeIdx,
+                batchTotalCount: restoredTotal,
+                passedIds: restoredPassed,
+                index: 0,
                 selected: null,
                 checked: false,
                 answers: {},
-                score: draft.score || 0,
+                score: restoredPassed.length || draft.score || 0,
                 finished: false,
                 categories,
                 totalCount,
@@ -751,12 +729,12 @@ export default function GrammarPage() {
       loadSeqRef.current += 1;
       const persistedAiNotes = readCachedGrammarAiNotes(user?.id, stage);
       setSessionQuestions(data.questions);
+      setBatchTotalCount(data.questions.length);
+      setPassedIds([]);
       setIsAiMode(true);
       setAiModelName(data.model || null);
-      setIndex(0);
       setSelected(null);
       setChecked(false);
-      setAnswers({});
       setScore(0);
       setFinished(false);
       setAiNotes(persistedAiNotes);
@@ -772,6 +750,8 @@ export default function GrammarPage() {
           dailyTarget,
           includeMastered,
           questions: data.questions,
+          batchTotalCount: data.questions.length,
+          passedIds: [],
           index: 0,
           selected: null,
           checked: false,
@@ -791,7 +771,13 @@ export default function GrammarPage() {
       try {
         localStorage.setItem(
           aiDraftKey,
-          JSON.stringify({ questions: data.questions, index: 0, score: 0, model: data.model || null })
+          JSON.stringify({
+            questions: data.questions,
+            batchTotalCount: data.questions.length,
+            passedIds: [],
+            score: 0,
+            model: data.model || null,
+          })
         );
       } catch {
         // ignore
@@ -845,10 +831,12 @@ export default function GrammarPage() {
           dailyTarget,
           includeMastered,
           questions: sessionQuestions,
-          index,
+          batchTotalCount: sessionTargetCount,
+          passedIds,
+          index: 0,
           selected,
           checked,
-          answers,
+          answers: {},
           score,
           finished,
           categories,
@@ -1017,8 +1005,13 @@ export default function GrammarPage() {
           <div className="mb-1.5 flex items-center justify-between text-[11px] text-gray-600">
             <span className="font-medium text-gray-700">
               {isEn
-                ? `Session: ${sessionDoneCount} / ${sessionTargetCount} Qs`
-                : `本组已练 ${sessionDoneCount} / ${sessionTargetCount} 题`}
+                ? `Passed: ${sessionDoneCount} / ${sessionTargetCount} Qs${!finished && sessionQuestions.length > 0 ? ` (${sessionQuestions.length} left)` : ""}`
+                : `本组一次性通过 ${sessionDoneCount} / ${sessionTargetCount} 题${!finished && sessionQuestions.length > 0 ? `（待重测 ${sessionQuestions.length} 题）` : ""}`}
+              {!includeMastered && !isAiMode && sessionTargetCount > 0 && sessionTargetCount < dailyTarget && (
+                isEn
+                  ? ` (only ${sessionTargetCount} left in bank)`
+                  : `（题库仅剩 ${sessionTargetCount} 题，已按剩余题量抽取）`
+              )}
             </span>
             <span className="font-mono text-indigo-600">{sessionPct}%</span>
           </div>
@@ -1119,13 +1112,13 @@ export default function GrammarPage() {
           <p className="mt-2 text-sm text-gray-500">
             {isEn ? (
               <>
-                Score: <strong className="text-gray-900">{score}</strong> / {sessionQuestions.length}. Correct items are
-                marked as mastered.
+                All <strong className="text-gray-900">{sessionTargetCount}</strong> questions passed on first try!
+                Mastered items won&apos;t repeat by default.
               </>
             ) : (
               <>
-                本次答对 <strong className="text-gray-900">{score}</strong> / {sessionQuestions.length}{" "}
-                题，答对题目后续默认不再重复抽取。
+                本组全部 <strong className="text-gray-900">{sessionTargetCount}</strong>{" "}
+                道题均已通过自己作答一次性答对，已记为掌握，后续默认不再重复抽取。
               </>
             )}
           </p>
@@ -1146,7 +1139,10 @@ export default function GrammarPage() {
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7 lg:p-8">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:mb-5">
             <span className="rounded-full border border-gray-200 bg-[#f7f7f8] px-3 py-0.5 text-xs font-medium text-gray-600">
-              {formatGrammarCategory(q.category, uiLang)} · {isEn ? `Q ${index + 1} / ${sessionQuestions.length}` : `第 ${index + 1} / ${sessionQuestions.length} 题`}
+              {formatGrammarCategory(q.category, uiLang)} ·{" "}
+              {isEn
+                ? `Passed ${passedIds.length}/${sessionTargetCount} · ${sessionQuestions.length} left`
+                : `待通过 ${sessionQuestions.length} 题 · 已过 ${passedIds.length}/${sessionTargetCount}`}
             </span>
             {isAiMode && (
               <div className="flex items-center gap-1.5">
@@ -1248,18 +1244,7 @@ export default function GrammarPage() {
               </div>
 
               {/* 桌面端与平板横屏操作栏：紧贴选项下方，与右侧解析同屏可见，无需下滑 */}
-              <div className="mt-6 hidden items-center justify-between gap-3 lg:flex">
-                <div>
-                  {index > 0 && (
-                    <button
-                      type="button"
-                      onClick={handlePrev}
-                      className="touch-manipulation rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-                    >
-                      {isEn ? "← Previous" : "← 上一题"}
-                    </button>
-                  )}
-                </div>
+              <div className="mt-6 hidden items-center justify-end gap-3 lg:flex">
                 {!checked ? (
                   <button
                     type="button"
@@ -1275,13 +1260,21 @@ export default function GrammarPage() {
                     onClick={handleNext}
                     className="touch-manipulation rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700"
                   >
-                    {index + 1 >= sessionQuestions.length
+                    {selected === q.answer
+                      ? sessionQuestions.length <= 1
+                        ? isEn
+                          ? "Finish Session"
+                          : "完成本组练习"
+                        : isEn
+                        ? "Next →"
+                        : "下一题 →"
+                      : sessionQuestions.length <= 1
                       ? isEn
-                        ? "Finish Session"
-                        : "完成本组练习"
+                        ? "Retry Question"
+                        : "重新作答本题"
                       : isEn
-                      ? "Next →"
-                      : "下一题 →"}
+                      ? "Requeue · Next →"
+                      : "放回末尾 · 下一题 →"}
                   </button>
                 )}
               </div>
@@ -1291,14 +1284,14 @@ export default function GrammarPage() {
             {checked && (
               <div className="min-w-0 lg:border-l lg:border-gray-100 lg:pl-7">
                 <div className="space-y-3 break-words rounded-xl border border-gray-200 bg-[#f7f7f8] p-4 text-xs leading-relaxed lg:max-h-[min(480px,calc(100dvh-240px))] lg:overflow-y-auto">
-                  <div className="font-semibold text-gray-900">
+                  <div className={`font-semibold ${selected === q.answer ? "text-emerald-700" : "text-rose-700"}`}>
                     {selected === q.answer
                       ? isEn
-                        ? "✓ Correct (Marked as mastered)"
-                        : "✓ 回答正确（已记为掌握）"
+                        ? "✓ Correct (Passed & marked as mastered)"
+                        : "✓ 回答正确（已一次性通过并记为掌握）"
                       : isEn
-                      ? `✗ Correct Answer: ${letters[q.answer]}. ${q.options[q.answer]}`
-                      : `✗ 正确答案：${letters[q.answer]}. ${q.options[q.answer]}`}
+                      ? `✗ Correct Answer: ${letters[q.answer]}. ${q.options[q.answer]} (Requeued for next round)`
+                      : `✗ 正确答案：${letters[q.answer]}. ${q.options[q.answer]}（本题将进入下一轮重测，直到一次性答对才算过）`}
                   </div>
                   <p className="text-gray-700">
                     <strong>{isEn ? "Key Rule: " : "核心规则："}</strong>
@@ -1366,18 +1359,7 @@ export default function GrammarPage() {
           </div>
 
           {/* 手机与平板竖屏底部吸顶操作栏（适配 iPhone 安全区与 Safari/Chrome） */}
-          <div className="sticky bottom-0 z-20 -mx-5 mt-5 flex items-center justify-between gap-3 rounded-b-2xl border-t border-gray-200/90 bg-white/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-7 sm:px-7 lg:hidden">
-            <div>
-              {index > 0 && (
-                <button
-                  type="button"
-                  onClick={handlePrev}
-                  className="min-h-[40px] touch-manipulation rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-                >
-                  {isEn ? "← Previous" : "← 上一题"}
-                </button>
-              )}
-            </div>
+          <div className="sticky bottom-0 z-20 -mx-5 mt-5 flex items-center justify-end gap-3 rounded-b-2xl border-t border-gray-200/90 bg-white/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-7 sm:px-7 lg:hidden">
             {!checked ? (
               <button
                 type="button"
@@ -1393,13 +1375,21 @@ export default function GrammarPage() {
                 onClick={handleNext}
                 className="min-h-[40px] touch-manipulation rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700"
               >
-                {index + 1 >= sessionQuestions.length
+                {selected === q.answer
+                  ? sessionQuestions.length <= 1
+                    ? isEn
+                      ? "Finish Session"
+                      : "完成本组练习"
+                    : isEn
+                    ? "Next →"
+                    : "下一题 →"
+                  : sessionQuestions.length <= 1
                   ? isEn
-                    ? "Finish Session"
-                    : "完成本组练习"
+                    ? "Retry Question"
+                    : "重新作答本题"
                   : isEn
-                  ? "Next →"
-                  : "下一题 →"}
+                  ? "Requeue · Next →"
+                  : "放回末尾 · 下一题 →"}
               </button>
             )}
           </div>

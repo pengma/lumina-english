@@ -22,7 +22,7 @@ import { formatListeningTopic, hasChinese } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, LearningStage } from "@/types/learning";
 
-const LISTENING_TARGETS = [1, 2, 3];
+const LISTENING_TARGETS = [5, 7, 9];
 
 interface CachedListeningSession {
   date: string;
@@ -145,7 +145,7 @@ export default function ListeningPage() {
   const { user, stage, uiLang, setListeningDone, setListeningStarted } = useLearning();
   const isEn = uiLang === "en";
 
-  const [dailyTarget, setDailyTarget] = useState(1);
+  const [dailyTarget, setDailyTarget] = useState(5);
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [completedSessionIds, setCompletedSessionIds] = useState<string[]>([]);
@@ -247,14 +247,18 @@ export default function ListeningPage() {
   );
 
   useEffect(() => {
-    const prefs = getModulePrefs("listening", 1, user?.id);
-    setDailyTarget(prefs.dailyTarget);
+    const prefs = getModulePrefs("listening", 5, user?.id);
+    const effectiveTarget = LISTENING_TARGETS.includes(prefs.dailyTarget) ? prefs.dailyTarget : 5;
+    if (effectiveTarget !== prefs.dailyTarget) {
+      saveModulePrefs("listening", { dailyTarget: effectiveTarget, includeMastered: prefs.includeMastered }, user?.id);
+    }
+    setDailyTarget(effectiveTarget);
     setIncludeMastered(prefs.includeMastered);
 
     const cached = readCachedListeningSession(user?.id, stage);
     if (
       cached &&
-      cached.dailyTarget === prefs.dailyTarget &&
+      cached.dailyTarget === effectiveTarget &&
       cached.includeMastered === prefs.includeMastered &&
       cached.items.length > 0
     ) {
@@ -296,7 +300,7 @@ export default function ListeningPage() {
       return;
     }
 
-    void loadSession(prefs.dailyTarget, prefs.includeMastered);
+    void loadSession(effectiveTarget, prefs.includeMastered);
   }, [stage, user?.id, loadSession, setListeningStarted]);
 
   useEffect(() => {
@@ -470,11 +474,58 @@ export default function ListeningPage() {
     playStep(0);
   };
 
+  const requiredLineIndices = dialogue
+    ? dialogue.lines
+        .map((l, idx) => (l.blankWord?.trim() ? idx : -1))
+        .filter((idx) => idx >= 0)
+    : [];
+  const filledCount = requiredLineIndices.filter((idx) => (inputs[idx] || "").trim().length > 0).length;
   const correctCount = dialogue
-    ? dialogue.lines.filter(
-        (l, idx) => (inputs[idx] || "").trim().toLowerCase() === l.blankWord.toLowerCase()
+    ? requiredLineIndices.filter(
+        (idx) =>
+          (inputs[idx] || "").trim().toLowerCase() ===
+          dialogue.lines[idx].blankWord.trim().toLowerCase()
       ).length
     : 0;
+  const isCurrentAllCorrect = Boolean(
+    dialogue && (requiredLineIndices.length === 0 || correctCount === requiredLineIndices.length)
+  );
+  const nextPendingIdx = sessionItems.findIndex(
+    (it, idx) => idx !== selectedIdx && !completedSessionIds.includes(it.id)
+  );
+  const allSessionItemsDone =
+    sessionItems.length > 0 && sessionItems.every((it) => completedSessionIds.includes(it.id));
+
+  const handleRotateFailedTrack = () => {
+    if (!dialogue) return;
+    stopAudio();
+    if (sessionItems.length > 1) {
+      const nextItems = [...sessionItems.filter((_, idx) => idx !== selectedIdx), dialogue];
+      const nextIdx = nextItems.findIndex(
+        (it) => it.id !== dialogue.id && !completedSessionIds.includes(it.id)
+      );
+      setSessionItems(nextItems);
+      setSelectedIdx(nextIdx >= 0 ? nextIdx : 0);
+    }
+    setInputs({});
+    setVerified(false);
+    setShowZh(false);
+    setTranslating(false);
+    setTranslateError(null);
+    setTranslateProviderHint(null);
+  };
+
+  const handleGoToNextPendingTrack = () => {
+    if (nextPendingIdx < 0) return;
+    stopAudio();
+    setSelectedIdx(nextPendingIdx);
+    setInputs({});
+    setVerified(false);
+    setShowZh(false);
+    setTranslating(false);
+    setTranslateError(null);
+    setTranslateProviderHint(null);
+  };
 
   const handleToggleZh = async () => {
     if (showZh) {
@@ -648,6 +699,7 @@ export default function ListeningPage() {
               >
                 {sessionItems.map((it, i) => (
                   <option key={it.id} value={i}>
+                    {completedSessionIds.includes(it.id) ? "✓ " : ""}
                     {isEn ? `Track ${i + 1}: ` : `第 ${i + 1} 篇：`}
                     {it.title.slice(0, 22)}
                   </option>
@@ -683,6 +735,11 @@ export default function ListeningPage() {
             {isEn
               ? `Session Progress: ${sessionDoneCount} / ${sessionTotal}`
               : `本组已听：${sessionDoneCount} / ${sessionTotal} 篇`}
+            {!includeMastered && sessionTotal > 0 && sessionTotal < dailyTarget && (
+              isEn
+                ? ` (only ${sessionTotal} left in bank)`
+                : `（题库仅剩 ${sessionTotal} 篇，已按剩余篇数抽取）`
+            )}
           </span>
           <span className="font-mono text-indigo-600">{sessionPct}%</span>
         </div>
@@ -839,7 +896,9 @@ export default function ListeningPage() {
                             <input
                               type="text"
                               value={userVal}
+                              disabled={verified}
                               onChange={(e) => {
+                                if (verified) return;
                                 setListeningStarted();
                                 setInputs((prev) => ({ ...prev, [lineIdx]: e.target.value }));
                               }}
@@ -850,7 +909,7 @@ export default function ListeningPage() {
                                   : isCorrect
                                   ? "border-emerald-500 bg-emerald-50 text-emerald-800"
                                   : "border-rose-400 bg-rose-50 text-rose-800"
-                              }`}
+                              } disabled:cursor-default`}
                             />
                             {verified && !isCorrect && (
                               <span className="font-sans text-xs font-semibold text-emerald-700">({line.blankWord})</span>
@@ -881,31 +940,102 @@ export default function ListeningPage() {
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-gray-500">
-              {verified && (
-                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
-                  <CheckCircle2 className="h-4 w-4" />
+              {verified ? (
+                isCurrentAllCorrect ? (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4" />
+                    {isEn
+                      ? `Dictation passed: ${correctCount} / ${requiredLineIndices.length} correct!`
+                      : `听写全对通过：答对 ${correctCount} / ${requiredLineIndices.length} 空（本篇已记为完成）`}
+                  </span>
+                ) : (
+                  <span className="font-medium text-rose-700">
+                    {isEn
+                      ? `Dictation checked: ${correctCount} / ${requiredLineIndices.length} correct — 100% required to pass`
+                      : `听写核对：答对 ${correctCount} / ${requiredLineIndices.length} 空，需全部填对才算完成`}
+                  </span>
+                )
+              ) : (
+                <span>
                   {isEn
-                    ? `Dictation checked: ${correctCount} / ${dialogue.lines.length} correct (marked completed)`
-                    : `听写核对完成：答对 ${correctCount} / ${dialogue.lines.length} 空（本篇已记为完成）`}
+                    ? `Filled ${filledCount} / ${requiredLineIndices.length} blanks`
+                    : `已填写 ${filledCount} / ${requiredLineIndices.length} 空，填完后可核对答案`}
                 </span>
               )}
             </div>
-            <button
-              onClick={() => {
-                setVerified(true);
-                setCompletedSessionIds((prev) => (prev.includes(dialogue.id) ? prev : [...prev, dialogue.id]));
-                setListeningDone(true);
-                const updated = addMasteredIds("listening", [dialogue.id], user?.id, stage);
-                setMasteredIds(updated);
-                if (user?.id) {
-                  void upsertCloudMasteredIds(user.id, "listening", stage, [dialogue.id]);
-                }
-              }}
-              className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-            >
-              {isEn ? "Check Dictation" : "核对听写答案"}
-            </button>
+            {!verified && (
+              <button
+                onClick={() => {
+                  if (filledCount < requiredLineIndices.length) return;
+                  setVerified(true);
+                  if (isCurrentAllCorrect) {
+                    const nextCompleted = completedSessionIds.includes(dialogue.id)
+                      ? completedSessionIds
+                      : [...completedSessionIds, dialogue.id];
+                    setCompletedSessionIds(nextCompleted);
+                    if (sessionItems.every((it) => nextCompleted.includes(it.id))) {
+                      setListeningDone(true);
+                    }
+                    const updated = addMasteredIds("listening", [dialogue.id], user?.id, stage);
+                    setMasteredIds(updated);
+                    if (user?.id) {
+                      void upsertCloudMasteredIds(user.id, "listening", stage, [dialogue.id]);
+                    }
+                  }
+                }}
+                disabled={filledCount < requiredLineIndices.length}
+                className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-40"
+              >
+                {isEn ? "Check Dictation" : "核对听写答案"}
+              </button>
+            )}
           </div>
+
+          {verified && !isCurrentAllCorrect && (
+            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
+              <p className="font-semibold">
+                {isEn
+                  ? `Got ${correctCount} / ${requiredLineIndices.length}. All blanks must be filled correctly in one check to count as completed.`
+                  : `本篇答对 ${correctCount} / ${requiredLineIndices.length} 空，未全对不计入完成，需重新听写直到一次性全对。`}
+              </p>
+              <button
+                onClick={handleRotateFailedTrack}
+                className="mt-3 w-full rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
+              >
+                {sessionItems.length > 1
+                  ? isEn
+                    ? "Rotate to End & Retry Next Round →"
+                    : "放回本组末尾 · 进入下一轮重听 →"
+                  : isEn
+                  ? "Clear & Retry This Track →"
+                  : "清空填空 · 重新听写本篇 →"}
+              </button>
+            </div>
+          )}
+
+          {verified && isCurrentAllCorrect && nextPendingIdx >= 0 && (
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800">
+              <p className="font-semibold">
+                {isEn
+                  ? "✓ 100% correct! This track is now marked completed."
+                  : "✓ 本篇听写一次性全对，已计入完成！"}
+              </p>
+              <button
+                onClick={handleGoToNextPendingTrack}
+                className="mt-3 w-full rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
+              >
+                {isEn ? "Continue to Next Unfinished Track →" : "继续下一篇未完成听力 →"}
+              </button>
+            </div>
+          )}
+
+          {verified && allSessionItemsDone && (
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
+              {isEn
+                ? "✓ All listening tracks in today's batch passed with 100%!"
+                : "✓ 今日全部听力篇目已一次性全对完成！"}
+            </div>
+          )}
         </>
       ) : null}
     </div>
