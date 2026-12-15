@@ -1,10 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Volume2, Check, Shuffle, RotateCcw, Award, BookOpen } from "lucide-react";
+import {
+  Volume2,
+  Check,
+  Shuffle,
+  RotateCcw,
+  Award,
+  BookOpen,
+  PenLine,
+  Lightbulb,
+  Eye,
+  ArrowRight,
+} from "lucide-react";
 import { scheduleNextReview } from "@/lib/fsrs";
-import { formatGradeUnitLabel, getStageMeta, hasChinese, stripChineseAnnotations, type UiLanguage } from "@/lib/i18n";
+import { buildCompletionSlots, type CompletionSlot } from "@/lib/vocabCompletion";
+import {
+  formatGradeUnitLabel,
+  getStageMeta,
+  hasChinese,
+  stripChineseAnnotations,
+  type UiLanguage,
+} from "@/lib/i18n";
 import {
   fetchCloudVocabMasteredIds,
   fetchVocabPoolForPractice,
@@ -25,6 +43,7 @@ import { useLearning } from "@/context/LearningContext";
 import type { DataSource, FSRSRating, LearningStage, VocabWord } from "@/types/learning";
 
 const TARGET_OPTIONS = [20, 30, 50, 80, 100];
+type VocabStudyMode = "flashcard" | "completion";
 let cachedGradeUnits: Record<string, string> | null = null;
 let cachedXiaoxueGradeUnits: Record<string, string> | null = null;
 
@@ -32,8 +51,13 @@ interface CachedVocabSession {
   date: string;
   stage: LearningStage;
   includeMastered: boolean;
+  /** 当天抽取的共享词单：记忆卡片与单词补全共用同一批词 */
+  batchWords?: VocabWord[];
   queue: VocabWord[];
+  completionQueue?: VocabWord[];
+  completionShuffled?: boolean;
   todayStudiedIds: string[];
+  todayCompletionIds?: string[];
   totalCount: number;
   masteredIds: string[];
   source: DataSource;
@@ -79,6 +103,51 @@ function writeCachedSession(
   }
 }
 
+function dedupeWordsById(words: VocabWord[]): VocabWord[] {
+  const seen = new Set<string>();
+  const out: VocabWord[] = [];
+  for (const w of words) {
+    if (!w?.id || seen.has(w.id)) continue;
+    seen.add(w.id);
+    out.push(w);
+  }
+  return out;
+}
+
+function hasSameRelativeOrder(words: VocabWord[], referenceOrder: VocabWord[]): boolean {
+  if (words.length <= 1) return false;
+  const wordIds = new Set(words.map((w) => w.id));
+  const refFiltered = referenceOrder.filter((w) => wordIds.has(w.id));
+  if (refFiltered.length !== words.length) return false;
+  return words.every((w, idx) => w.id === refFiltered[idx]?.id);
+}
+
+function shuffleDifferentOrder(words: VocabWord[], referenceOrder: VocabWord[]): VocabWord[] {
+  const copy = [...words];
+  if (copy.length <= 1) return copy;
+
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+
+  const wordIds = new Set(copy.map((w) => w.id));
+  const refFiltered = referenceOrder.filter((w) => wordIds.has(w.id));
+
+  // 确保首词和相对顺序都不与记忆卡片一致，避免照顺序作弊
+  if (refFiltered.length > 0 && copy[0]?.id === refFiltered[0]?.id) {
+    const swapIdx = copy.findIndex((w, idx) => idx > 0 && w.id !== refFiltered[0]?.id);
+    if (swapIdx > 0) {
+      [copy[0], copy[swapIdx]] = [copy[swapIdx], copy[0]];
+    }
+  }
+  if (hasSameRelativeOrder(copy, refFiltered)) {
+    const first = copy.shift();
+    if (first) copy.push(first);
+  }
+  return copy;
+}
+
 function getGradeUnitLabel(
   word: string,
   stage: LearningStage,
@@ -117,7 +186,8 @@ function extractEnglishForSpeech(text: string): string {
 }
 
 export default function VocabPage() {
-  const { user, stage, uiLang, activeXiaoxueGrade, savedWords, addSavedWord, setVocabDone, setVocabStarted } = useLearning();
+  const { user, stage, uiLang, activeXiaoxueGrade, savedWords, addSavedWord, setVocabDone, setVocabStarted } =
+    useLearning();
   const isEn = uiLang === "en";
   const stageMeta = getStageMeta(stage, uiLang);
   const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
@@ -125,21 +195,55 @@ export default function VocabPage() {
   const [dailyTarget, setDailyTarget] = useState(30);
   const [includeMastered, setIncludeMastered] = useState(false);
 
+  const [batchWords, setBatchWords] = useState<VocabWord[]>([]);
   const [queue, setQueue] = useState<VocabWord[]>([]);
+  const [completionQueue, setCompletionQueue] = useState<VocabWord[]>([]);
   const [todayStudiedIds, setTodayStudiedIds] = useState<string[]>([]);
+  const [todayCompletionIds, setTodayCompletionIds] = useState<string[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [source, setSource] = useState<DataSource>("seed");
   const [loading, setLoading] = useState(true);
 
+  const [studyMode, setStudyMode] = useState<VocabStudyMode>("flashcard");
   const [revealed, setRevealed] = useState(false);
   const [accent, setAccent] = useState<"en-US" | "en-GB">("en-US");
   const [notice, setNotice] = useState("");
   const [enDefinitions, setEnDefinitions] = useState<Record<string, string>>({});
   const [gradeUnits, setGradeUnits] = useState<Record<string, string>>(() => cachedGradeUnits ?? {});
   const [xiaoxueUnits, setXiaoxueUnits] = useState<Record<string, string>>(() => cachedXiaoxueGradeUnits ?? {});
+  const [completionInputs, setCompletionInputs] = useState<string[]>([]);
+  const [completionStatus, setCompletionStatus] = useState<"idle" | "wrong" | "correct" | "revealed">("idle");
+  const [wrongBlankCount, setWrongBlankCount] = useState(0);
+  const [showIpaHint, setShowIpaHint] = useState(false);
+  const blankInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const loadSeqRef = useRef(0);
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+
+  useEffect(() => {
+    try {
+      const savedMode = localStorage.getItem(`lumina_vocab_mode_${user?.id || "guest"}`);
+      if (savedMode === "flashcard" || savedMode === "completion") {
+        setStudyMode(savedMode);
+      }
+    } catch {
+      // ignore
+    }
+  }, [user?.id]);
+
+  const handleModeChange = (mode: VocabStudyMode) => {
+    if (mode === studyMode) return;
+    setStudyMode(mode);
+    setRevealed(false);
+    setCompletionStatus("idle");
+    setWrongBlankCount(0);
+    setShowIpaHint(false);
+    try {
+      localStorage.setItem(`lumina_vocab_mode_${user?.id || "guest"}`, mode);
+    } catch {
+      // ignore
+    }
+  };
 
   // 按当前学段动态懒加载单元映射表，避免将全部词表 JSON 打包进首屏 JS
   useEffect(() => {
@@ -168,18 +272,63 @@ export default function VocabPage() {
     };
   }, [stage]);
 
-  // 仅在首次进入、点击「换一批」或切换「包含已学单词」时向数据库抽取剩余所需词量
-  const drawRemainingBatch = useCallback(
-    async (
-      target: number,
-      includeOld: boolean,
-      existingTodayIds: string[],
-      forceExtraBatch = false
-    ) => {
+  // 统一为「记忆卡片」和「单词补全」抽取同一批词：
+  // - replaceUnstarted=true（换一批）：保留已在任一模式完成过的词，仅重新抽取尚未开始的剩余词
+  // - appendToExisting=true（调大词量 / 额外加练）：在现有词单后追加新词到两个队列
+  const drawBatchWords = useCallback(
+    async (opts: {
+      target: number;
+      includeOld: boolean;
+      existingBatch: VocabWord[];
+      existingCompletionQueue?: VocabWord[];
+      existingFlashcardIds: string[];
+      existingCompletionIds: string[];
+      mode: "initial" | "topup" | "shuffle" | "extra";
+    }) => {
+      const {
+        target,
+        includeOld,
+        existingBatch,
+        existingCompletionQueue = [],
+        existingFlashcardIds,
+        existingCompletionIds,
+        mode,
+      } = opts;
       const reqSeq = ++loadSeqRef.current;
-      const remainingNeeded = forceExtraBatch ? target : Math.max(0, target - existingTodayIds.length);
-      if (remainingNeeded === 0) {
-        setQueue([]);
+
+      const flashDoneSet = new Set(existingFlashcardIds);
+      const compDoneSet = new Set(existingCompletionIds);
+      const lockedSet = new Set([...existingFlashcardIds, ...existingCompletionIds]);
+
+      let keptBatch: VocabWord[] = [];
+      let neededCount = target;
+      let excludeIds: string[] = [];
+
+      if (mode === "extra") {
+        keptBatch = dedupeWordsById(existingBatch);
+        neededCount = target;
+        excludeIds = Array.from(new Set([...keptBatch.map((w) => w.id), ...lockedSet]));
+      } else if (mode === "topup") {
+        keptBatch = dedupeWordsById(existingBatch);
+        neededCount = Math.max(0, target - keptBatch.length);
+        excludeIds = Array.from(new Set([...keptBatch.map((w) => w.id), ...lockedSet]));
+      } else if (mode === "shuffle") {
+        // 保留今日在任一模式中已学过的词，只把未开始的部分换成新词
+        keptBatch = dedupeWordsById(existingBatch.filter((w) => lockedSet.has(w.id)));
+        neededCount = Math.max(0, target - keptBatch.length);
+        excludeIds = Array.from(new Set([...keptBatch.map((w) => w.id), ...lockedSet]));
+      } else {
+        keptBatch = dedupeWordsById(existingBatch.filter((w) => lockedSet.has(w.id)));
+        neededCount = Math.max(0, target - Math.max(keptBatch.length, lockedSet.size));
+        excludeIds = Array.from(new Set([...keptBatch.map((w) => w.id), ...lockedSet]));
+      }
+
+      if (neededCount === 0) {
+        const nextFlashQueue = keptBatch.filter((w) => !flashDoneSet.has(w.id));
+        const nextCompQueue = keptBatch.filter((w) => !compDoneSet.has(w.id));
+        setBatchWords(keptBatch);
+        setQueue(nextFlashQueue);
+        setCompletionQueue(nextCompQueue);
         setLoading(false);
         return;
       }
@@ -189,10 +338,10 @@ export default function VocabPage() {
 
       const res = await fetchVocabPoolForPractice({
         stage,
-        dailyTarget: remainingNeeded,
+        dailyTarget: neededCount,
         includeMastered: includeOld,
         localMasteredIds: localMastered,
-        excludeIds: existingTodayIds,
+        excludeIds,
         userId: user?.id,
         maxGrade: activeMaxGrade,
       });
@@ -206,7 +355,33 @@ export default function VocabPage() {
         void upsertCloudVocabMasteredIds(user.id, localMastered);
       }
 
-      setQueue(res.words);
+      const nextBatch = dedupeWordsById([...keptBatch, ...res.words]);
+      const nextFlashQueue =
+        mode === "extra"
+          ? res.words
+          : nextBatch.filter((w) => !flashDoneSet.has(w.id));
+      let nextCompQueue: VocabWord[];
+      if (mode === "extra") {
+        nextCompQueue = shuffleDifferentOrder(res.words, nextFlashQueue);
+      } else if (mode === "topup" && existingCompletionQueue.length > 0) {
+        const existingCompSet = new Set(existingCompletionQueue.map((w) => w.id));
+        const addedForComp = nextBatch.filter(
+          (w) => !compDoneSet.has(w.id) && !existingCompSet.has(w.id)
+        );
+        nextCompQueue = [
+          ...existingCompletionQueue.filter((w) => !compDoneSet.has(w.id)),
+          ...shuffleDifferentOrder(addedForComp, nextFlashQueue),
+        ];
+      } else {
+        nextCompQueue = shuffleDifferentOrder(
+          nextBatch.filter((w) => !compDoneSet.has(w.id)),
+          nextFlashQueue
+        );
+      }
+
+      setBatchWords(nextBatch);
+      setQueue(nextFlashQueue);
+      setCompletionQueue(nextCompQueue);
       setTotalCount(res.totalCount);
       setMasteredIds(realMastered);
       setSource(res.source);
@@ -219,8 +394,12 @@ export default function VocabPage() {
           date: getTodayDateStr(),
           stage,
           includeMastered: includeOld,
-          queue: res.words,
-          todayStudiedIds: existingTodayIds,
+          batchWords: nextBatch,
+          queue: nextFlashQueue,
+          completionQueue: nextCompQueue,
+          completionShuffled: true,
+          todayStudiedIds: existingFlashcardIds,
+          todayCompletionIds: existingCompletionIds,
           totalCount: res.totalCount,
           masteredIds: realMastered,
           source: res.source,
@@ -231,30 +410,81 @@ export default function VocabPage() {
     [stage, user?.id, activeMaxGrade]
   );
 
-  // 初始化或切换学段时：优先秒开当天已缓存的进度和词卡队列，不重复抽词、不清零
+  // 初始化或切换学段时：优先秒开当天已缓存的共享词单与双模式进度
   useEffect(() => {
     const prefs = getModulePrefs("vocab", 30, user?.id);
-    const target = prefs.dailyTarget;
+    const target = TARGET_OPTIONS.includes(prefs.dailyTarget) ? prefs.dailyTarget : 30;
     const includeOld = prefs.includeMastered;
     setDailyTarget(target);
     setIncludeMastered(includeOld);
 
     const cached = readCachedSession(user?.id, stage, activeMaxGrade);
     if (cached && cached.includeMastered === includeOld) {
-      const doneToday = cached.todayStudiedIds ?? [];
-      if (doneToday.length > 0) setVocabStarted();
-      const needCount = Math.max(0, target - doneToday.length);
-      // 若今日目标还未达成且缓存队列刚好够或还有词，直接秒级恢复
-      if (needCount === 0 || cached.queue.length >= needCount || cached.queue.length > 0) {
+      const doneFlash = cached.todayStudiedIds ?? [];
+      const doneComp = cached.todayCompletionIds ?? [];
+      if (doneFlash.length > 0 || doneComp.length > 0) setVocabStarted();
+
+      const flashDoneSet = new Set(doneFlash);
+      const compDoneSet = new Set(doneComp);
+
+      const restoredBatch = dedupeWordsById(
+        cached.batchWords && cached.batchWords.length > 0
+          ? cached.batchWords
+          : [...(cached.queue ?? []), ...(cached.completionQueue ?? [])]
+      );
+      const restoredFlashQueue = cached.queue ?? restoredBatch.filter((w) => !flashDoneSet.has(w.id));
+      let restoredCompQueue =
+        cached.completionQueue ?? restoredBatch.filter((w) => !compDoneSet.has(w.id));
+      const needsReshuffle =
+        restoredCompQueue.length >= 2 &&
+        (!cached.completionShuffled ||
+          hasSameRelativeOrder(restoredCompQueue, restoredBatch) ||
+          hasSameRelativeOrder(restoredCompQueue, restoredFlashQueue));
+      if (needsReshuffle) {
+        restoredCompQueue = shuffleDifferentOrder(restoredCompQueue, restoredBatch);
+      }
+
+      const flashNeed = Math.max(0, target - doneFlash.length);
+      const compNeed = Math.max(0, target - doneComp.length);
+
+      if (
+        (flashNeed === 0 && compNeed === 0) ||
+        restoredBatch.length > 0 ||
+        restoredFlashQueue.length > 0 ||
+        restoredCompQueue.length > 0
+      ) {
         const restoreSeq = ++loadSeqRef.current;
-        const slicedQueue = needCount === 0 ? [] : cached.queue.slice(0, needCount);
-        setQueue(slicedQueue);
-        setTodayStudiedIds(doneToday);
+        setBatchWords(restoredBatch);
+        setQueue(restoredFlashQueue);
+        setCompletionQueue(restoredCompQueue);
+        setTodayStudiedIds(doneFlash);
+        setTodayCompletionIds(doneComp);
         setTotalCount(cached.totalCount);
         setMasteredIds(cached.masteredIds);
         setSource(cached.source);
         setRevealed(false);
         setLoading(false);
+
+        if (needsReshuffle) {
+          writeCachedSession(
+            user?.id,
+            {
+              date: getTodayDateStr(),
+              stage,
+              includeMastered: includeOld,
+              batchWords: restoredBatch,
+              queue: restoredFlashQueue,
+              completionQueue: restoredCompQueue,
+              completionShuffled: true,
+              todayStudiedIds: doneFlash,
+              todayCompletionIds: doneComp,
+              totalCount: cached.totalCount,
+              masteredIds: cached.masteredIds,
+              source: cached.source,
+            },
+            activeMaxGrade
+          );
+        }
 
         if (user?.id) {
           void fetchCloudVocabMasteredIds(user.id, stage, activeMaxGrade).then((cloudIds) => {
@@ -269,22 +499,18 @@ export default function VocabPage() {
               addMasteredIds("vocab", mergedIds, user.id, stage);
             }
             setMasteredIds(mergedIds);
-            const mergedSet = new Set(mergedIds);
-            const nextQueue =
-              !includeOld && mergedIds.length > 0
-                ? slicedQueue.filter((w) => !mergedSet.has(w.id))
-                : slicedQueue;
-            if (!includeOld && mergedIds.length > 0) {
-              setQueue(nextQueue);
-            }
             writeCachedSession(
               user.id,
               {
                 date: getTodayDateStr(),
                 stage,
                 includeMastered: includeOld,
-                queue: nextQueue,
-                todayStudiedIds: doneToday,
+                batchWords: restoredBatch,
+                queue: restoredFlashQueue,
+                completionQueue: restoredCompQueue,
+                completionShuffled: true,
+                todayStudiedIds: doneFlash,
+                todayCompletionIds: doneComp,
                 totalCount: cached.totalCount,
                 masteredIds: mergedIds,
                 source: cached.source,
@@ -297,27 +523,64 @@ export default function VocabPage() {
       }
     }
 
-    const doneToday = cached?.todayStudiedIds ?? [];
-    setTodayStudiedIds(doneToday);
-    drawRemainingBatch(target, includeOld, doneToday);
-  }, [stage, user?.id, activeMaxGrade, drawRemainingBatch, setVocabStarted]);
+    const doneFlash = cached?.todayStudiedIds ?? [];
+    const doneComp = cached?.todayCompletionIds ?? [];
+    setTodayStudiedIds(doneFlash);
+    setTodayCompletionIds(doneComp);
+    drawBatchWords({
+      target,
+      includeOld,
+      existingBatch: cached?.batchWords ?? [],
+      existingFlashcardIds: doneFlash,
+      existingCompletionIds: doneComp,
+      mode: "initial",
+    });
+  }, [stage, user?.id, activeMaxGrade, drawBatchWords, setVocabStarted]);
 
   const handleTargetChange = (val: number) => {
     setDailyTarget(val);
     saveModulePrefs("vocab", { dailyTarget: val, includeMastered }, user?.id);
 
-    const remainingNeeded = Math.max(0, val - todayStudiedIds.length);
-    if (remainingNeeded <= queue.length) {
-      const nextQueue = queue.slice(0, remainingNeeded);
-      setQueue(nextQueue);
+    const flashDoneSet = new Set(todayStudiedIds);
+    const compDoneSet = new Set(todayCompletionIds);
+    const lockedSet = new Set([...todayStudiedIds, ...todayCompletionIds]);
+
+    if (val <= batchWords.length) {
+      // 缩减词量：优先保留已在任一模式学过的词，再补齐到新目标数，确保双模式仍共享同一批词
+      const lockedWords = batchWords.filter((w) => lockedSet.has(w.id));
+      const unstartedWords = batchWords.filter((w) => !lockedSet.has(w.id));
+      const keepCount = Math.max(val, lockedWords.length);
+      const nextBatch = [...lockedWords, ...unstartedWords].slice(0, keepCount);
+      const nextBatchIdSet = new Set(nextBatch.map((w) => w.id));
+
+      const nextFlashQueue = queue.filter((w) => nextBatchIdSet.has(w.id) && !flashDoneSet.has(w.id));
+      const nextCompQueue = completionQueue.filter((w) => nextBatchIdSet.has(w.id) && !compDoneSet.has(w.id));
+
+      setBatchWords(nextBatch);
+      setQueue(nextFlashQueue);
+      setCompletionQueue(nextCompQueue);
+      setRevealed(false);
+
+      if (
+        (todayStudiedIds.length >= val || nextFlashQueue.length === 0) &&
+        (todayCompletionIds.length >= val || nextCompQueue.length === 0) &&
+        nextBatch.length > 0
+      ) {
+        setVocabDone(true);
+      }
+
       writeCachedSession(
         user?.id,
         {
           date: getTodayDateStr(),
           stage,
           includeMastered,
-          queue: nextQueue,
+          batchWords: nextBatch,
+          queue: nextFlashQueue,
+          completionQueue: nextCompQueue,
+          completionShuffled: true,
           todayStudiedIds,
+          todayCompletionIds,
           totalCount,
           masteredIds,
           source,
@@ -325,7 +588,15 @@ export default function VocabPage() {
         activeMaxGrade
       );
     } else {
-      drawRemainingBatch(val, includeMastered, todayStudiedIds);
+      drawBatchWords({
+        target: val,
+        includeOld: includeMastered,
+        existingBatch: batchWords,
+        existingCompletionQueue: completionQueue,
+        existingFlashcardIds: todayStudiedIds,
+        existingCompletionIds: todayCompletionIds,
+        mode: "topup",
+      });
     }
   };
 
@@ -333,7 +604,14 @@ export default function VocabPage() {
     const next = !includeMastered;
     setIncludeMastered(next);
     saveModulePrefs("vocab", { dailyTarget, includeMastered: next }, user?.id);
-    drawRemainingBatch(dailyTarget, next, todayStudiedIds);
+    drawBatchWords({
+      target: dailyTarget,
+      includeOld: next,
+      existingBatch: batchWords,
+      existingFlashcardIds: todayStudiedIds,
+      existingCompletionIds: todayCompletionIds,
+      mode: "shuffle",
+    });
   };
 
   const handleResetAll = async () => {
@@ -347,17 +625,101 @@ export default function VocabPage() {
       await resetStageVocabProgress(user.id, masteredIds);
     }
     setTodayStudiedIds([]);
+    setTodayCompletionIds([]);
+    setBatchWords([]);
     setNotice(isEn ? "Vocabulary progress reset for this stage!" : "已重置本阶段词汇学习记录，重新开始！");
     if (includeMastered) {
       setIncludeMastered(false);
       saveModulePrefs("vocab", { dailyTarget, includeMastered: false }, user?.id);
     }
-    await drawRemainingBatch(dailyTarget, false, []);
+    await drawBatchWords({
+      target: dailyTarget,
+      includeOld: false,
+      existingBatch: [],
+      existingFlashcardIds: [],
+      existingCompletionIds: [],
+      mode: "initial",
+    });
   };
 
-  const current = queue[0];
-  const nextWord = queue[1]?.word;
+  const activeQueue = studyMode === "flashcard" ? queue : completionQueue;
+  const current = activeQueue[0];
+  const nextWord = activeQueue[1]?.word;
   const isWordSaved = current ? savedWords.some((w) => w.word === current.word) : false;
+
+  const completionSlots = useMemo<CompletionSlot[]>(() => {
+    if (!current?.word) return [];
+    return buildCompletionSlots(current.word);
+  }, [current?.word]);
+
+  const blankSlots = useMemo<CompletionSlot[]>(() => {
+    return completionSlots.filter((s) => s.isBlank);
+  }, [completionSlots]);
+
+  const completionWordGroups = useMemo<CompletionSlot[][]>(() => {
+    const groups: CompletionSlot[][] = [];
+    let bucket: CompletionSlot[] = [];
+    for (const slot of completionSlots) {
+      if (slot.char === " ") {
+        if (bucket.length > 0) {
+          groups.push(bucket);
+          bucket = [];
+        }
+      } else {
+        bucket.push(slot);
+      }
+    }
+    if (bucket.length > 0) groups.push(bucket);
+    return groups;
+  }, [completionSlots]);
+
+  const maxTokenLen = useMemo(() => {
+    return completionWordGroups.reduce((max, g) => Math.max(max, g.length), 0);
+  }, [completionWordGroups]);
+
+  // 根据最长单词动态调整下划线格宽与字号，适配 iPhone/Android 窄屏及长词（且字号 >= 16px 防 iOS 缩放）
+  const slotSizeClasses = useMemo(() => {
+    if (maxTokenLen >= 12) {
+      return {
+        input: "w-6 text-lg sm:w-8 sm:text-2xl md:w-9 md:text-3xl",
+        char: "text-lg sm:text-2xl md:text-3xl",
+        gap: "gap-0.5 sm:gap-1",
+      };
+    }
+    if (maxTokenLen >= 9) {
+      return {
+        input: "w-7 text-xl sm:w-9 sm:text-3xl md:w-10 md:text-4xl",
+        char: "text-xl sm:text-3xl md:text-4xl",
+        gap: "gap-0.5 sm:gap-1.5",
+      };
+    }
+    return {
+      input: "w-8 text-2xl sm:w-10 sm:text-4xl",
+      char: "text-2xl sm:text-4xl",
+      gap: "gap-1 sm:gap-1.5",
+    };
+  }, [maxTokenLen]);
+
+  useEffect(() => {
+    setCompletionInputs(Array(blankSlots.length).fill(""));
+    setCompletionStatus("idle");
+    setWrongBlankCount(0);
+    setShowIpaHint(false);
+    blankInputRefs.current = [];
+    // 仅在桌面端或外接鼠标/键盘设备自动聚焦，避免手机触屏刚切题就弹出虚拟键盘挡住释义
+    if (
+      studyMode === "completion" &&
+      !loading &&
+      blankSlots.length > 0 &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(pointer: fine)").matches
+    ) {
+      const timer = window.setTimeout(() => {
+        blankInputRefs.current[0]?.focus({ preventScroll: true });
+      }, 40);
+      return () => window.clearTimeout(timer);
+    }
+  }, [current?.id, studyMode, loading, blankSlots.length]);
 
   // 静默预取当前词、下一个词以及展开后的例句发音，点击朗读零等待
   useEffect(() => {
@@ -393,10 +755,25 @@ export default function VocabPage() {
     };
   }, [isEn, current?.word, current?.pos, enDefinitions]);
 
-  const todayDoneCount = todayStudiedIds.length;
-  const displayDone = Math.min(todayDoneCount, dailyTarget);
-  const sessionPct = dailyTarget > 0 ? Math.min(100, Math.round((displayDone / dailyTarget) * 100)) : 0;
-  const remainingNeeded = Math.max(0, dailyTarget - todayDoneCount);
+  const effectiveBatchTarget =
+    batchWords.length > 0 ? Math.min(dailyTarget, batchWords.length) : dailyTarget;
+  const flashDoneDisplay = Math.min(todayStudiedIds.length, dailyTarget);
+  const compDoneDisplay = Math.min(todayCompletionIds.length, dailyTarget);
+  const flashGoalMet =
+    (todayStudiedIds.length >= dailyTarget || (queue.length === 0 && batchWords.length > 0)) &&
+    effectiveBatchTarget > 0;
+  const compGoalMet =
+    (todayCompletionIds.length >= dailyTarget || (completionQueue.length === 0 && batchWords.length > 0)) &&
+    effectiveBatchTarget > 0;
+  const bothGoalsMet = flashGoalMet && compGoalMet;
+
+  const totalDailySteps = dailyTarget * 2;
+  const completedDailySteps = flashDoneDisplay + compDoneDisplay;
+  const sessionPct =
+    totalDailySteps > 0 ? Math.min(100, Math.round((completedDailySteps / totalDailySteps) * 100)) : 0;
+
+  const lockedCount = new Set([...todayStudiedIds, ...todayCompletionIds]).size;
+  const shuffleableCount = Math.max(0, dailyTarget - lockedCount);
 
   const masteredCount = masteredIds.length;
   const remainingCount = Math.max(0, totalCount - masteredCount);
@@ -406,6 +783,147 @@ export default function VocabPage() {
 
   const speak = (text: string) => {
     speakEnglish(text, accent);
+  };
+
+  const handleBlankInputChange = (blankOrder: number, rawValue: string) => {
+    if (completionStatus === "correct" || completionStatus === "revealed") return;
+    const cleaned = rawValue.replace(/[^a-zA-Z]/g, "");
+    const prevVal = completionInputs[blankOrder] ?? "";
+    const next = [...completionInputs];
+    if (!cleaned) {
+      next[blankOrder] = "";
+      setCompletionInputs(next);
+      if (completionStatus === "wrong") {
+        setCompletionStatus("idle");
+        setWrongBlankCount(0);
+      }
+      return;
+    }
+
+    let cursor = blankOrder;
+    if (prevVal.length === 1 && cleaned.length === 2) {
+      const replacement =
+        cleaned[0].toLowerCase() === prevVal.toLowerCase() ? cleaned[1] : cleaned[0];
+      next[blankOrder] = replacement;
+      cursor = blankOrder + 1;
+    } else {
+      for (let i = 0; i < cleaned.length && cursor < blankSlots.length; i++, cursor++) {
+        next[cursor] = cleaned[i];
+      }
+    }
+    setCompletionInputs(next);
+    if (completionStatus === "wrong") {
+      setCompletionStatus("idle");
+      setWrongBlankCount(0);
+    }
+
+    if (cursor < blankSlots.length) {
+      blankInputRefs.current[cursor]?.focus();
+    }
+  };
+
+  const handleCheckCompletion = () => {
+    if (!current || blankSlots.length === 0) {
+      setRevealed(true);
+      return;
+    }
+    setVocabStarted();
+    let wrongCount = 0;
+    let firstWrongIdx = -1;
+    for (let i = 0; i < blankSlots.length; i++) {
+      const entered = (completionInputs[i] ?? "").trim().toLowerCase();
+      const expected = blankSlots[i].char.toLowerCase();
+      if (entered !== expected) {
+        wrongCount++;
+        if (firstWrongIdx === -1) firstWrongIdx = i;
+      }
+    }
+
+    if (wrongCount === 0) {
+      setCompletionInputs(blankSlots.map((s) => s.char));
+      setCompletionStatus("correct");
+      setWrongBlankCount(0);
+      setRevealed(true);
+      if (typeof document !== "undefined") {
+        (document.activeElement as HTMLElement | null)?.blur();
+      }
+      speak(current.word);
+    } else {
+      setCompletionStatus("wrong");
+      setWrongBlankCount(wrongCount);
+      if (firstWrongIdx >= 0) {
+        blankInputRefs.current[firstWrongIdx]?.focus();
+        blankInputRefs.current[firstWrongIdx]?.select();
+      }
+    }
+  };
+
+  const handleHintOneLetter = () => {
+    if (!current || blankSlots.length === 0 || revealed) return;
+    setVocabStarted();
+    const targetIdx = blankSlots.findIndex(
+      (slot, i) => (completionInputs[i] ?? "").trim().toLowerCase() !== slot.char.toLowerCase()
+    );
+    if (targetIdx === -1) {
+      handleCheckCompletion();
+      return;
+    }
+    const next = [...completionInputs];
+    next[targetIdx] = blankSlots[targetIdx].char;
+    setCompletionInputs(next);
+    if (completionStatus === "wrong") {
+      setCompletionStatus("idle");
+      setWrongBlankCount(0);
+    }
+    const nextEmpty = blankSlots.findIndex(
+      (slot, i) => i > targetIdx && (next[i] ?? "").trim().toLowerCase() !== slot.char.toLowerCase()
+    );
+    if (nextEmpty !== -1) {
+      blankInputRefs.current[nextEmpty]?.focus();
+    }
+  };
+
+  const handleRevealCompletionAnswer = () => {
+    if (!current) return;
+    setVocabStarted();
+    setCompletionInputs(blankSlots.map((s) => s.char));
+    setCompletionStatus("revealed");
+    setWrongBlankCount(0);
+    setRevealed(true);
+    if (typeof document !== "undefined") {
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
+    speak(current.word);
+  };
+
+  const handleBlankKeyDown = (blankOrder: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleCheckCompletion();
+      return;
+    }
+    if (e.key === "Backspace" && !completionInputs[blankOrder] && blankOrder > 0) {
+      e.preventDefault();
+      const prevIdx = blankOrder - 1;
+      const next = [...completionInputs];
+      next[prevIdx] = "";
+      setCompletionInputs(next);
+      if (completionStatus === "wrong") {
+        setCompletionStatus("idle");
+        setWrongBlankCount(0);
+      }
+      blankInputRefs.current[prevIdx]?.focus();
+      return;
+    }
+    if (e.key === "ArrowLeft" && blankOrder > 0) {
+      e.preventDefault();
+      blankInputRefs.current[blankOrder - 1]?.focus();
+      return;
+    }
+    if (e.key === "ArrowRight" && blankOrder < blankSlots.length - 1) {
+      e.preventDefault();
+      blankInputRefs.current[blankOrder + 1]?.focus();
+    }
   };
 
   const handleRate = (rating: FSRSRating) => {
@@ -432,32 +950,61 @@ export default function VocabPage() {
       });
     }
 
-    const rest = queue.slice(1);
-    let nextQueue = rest;
-    let nextTodayIds = todayStudiedIds;
+    let nextFlashQueue = queue;
+    let nextCompQueue = completionQueue;
+    let nextFlashIds = todayStudiedIds;
+    let nextCompIds = todayCompletionIds;
 
-    if (res.requeueInSession) {
-      nextQueue = [...rest, current];
-      setQueue(nextQueue);
-      setNotice(isEn ? `"${current.word}" moved to end of this round` : `「${current.word}」已放回本轮末尾巩固`);
+    if (studyMode === "flashcard") {
+      const rest = queue.slice(1);
+      if (res.requeueInSession) {
+        nextFlashQueue = [...rest, current];
+        setQueue(nextFlashQueue);
+        setNotice(isEn ? `"${current.word}" moved to end of this round` : `「${current.word}」已放回记忆卡片末尾巩固`);
+      } else {
+        nextFlashQueue = rest;
+        setQueue(nextFlashQueue);
+        if (!todayStudiedIds.includes(current.id)) {
+          nextFlashIds = [...todayStudiedIds, current.id];
+          setTodayStudiedIds(nextFlashIds);
+        }
+        setNotice(
+          isMasteredRating
+            ? isEn
+              ? `Flashcards: ${Math.min(nextFlashIds.length, dailyTarget)}/${dailyTarget} · Word Fill: ${Math.min(nextCompIds.length, dailyTarget)}/${dailyTarget}`
+              : `已掌握「${current.word}」· 卡片 ${Math.min(nextFlashIds.length, dailyTarget)}/${dailyTarget} · 补全 ${Math.min(nextCompIds.length, dailyTarget)}/${dailyTarget}`
+            : isEn
+            ? `Review scheduled: ${res.nextIntervalDays}d`
+            : `已记录复习：${res.label}重现`
+        );
+      }
     } else {
-      setQueue(nextQueue);
-      if (!todayStudiedIds.includes(current.id)) {
-        nextTodayIds = [...todayStudiedIds, current.id];
-        setTodayStudiedIds(nextTodayIds);
+      const rest = completionQueue.slice(1);
+      if (res.requeueInSession) {
+        nextCompQueue = [...rest, current];
+        setCompletionQueue(nextCompQueue);
+        setNotice(isEn ? `"${current.word}" moved to end of Word Fill` : `「${current.word}」已放回单词补全末尾巩固`);
+      } else {
+        nextCompQueue = rest;
+        setCompletionQueue(nextCompQueue);
+        if (!todayCompletionIds.includes(current.id)) {
+          nextCompIds = [...todayCompletionIds, current.id];
+          setTodayCompletionIds(nextCompIds);
+        }
+        setNotice(
+          isEn
+            ? `Word Fill: ${Math.min(nextCompIds.length, dailyTarget)}/${dailyTarget} · Flashcards: ${Math.min(nextFlashIds.length, dailyTarget)}/${dailyTarget}`
+            : `已完成「${current.word}」补全 · 补全 ${Math.min(nextCompIds.length, dailyTarget)}/${dailyTarget} · 卡片 ${Math.min(nextFlashIds.length, dailyTarget)}/${dailyTarget}`
+        );
       }
-      if (nextTodayIds.length >= dailyTarget || nextQueue.length === 0) {
-        setVocabDone(true);
-      }
-      setNotice(
-        isMasteredRating
-          ? isEn
-            ? `Mastered "${current.word}" · Today: ${Math.min(nextTodayIds.length, dailyTarget)} / ${dailyTarget}`
-            : `已掌握「${current.word}」，今日进度 ${Math.min(nextTodayIds.length, dailyTarget)} / ${dailyTarget}`
-          : isEn
-          ? `Review scheduled: ${res.nextIntervalDays}d`
-          : `已记录复习：${res.label}重现`
-      );
+    }
+
+    const nextFlashDone =
+      nextFlashIds.length >= dailyTarget || (nextFlashQueue.length === 0 && batchWords.length > 0);
+    const nextCompDone =
+      nextCompIds.length >= dailyTarget || (nextCompQueue.length === 0 && batchWords.length > 0);
+    if (nextFlashDone && nextCompDone) {
+      setVocabDone(true);
     }
 
     writeCachedSession(
@@ -466,8 +1013,12 @@ export default function VocabPage() {
         date: getTodayDateStr(),
         stage,
         includeMastered,
-        queue: nextQueue,
-        todayStudiedIds: nextTodayIds,
+        batchWords,
+        queue: nextFlashQueue,
+        completionQueue: nextCompQueue,
+        completionShuffled: true,
+        todayStudiedIds: nextFlashIds,
+        todayCompletionIds: nextCompIds,
         totalCount,
         masteredIds: nextMasteredIds,
         source,
@@ -482,7 +1033,7 @@ export default function VocabPage() {
     if (!current || loading) return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
-    if (e.code === "Space" && !revealed) {
+    if (e.code === "Space" && !revealed && studyMode === "flashcard") {
       e.preventDefault();
       setRevealed(true);
     } else if (revealed) {
@@ -490,6 +1041,10 @@ export default function VocabPage() {
       if (e.key === "2") handleRate("hard");
       if (e.key === "3") handleRate("good");
       if (e.key === "4") handleRate("easy");
+      if (e.key === "Enter" && studyMode === "completion" && completionStatus === "correct") {
+        e.preventDefault();
+        handleRate("good");
+      }
     }
   };
 
@@ -554,26 +1109,75 @@ export default function VocabPage() {
       ];
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col px-4 py-5 sm:px-6 sm:py-7">
-      {/* Top Bar */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
+    <div className="mx-auto flex w-full max-w-4xl flex-col px-3.5 py-4 sm:px-6 sm:py-6 md:py-7">
+      {/* Top Bar — 适配 iPhone / Android 竖屏与 iPad 横竖屏 */}
+      <div className="mb-3.5 flex flex-col gap-2.5 sm:mb-4 md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/"
-            className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="inline-flex min-h-[36px] touch-manipulation items-center rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
           >
             {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
+
+          <div className="grid flex-1 grid-cols-2 items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs sm:inline-flex sm:flex-none">
+            <button
+              type="button"
+              onClick={() => handleModeChange("flashcard")}
+              className={`inline-flex min-h-[34px] touch-manipulation items-center justify-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+                studyMode === "flashcard"
+                  ? "bg-white text-indigo-700 shadow-sm"
+                  : "text-gray-500 hover:text-gray-900"
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{isEn ? "Cards" : "记忆卡片"}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
+                  flashGoalMet
+                    ? "bg-emerald-100 text-emerald-700"
+                    : studyMode === "flashcard"
+                    ? "bg-indigo-50 text-indigo-600"
+                    : "bg-gray-200/70 text-gray-600"
+                }`}
+              >
+                {flashGoalMet ? "✓" : `${flashDoneDisplay}/${dailyTarget}`}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleModeChange("completion")}
+              className={`inline-flex min-h-[34px] touch-manipulation items-center justify-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+                studyMode === "completion"
+                  ? "bg-white text-indigo-700 shadow-sm"
+                  : "text-gray-500 hover:text-gray-900"
+              }`}
+            >
+              <PenLine className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{isEn ? "Fill" : "单词补全"}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
+                  compGoalMet
+                    ? "bg-emerald-100 text-emerald-700"
+                    : studyMode === "completion"
+                    ? "bg-indigo-50 text-indigo-600"
+                    : "bg-gray-200/70 text-gray-600"
+                }`}
+              >
+                {compGoalMet ? "✓" : `${compDoneDisplay}/${dailyTarget}`}
+              </span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-            <span className="px-2 text-gray-400">{isEn ? "Batch" : "每次词量"}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-start md:justify-end">
+          <div className="inline-flex max-w-full items-center overflow-x-auto rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+            <span className="shrink-0 px-2 text-gray-400">{isEn ? "Batch" : "每次词量"}</span>
             {TARGET_OPTIONS.map((num) => (
               <button
                 key={num}
                 onClick={() => handleTargetChange(num)}
-                className={`rounded-md px-2 py-1 font-mono font-medium transition ${
+                className={`min-h-[30px] shrink-0 touch-manipulation rounded-md px-2 py-1 font-mono font-medium transition ${
                   dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
                 }`}
               >
@@ -582,12 +1186,14 @@ export default function VocabPage() {
             ))}
           </div>
 
-          <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
+          <div className="inline-flex shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
             {(["en-US", "en-GB"] as const).map((code) => (
               <button
                 key={code}
                 onClick={() => setAccent(code)}
-                className={`px-2.5 py-1 font-medium ${accent === code ? "bg-white text-gray-900" : "text-gray-500"}`}
+                className={`min-h-[32px] touch-manipulation px-2.5 py-1 font-medium ${
+                  accent === code ? "bg-white text-gray-900" : "text-gray-500"
+                }`}
               >
                 {code === "en-US" ? (isEn ? "US" : "美音") : isEn ? "UK" : "英音"}
               </button>
@@ -596,16 +1202,19 @@ export default function VocabPage() {
         </div>
       </div>
 
-      <XiaoxueGradeControl className="mb-4" />
+      <XiaoxueGradeControl className="mb-3.5 sm:mb-4" />
 
-      {/* Total Remaining Progress (Countdown) + Today's Progress (Left-to-Right) */}
-      <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
+      {/* Total Remaining Progress (Countdown) + Today's Dual-Task Check-in Progress */}
+      <div className="mb-4 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:mb-5 sm:p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-gray-900">
             {stageMeta.vocabBadge}
             {isEn ? " Remaining: " : "剩余待学："}
             <span className="font-mono text-indigo-600">{remainingCount}</span> / {totalCount} {isEn ? "words" : "词"}（
-            {isEn ? `${masteredCount} mastered · ${remainingPct}% left` : `已掌握 ${masteredCount} 词 · 剩余 ${remainingPct}%`}）
+            {isEn
+              ? `${masteredCount} mastered · ${remainingPct}% left`
+              : `已掌握 ${masteredCount} 词 · 剩余 ${remainingPct}%`}
+            ）
           </span>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
@@ -618,21 +1227,30 @@ export default function VocabPage() {
               <span>{isEn ? "Include learned" : "包含已学单词"}</span>
             </label>
             <button
-              onClick={() => drawRemainingBatch(dailyTarget, includeMastered, todayStudiedIds)}
-              title={
-                remainingNeeded > 0
-                  ? isEn
-                    ? `Draw remaining ${remainingNeeded} words for today`
-                    : `只随机抽取今日剩余 ${remainingNeeded} 个单词`
-                  : isEn
-                  ? "Today's goal reached"
-                  : "今日目标已达成"
+              onClick={() =>
+                drawBatchWords({
+                  target: dailyTarget,
+                  includeOld: includeMastered,
+                  existingBatch: batchWords,
+                  existingFlashcardIds: todayStudiedIds,
+                  existingCompletionIds: todayCompletionIds,
+                  mode: "shuffle",
+                })
               }
-              className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
+              title={
+                shuffleableCount > 0
+                  ? isEn
+                    ? `Redraw ${shuffleableCount} unstarted words for both modes`
+                    : `重新抽取尚未开始的 ${shuffleableCount} 个单词（双模式同步更新）`
+                  : isEn
+                  ? "Current batch already started"
+                  : "本批词均已开始学习"
+              }
+              className="inline-flex min-h-[28px] touch-manipulation items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
             >
               <Shuffle className="h-3 w-3" />
               {isEn ? "Shuffle" : "换一批"}
-              {remainingNeeded > 0 ? (isEn ? ` (${remainingNeeded})` : ` (抽${remainingNeeded}词)`) : ""}
+              {shuffleableCount > 0 ? (isEn ? ` (${shuffleableCount})` : ` (抽${shuffleableCount}词)`) : ""}
             </button>
           </div>
         </div>
@@ -641,9 +1259,11 @@ export default function VocabPage() {
         </div>
 
         <div className="mt-3">
-          <div className="mb-1.5 flex items-center justify-between text-[11px] text-gray-600">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-gray-600">
             <span className="font-medium text-gray-700">
-              {isEn ? `Today: ${displayDone} / ${dailyTarget} words` : `今日已学 ${displayDone} / ${dailyTarget} 词`}
+              {isEn
+                ? `Today's Task: Cards ${flashDoneDisplay}/${dailyTarget} · Fill ${compDoneDisplay}/${dailyTarget}`
+                : `今日打卡：记忆卡片 ${flashDoneDisplay}/${dailyTarget} 词 · 单词补全 ${compDoneDisplay}/${dailyTarget} 词`}
             </span>
             <span className="font-mono text-indigo-600">{sessionPct}%</span>
           </div>
@@ -654,20 +1274,20 @@ export default function VocabPage() {
       </div>
 
       {loading ? (
-        <div className="flex min-h-[380px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400">
+        <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 sm:min-h-[380px]">
           {isEn ? `Drawing words from ${stageMeta.vocabBadge}...` : `正在从${stageMeta.vocabBadge}中随机抽取...`}
         </div>
-      ) : allMastered && !includeMastered && !current ? (
-        <div className="flex min-h-[380px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
+      ) : allMastered && !includeMastered && queue.length === 0 && completionQueue.length === 0 ? (
+        <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-sm sm:min-h-[380px] sm:p-10">
           <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
             <Award className="h-7 w-7" />
           </div>
-          <h2 className="text-xl font-semibold text-gray-900">
+          <h2 className="text-lg font-semibold text-gray-900 sm:text-xl">
             {isEn
               ? `All ${stageMeta.label} Vocabulary Mastered (100%)`
               : `${stageMeta.label}词库已全部掌握（100%）`}
           </h2>
-          <p className="mt-2 font-serif text-base italic text-indigo-600">
+          <p className="mt-2 font-serif text-sm italic text-indigo-600 sm:text-base">
             &ldquo;Outstanding! Every word mastered brings you closer to fluency.&rdquo;
           </p>
           <p className="mt-2 max-w-sm text-xs text-gray-500">
@@ -678,50 +1298,106 @@ export default function VocabPage() {
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
               onClick={handleResetAll}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+              className="inline-flex min-h-[42px] touch-manipulation items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
             >
               <RotateCcw className="h-4 w-4" />
               {isEn ? "Restart Stage" : "重新开始学习"}
             </button>
             <button
               onClick={handleToggleInclude}
-              className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              className="min-h-[42px] touch-manipulation rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
             >
               {isEn ? "Review Learned Words" : "抽取已学单词复习"}
             </button>
           </div>
         </div>
-      ) : !current ? (
-        <div className="flex min-h-[380px] flex-col items-center justify-center rounded-2xl border border-gray-200 bg-white p-10 text-center shadow-sm">
-          <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-            <Check className="h-6 w-6" />
+      ) : !current && !bothGoalsMet ? (
+        <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-indigo-200 bg-white p-6 text-center shadow-sm sm:min-h-[380px] sm:p-10">
+          <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-indigo-50 text-indigo-600">
+            {studyMode === "flashcard" ? <PenLine className="h-6 w-6" /> : <BookOpen className="h-6 w-6" />}
           </div>
-          <h2 className="text-xl font-semibold">
-            {isEn ? `Daily Goal of ${dailyTarget} Words Complete` : `今日 ${dailyTarget} 词打卡目标已达成`}
+          <h2 className="text-lg font-semibold text-gray-900 sm:text-xl">
+            {studyMode === "flashcard"
+              ? isEn
+                ? `Flashcards Done (${flashDoneDisplay}/${dailyTarget})! One Step Left`
+                : `记忆卡片已完成（${flashDoneDisplay}/${dailyTarget} 词）！还差最后一步`
+              : isEn
+              ? `Word Fill Done (${compDoneDisplay}/${dailyTarget})! One Step Left`
+              : `单词补全已完成（${compDoneDisplay}/${dailyTarget} 词）！还差最后一步`}
           </h2>
-          <p className="mt-2 max-w-sm text-sm text-gray-500">
-            {isEn
-              ? `You've studied ${todayDoneCount} words today. Ready for an extra batch?`
-              : `今天你已经累计学习了 ${todayDoneCount} 个单词。如果精力充沛，还可以额外加练一批新词！`}
+          <p className="mt-2 max-w-md text-sm text-gray-500">
+            {studyMode === "flashcard"
+              ? isEn
+                ? `Complete Word Fill for the same ${dailyTarget} words (${compDoneDisplay}/${dailyTarget} done) to finish today's vocabulary check-in.`
+                : `请继续在「单词补全」中完成这批相同的 ${dailyTarget} 个单词（当前 ${compDoneDisplay}/${dailyTarget} 词），全部完成后即计入今日单词打卡！`
+              : isEn
+              ? `Complete Flashcards for the same ${dailyTarget} words (${flashDoneDisplay}/${dailyTarget} done) to finish today's vocabulary check-in.`
+              : `请继续在「记忆卡片」中完成这批相同的 ${dailyTarget} 个单词（当前 ${flashDoneDisplay}/${dailyTarget} 词），全部完成后即计入今日单词打卡！`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
-              onClick={() => drawRemainingBatch(dailyTarget, includeMastered, todayStudiedIds, true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+              type="button"
+              onClick={() => handleModeChange(studyMode === "flashcard" ? "completion" : "flashcard")}
+              className="inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 hover:from-indigo-700 hover:to-violet-700"
+            >
+              <span>
+                {studyMode === "flashcard"
+                  ? isEn
+                    ? "Go to Word Fill"
+                    : "去完成单词补全"
+                  : isEn
+                  ? "Go to Flashcards"
+                  : "去完成记忆卡片"}
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      ) : !current ? (
+        <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-sm sm:min-h-[380px] sm:p-10">
+          <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+            <Check className="h-6 w-6" />
+          </div>
+          <h2 className="text-lg font-semibold text-gray-900 sm:text-xl">
+            {isEn
+              ? `Daily Goal of ${dailyTarget} Words Complete!`
+              : `今日 ${dailyTarget} 词双项打卡目标已达成`}
+          </h2>
+          <p className="mt-2 max-w-md text-sm text-gray-500">
+            {isEn
+              ? `You've finished both Flashcards (${todayStudiedIds.length}) and Word Fill (${todayCompletionIds.length}) today. Ready for an extra batch?`
+              : `今天你已完成记忆卡片（${todayStudiedIds.length} 词）与单词补全（${todayCompletionIds.length} 词）全部打卡任务！精力充沛可以再加练一批新词。`}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              onClick={() =>
+                drawBatchWords({
+                  target: dailyTarget,
+                  includeOld: includeMastered,
+                  existingBatch: batchWords,
+                  existingFlashcardIds: todayStudiedIds,
+                  existingCompletionIds: todayCompletionIds,
+                  mode: "extra",
+                })
+              }
+              className="inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800"
             >
               <Shuffle className="h-4 w-4" />
               {isEn ? `Practice ${dailyTarget} More` : `额外再抽 ${dailyTarget} 词`}
             </button>
-            <Link href="/grammar" className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700">
+            <Link
+              href="/grammar"
+              className="inline-flex min-h-[44px] touch-manipulation items-center rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
               {isEn ? "Go to Grammar →" : "去练语法 →"}
             </Link>
           </div>
         </div>
       ) : (
-        <div className="flex min-h-[360px] flex-col rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-8">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-0.5 text-xs font-medium text-slate-600">
+        <div className="flex min-h-[320px] flex-col rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:min-h-[360px] sm:p-6 md:p-8">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600 sm:px-3">
                 {stageMeta.vocabBadge}
               </span>
               <span className="text-[11px] text-slate-400">
@@ -741,7 +1417,7 @@ export default function VocabPage() {
                   setNotice(isEn ? `Added "${current.word}" to Vocabulary Book` : `已将「${current.word}」加入生词本`);
                 }
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+              className={`inline-flex min-h-[32px] touch-manipulation items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
                 isWordSaved
                   ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                   : "border-slate-200 text-slate-700 hover:bg-slate-50"
@@ -750,71 +1426,236 @@ export default function VocabPage() {
               {isWordSaved ? (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  <span>{isEn ? "Saved" : "已收藏到生词本"}</span>
+                  <span>{isEn ? "Saved" : "已收藏"}</span>
                 </>
               ) : (
-                <span>{isEn ? "+ Save Word" : "+ 收藏到生词本"}</span>
+                <span>{isEn ? "+ Save Word" : "+ 收藏生词"}</span>
               )}
             </button>
           </div>
 
-          <div className={revealed ? "grid flex-1 gap-5 lg:grid-cols-[1fr_196px] lg:items-stretch" : "flex flex-1 flex-col"}>
+          <div
+            className={
+              revealed
+                ? "grid flex-1 gap-4 sm:gap-5 lg:grid-cols-[1fr_196px] lg:items-stretch"
+                : "flex flex-1 flex-col"
+            }
+          >
             {/* 左侧：单词与释义例句区 */}
             <div className="flex min-w-0 flex-1 flex-col">
-              <div className="my-2 text-center">
-                <h1 className="font-serif text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-                  {current.word}
-                </h1>
-                <div className="mt-2 inline-flex items-center gap-2.5 font-mono text-sm text-slate-500">
-                  <span>{current.ipa}</span>
-                  <button
-                    onClick={() => speak(current.word)}
-                    className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 text-slate-700 hover:border-indigo-500 hover:text-indigo-600"
-                    title={isEn ? "Pronounce word" : "朗读单词"}
-                  >
-                    <Volume2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
-              {!revealed ? (
-                <div className="mt-auto pt-8 text-center">
-                  <button
-                    onClick={() => setRevealed(true)}
-                    className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 hover:from-indigo-700 hover:to-violet-700"
-                  >
-                    {isEn ? "Show Meaning & Examples" : "查看释义与语境例句"}
-                  </button>
-                  <p className="mt-2.5 text-xs text-slate-400">
-                    {isEn ? "Shortcut: Press Space to reveal" : "快捷键：按 Space 展开释义"}
-                  </p>
+              {studyMode === "flashcard" ? (
+                <div className="my-2 text-center">
+                  <h1 className="break-words font-serif text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+                    {current.word}
+                  </h1>
+                  <div className="mt-2 inline-flex items-center gap-2.5 font-mono text-sm text-slate-500">
+                    <span>{current.ipa}</span>
+                    <button
+                      onClick={() => speak(current.word)}
+                      className="grid h-9 w-9 touch-manipulation place-items-center rounded-full border border-slate-200 text-slate-700 hover:border-indigo-500 hover:text-indigo-600"
+                      title={isEn ? "Pronounce word" : "朗读单词"}
+                    >
+                      <Volume2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <div className="mt-3 border-t border-slate-100 pt-4">
-                  <p className="mb-2 text-center text-lg font-semibold text-slate-900">
+                <div className="my-1 text-center sm:my-2">
+                  <p className="px-1 text-lg font-bold leading-snug text-slate-900 sm:text-2xl">
                     <span className="mr-1.5 font-serif italic text-indigo-600">{current.pos}</span>
                     {isEn
                       ? enDefinitions[current.word.toLowerCase()] ||
                         (hasChinese(current.meaning)
                           ? current.ieltsSynonyms.map((s) => stripChineseAnnotations(s)).filter(Boolean).join(", ") ||
-                            "Loading English definition..."
+                            current.meaning
                           : current.meaning)
                       : current.meaning}
                   </p>
 
+                  <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 font-mono text-xs text-slate-500">
+                    <button
+                      type="button"
+                      onClick={() => speak(current.word)}
+                      className="inline-flex min-h-[34px] touch-manipulation items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-slate-700 transition hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-600"
+                      title={isEn ? "Listen to pronunciation" : "听发音提示"}
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      <span>{isEn ? "Pronounce" : "听发音"}</span>
+                    </button>
+                    {current.ipa && (revealed || showIpaHint) ? (
+                      <span className="inline-flex min-h-[34px] items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 text-slate-600">
+                        {current.ipa}
+                      </span>
+                    ) : current.ipa ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowIpaHint(true)}
+                        className="min-h-[34px] touch-manipulation rounded-full border border-dashed border-slate-300 px-3 py-1 text-slate-500 transition hover:border-indigo-400 hover:text-indigo-600"
+                      >
+                        {isEn ? "Show IPA" : "音标提示"}
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {/* 单词补全下划线填空区 — 动态缩放适配手机长词与 iPad 横竖屏 */}
+                  <div
+                    className="mt-5 flex max-w-full flex-wrap items-baseline justify-center gap-x-4 gap-y-3 sm:mt-6 sm:gap-x-5"
+                    aria-label={isEn ? "Complete the missing letters" : "补全缺失字母"}
+                  >
+                    {completionWordGroups.map((group, gIdx) => (
+                      <div
+                        key={gIdx}
+                        className={`inline-flex max-w-full flex-wrap items-baseline justify-center ${slotSizeClasses.gap}`}
+                      >
+                        {group.map((slot) => {
+                          if (!slot.isBlank) {
+                            return (
+                              <span
+                                key={slot.index}
+                                className={`select-none font-serif font-bold tracking-wide text-slate-900 ${slotSizeClasses.char}`}
+                              >
+                                {slot.char}
+                              </span>
+                            );
+                          }
+                          const val = completionInputs[slot.blankOrder] ?? "";
+                          const isSlotCorrect = val.trim().toLowerCase() === slot.char.toLowerCase();
+                          const isLocked = completionStatus === "correct" || completionStatus === "revealed";
+                          const inputTone =
+                            completionStatus === "correct"
+                              ? "border-emerald-500 bg-emerald-50/60 text-emerald-700"
+                              : completionStatus === "revealed"
+                              ? "border-indigo-500 bg-indigo-50/60 text-indigo-700"
+                              : completionStatus === "wrong"
+                              ? isSlotCorrect
+                                ? "border-emerald-500 bg-emerald-50/50 text-emerald-700"
+                                : "border-rose-500 bg-rose-50/70 text-rose-600"
+                              : "border-slate-400 text-indigo-700 focus:border-indigo-600 focus:bg-indigo-50/50";
+                          return (
+                            <input
+                              key={slot.index}
+                              ref={(el) => {
+                                blankInputRefs.current[slot.blankOrder] = el;
+                              }}
+                              type="text"
+                              inputMode="text"
+                              enterKeyHint="done"
+                              autoComplete="off"
+                              autoCorrect="off"
+                              autoCapitalize="none"
+                              spellCheck={false}
+                              readOnly={isLocked}
+                              value={val}
+                              onFocus={(e) => {
+                                if (!isLocked) e.currentTarget.select();
+                              }}
+                              onChange={(e) => handleBlankInputChange(slot.blankOrder, e.target.value)}
+                              onKeyDown={(e) => handleBlankKeyDown(slot.blankOrder, e)}
+                              aria-label={`${isEn ? "Letter" : "第"} ${slot.blankOrder + 1}`}
+                              className={`touch-manipulation rounded-t-md border-b-[2.5px] bg-transparent pb-0.5 text-center font-serif font-bold outline-none transition ${slotSizeClasses.input} ${inputTone}`}
+                            />
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+
+                  {completionStatus === "wrong" && (
+                    <p className="mt-3 text-xs font-medium text-rose-600">
+                      {isEn
+                        ? `${wrongBlankCount} letter(s) need fixing. Edit and try again, or use a hint.`
+                        : `有 ${wrongBlankCount} 个字母还不正确，请修改后再试，或点击提示。`}
+                    </p>
+                  )}
+                  {completionStatus === "correct" && (
+                    <p className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                      <Check className="h-3.5 w-3.5" />
+                      <span>{isEn ? "Spot on! Spelling is 100% correct." : "拼写完全正确！"}</span>
+                    </p>
+                  )}
+                  {completionStatus === "revealed" && (
+                    <p className="mt-3 text-xs font-medium text-indigo-600">
+                      {isEn ? `Full word: ${current.word}` : `完整拼写：${current.word}`}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {!revealed ? (
+                studyMode === "flashcard" ? (
+                  <div className="mt-auto pt-7 text-center sm:pt-8">
+                    <button
+                      onClick={() => setRevealed(true)}
+                      className="min-h-[44px] touch-manipulation rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 hover:from-indigo-700 hover:to-violet-700"
+                    >
+                      {isEn ? "Show Meaning & Examples" : "查看释义与语境例句"}
+                    </button>
+                    <p className="mt-2.5 hidden text-xs text-slate-400 sm:block">
+                      {isEn ? "Shortcut: Press Space to reveal" : "快捷键：按 Space 展开释义"}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-auto pt-5 text-center sm:pt-6">
+                    <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleCheckCompletion}
+                        className="min-h-[44px] flex-1 touch-manipulation rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 hover:from-indigo-700 hover:to-violet-700 sm:flex-none sm:px-5"
+                      >
+                        {isEn ? "Check Spelling" : "检查拼写"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleHintOneLetter}
+                        className="inline-flex min-h-[44px] touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-sm font-medium text-amber-800 transition hover:bg-amber-100/70 sm:px-4"
+                      >
+                        <Lightbulb className="h-4 w-4 shrink-0" />
+                        <span>{isEn ? "Hint" : "提示一字母"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRevealCompletionAnswer}
+                        className="inline-flex min-h-[44px] touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 sm:px-4"
+                      >
+                        <Eye className="h-4 w-4 shrink-0" />
+                        <span>{isEn ? "Show Answer" : "直接看答案"}</span>
+                      </button>
+                    </div>
+                    <p className="mt-2.5 hidden text-xs text-slate-400 sm:block">
+                      {isEn
+                        ? "Type missing letters directly · Press Enter to check"
+                        : "直接输入缺失字母（自动跳下一格）· 按 Enter 检查拼写"}
+                    </p>
+                  </div>
+                )
+              ) : (
+                <div className="mt-3 border-t border-slate-100 pt-4">
+                  {studyMode === "flashcard" && (
+                    <p className="mb-2 text-center text-base font-semibold text-slate-900 sm:text-lg">
+                      <span className="mr-1.5 font-serif italic text-indigo-600">{current.pos}</span>
+                      {isEn
+                        ? enDefinitions[current.word.toLowerCase()] ||
+                          (hasChinese(current.meaning)
+                            ? current.ieltsSynonyms.map((s) => stripChineseAnnotations(s)).filter(Boolean).join(", ") ||
+                              "Loading English definition..."
+                            : current.meaning)
+                        : current.meaning}
+                    </p>
+                  )}
+
                   <div className="mb-3.5 flex justify-center">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/70 px-3 py-0.5 text-xs font-medium text-indigo-700">
-                      <BookOpen className="h-3 w-3" />
+                      <BookOpen className="h-3 w-3 shrink-0" />
                       <span>{getGradeUnitLabel(current.word, stage, uiLang, gradeUnits, xiaoxueUnits)}</span>
                     </span>
                   </div>
 
-                  <div className="mb-3 rounded-xl bg-slate-50 p-3.5">
-                    <div className="flex items-start justify-between gap-3 font-serif text-[15px] text-slate-900">
-                      <span>{current.exampleEn}</span>
+                  <div className="mb-3 rounded-xl bg-slate-50 p-3 sm:p-3.5">
+                    <div className="flex items-start justify-between gap-3 font-serif text-sm text-slate-900 sm:text-[15px]">
+                      <span className="leading-relaxed">{current.exampleEn}</span>
                       <button
                         onClick={() => speak(current.exampleEn)}
-                        className="shrink-0 rounded-full border border-slate-200 bg-white p-1.5 text-slate-600 hover:text-indigo-600"
+                        className="shrink-0 touch-manipulation rounded-full border border-slate-200 bg-white p-1.5 text-slate-600 hover:text-indigo-600"
                       >
                         <Volume2 className="h-3.5 w-3.5" />
                       </button>
@@ -842,7 +1683,7 @@ export default function VocabPage() {
                                 onClick={() => speakText && speak(speakText)}
                                 disabled={!speakText}
                                 title={speakText ? `${isEn ? "Speak: " : "朗读："}${speakText}` : undefined}
-                                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/90 bg-slate-50/70 px-2 py-1 text-left font-serif text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-700 disabled:cursor-default disabled:opacity-70"
+                                className="inline-flex touch-manipulation items-center gap-1.5 rounded-md border border-slate-200/90 bg-slate-50/70 px-2 py-1 text-left font-serif text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-700 disabled:cursor-default disabled:opacity-70"
                               >
                                 <span>{displayItem}</span>
                                 {speakText && <Volume2 className="h-3 w-3 shrink-0 text-slate-400" />}
@@ -883,7 +1724,7 @@ export default function VocabPage() {
                                 onClick={() => speakText && speak(speakText)}
                                 disabled={!speakText}
                                 title={speakText ? `${isEn ? "Speak: " : "朗读："}${speakText}` : undefined}
-                                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/90 bg-white/80 px-2 py-1 text-left font-serif text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/80 hover:text-indigo-700 disabled:cursor-default disabled:opacity-70"
+                                className="inline-flex touch-manipulation items-center gap-1.5 rounded-md border border-slate-200/90 bg-white/80 px-2 py-1 text-left font-serif text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/80 hover:text-indigo-700 disabled:cursor-default disabled:opacity-70"
                               >
                                 <span>{displaySyn}</span>
                                 {speakText && <Volume2 className="h-3 w-3 shrink-0 text-slate-400" />}
@@ -900,9 +1741,9 @@ export default function VocabPage() {
               )}
             </div>
 
-            {/* 右侧（桌面/平板横屏）或底部吸顶（手机/平板竖屏）：记忆评估操作栏 */}
+            {/* 右侧（桌面/iPad 横屏）或底部吸顶（iPhone/Android/iPad 竖屏）：记忆评估操作栏 */}
             {revealed && (
-              <div className="sticky bottom-0 z-20 -mx-5 mt-3 grid grid-cols-4 gap-1.5 border-t border-slate-200/90 bg-white/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-8 sm:px-6 lg:static lg:mx-0 lg:mt-0 lg:flex lg:flex-col lg:justify-center lg:gap-2.5 lg:border-t-0 lg:border-l lg:border-slate-100 lg:bg-transparent lg:p-0 lg:pl-6">
+              <div className="sticky bottom-0 z-20 -mx-4 mt-3 grid grid-cols-4 gap-1.5 border-t border-slate-200/90 bg-white/95 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-6 sm:px-6 md:-mx-8 md:px-8 lg:static lg:mx-0 lg:mt-0 lg:flex lg:flex-col lg:justify-center lg:gap-2.5 lg:border-t-0 lg:border-l lg:border-slate-100 lg:bg-transparent lg:p-0 lg:pl-6">
                 <div className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 lg:block">
                   {isEn ? "Rate Mastery" : "掌握程度评估"}
                 </div>
@@ -910,12 +1751,17 @@ export default function VocabPage() {
                   <button
                     key={b.key}
                     onClick={() => handleRate(b.key)}
-                    className={`min-h-[44px] touch-manipulation flex flex-col items-center justify-center rounded-xl border px-2 py-2 text-center transition lg:flex-row lg:justify-between lg:px-3.5 lg:py-3 ${b.cls}`}
+                    className={`flex min-h-[46px] touch-manipulation flex-col items-center justify-center rounded-xl border px-1.5 py-2 text-center transition sm:px-2 lg:flex-row lg:justify-between lg:px-3.5 lg:py-3 ${b.cls}`}
                   >
                     <span className="text-xs font-semibold sm:text-[13px]">{b.title}</span>
                     <span className="text-[10px] opacity-75 lg:text-[11px]">{b.sub}</span>
                   </button>
                 ))}
+                {studyMode === "completion" && completionStatus === "correct" && (
+                  <p className="col-span-4 hidden text-center text-[11px] text-slate-400 lg:block">
+                    {isEn ? "Press Enter for Good, or 1–4" : "按 Enter 快捷标记「认识」，或按 1-4"}
+                  </p>
+                )}
               </div>
             )}
           </div>
