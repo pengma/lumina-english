@@ -1,3 +1,6 @@
+import { G9_CUE_CARDS_PACK } from "./speaking-g9-cue-pack";
+import { G9_SHADOWING_PACK } from "./speaking-g9-shadow-pack";
+
 export type OralTrack = "pep9" | "ielts";
 export type JuniorGradeTag = "g7" | "g8" | "g9" | "ielts";
 
@@ -1189,6 +1192,7 @@ export const SPEAKING_CUE_CARDS: SpeakingCueCard[] = [
       "What makes a building worth protecting as part of a city's identity?",
     ],
   },
+  ...G9_CUE_CARDS_PACK,
 ];
 
 export const SHADOWING_SENTENCES: ShadowingSentence[] = [
@@ -1799,4 +1803,5 @@ export const SHADOWING_SENTENCES: ShadowingSentence[] = [
     tip: "All things considered 停顿半拍，turned out to be 连读顺滑。",
     tipEn: "Pause briefly after 'All things considered' and link 'turned out to be'.",
   },
+  ...G9_SHADOWING_PACK,
 ];

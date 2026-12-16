@@ -1,4 +1,5 @@
 import type { LearningStage } from "@/types/learning";
+import { G9_LISTENING_PACK } from "./listening-g9-pack";
 
 export interface GrammarQuestion {
   id: string;
@@ -860,6 +861,7 @@ export const LISTENING_DIALOGUES: ListeningItem[] = [
       },
     ],
   },
+  ...G9_LISTENING_PACK,
 ];
 
 export const LISTENING_DIALOGUE = LISTENING_DIALOGUES[0];

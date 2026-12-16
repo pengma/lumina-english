@@ -1064,7 +1064,9 @@ export async function fetchListeningByStage(
       topic: row.topic,
       lines: row.lines,
     }));
-    return { items: mapped, source: "supabase" };
+    const seenIds = new Set(mapped.map((d) => d.id));
+    const merged = [...mapped, ...localFallback.filter((d) => !seenIds.has(d.id))];
+    return { items: merged, source: "supabase" };
   } catch {
     return { items: localFallback, source: "seed" };
   }
@@ -1245,6 +1247,7 @@ export async function fetchListeningPoolForPractice(params: {
   const fallbackAll = LISTENING_DIALOGUES.filter(
     (d) => d.stage === params.stage && (!isXiaoxueFiltered || (d.gradeLevel ?? 3) === params.maxGrade!)
   );
+  const localById = new Map(fallbackAll.map((d) => [d.id, d]));
 
   const runFallback = () => {
     const masteredIds = fallbackAll.filter((d) => localSet.has(d.id)).map((d) => d.id);
@@ -1270,16 +1273,21 @@ export async function fetchListeningPoolForPractice(params: {
       params.userId ? fetchCloudMasteredIds(params.userId, "listening", params.stage) : Promise.resolve([]),
     ]);
 
-    let allIds = cachedMeta?.ids ?? [];
-    if (allIds.length === 0) {
+    let supabaseIds = cachedMeta?.ids ?? [];
+    if (supabaseIds.length === 0) {
       let idQuery = supabase.from("listening_dialogues").select("id").eq("stage", params.stage);
       if (isXiaoxueFiltered) {
         idQuery = idQuery.eq("grade_level", params.maxGrade!);
       }
       const idRes = await idQuery.limit(1000);
-      if (idRes.error || !idRes.data || idRes.data.length === 0) return runFallback();
-      allIds = idRes.data.map((r) => String(r.id));
+      if (!idRes.error && idRes.data && idRes.data.length > 0) {
+        supabaseIds = idRes.data.map((r) => String(r.id));
+      }
     }
+
+    // 合并云端题库与本地内置扩展题库（如初三 100 篇精听），按 ID 去重并保留既有掌握记录
+    const allIds = Array.from(new Set([...supabaseIds, ...fallbackAll.map((d) => d.id)]));
+    if (allIds.length === 0) return runFallback();
 
     const masteredSet = new Set<string>(localSet);
     for (const cid of cloudMastered) masteredSet.add(cid);
@@ -1302,32 +1310,45 @@ export async function fetchListeningPoolForPractice(params: {
         items: [],
         totalCount: allIds.length,
         masteredIds,
-        source: "supabase",
+        source: supabaseIds.length > 0 ? "supabase" : "seed",
       };
     }
 
-    const { data: rows } = await supabase
-      .from("listening_dialogues")
-      .select("id, stage, title, topic, lines")
-      .in("id", pickedIds);
-
     const byId = new Map<string, ListeningItem>();
-    for (const row of rows ?? []) {
-      byId.set(String(row.id), {
-        id: row.id,
-        stage: row.stage as LearningStage,
-        title: row.title,
-        topic: row.topic,
-        lines: row.lines,
-      });
+    const supabasePickedIds: string[] = [];
+    for (const id of pickedIds) {
+      const localItem = localById.get(id);
+      if (localItem) {
+        byId.set(id, localItem);
+      } else {
+        supabasePickedIds.push(id);
+      }
     }
+
+    if (supabasePickedIds.length > 0) {
+      const { data: rows } = await supabase
+        .from("listening_dialogues")
+        .select("id, stage, title, topic, lines")
+        .in("id", supabasePickedIds);
+
+      for (const row of rows ?? []) {
+        byId.set(String(row.id), {
+          id: row.id,
+          stage: row.stage as LearningStage,
+          title: row.title,
+          topic: row.topic,
+          lines: row.lines,
+        });
+      }
+    }
+
     const ordered = pickedIds.map((id) => byId.get(id)).filter((d): d is ListeningItem => Boolean(d));
 
     return {
       items: ordered,
       totalCount: allIds.length,
       masteredIds,
-      source: "supabase",
+      source: supabaseIds.length > 0 ? "supabase" : "seed",
     };
   } catch {
     return runFallback();

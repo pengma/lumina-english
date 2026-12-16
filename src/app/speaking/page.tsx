@@ -139,10 +139,10 @@ export default function SpeakingPage() {
   const [activeTab, setActiveTab] = useState<LabTab>("part1");
   const [accent, setAccent] = useState<EnglishAccent>(stage === "ielts" ? "en-GB" : "en-US");
 
-  // Beginner-friendly guide panels (default expanded so kids & parents immediately understand)
-  const [showPart1Guide, setShowPart1Guide] = useState(true);
-  const [showPart2Guide, setShowPart2Guide] = useState(true);
-  const [showShadowGuide, setShowShadowGuide] = useState(true);
+  // Beginner-friendly guide panels (default collapsed to save mobile/tablet space)
+  const [showPart1Guide, setShowPart1Guide] = useState(false);
+  const [showPart2Guide, setShowPart2Guide] = useState(false);
+  const [showShadowGuide, setShowShadowGuide] = useState(false);
 
   // Sync default track & accent when global stage changes
   useEffect(() => {
@@ -668,6 +668,7 @@ export default function SpeakingPage() {
   // Desktop Spacebar shortcut for quick recording toggle (when not typing in inputs)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code !== "Space" || e.repeat) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
@@ -1301,33 +1302,39 @@ export default function SpeakingPage() {
       {activeTab === "part1" && (
         <div className="flex flex-1 flex-col gap-3">
           {/* Kid-friendly Chinese Usage Guide + Check-in Requirement for Part 1 */}
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-xs text-emerald-950">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold text-emerald-800">
+          <div
+            className={`rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 text-xs text-emerald-950 transition-all ${
+              showPart1Guide ? "py-3" : "py-2"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowPart1Guide((v) => !v)}
+              aria-expanded={showPart1Guide}
+              className="flex w-full items-center justify-between gap-2 text-left"
+            >
+              <span className="flex items-center gap-1.5 font-semibold text-emerald-800">
                 <HelpCircle className="h-4 w-4 shrink-0" />
                 <span>
                   {isEn
-                    ? "How to Practice AI Conversation & Check-in Rule"
-                    : "怎么练「情景问答 · AI 对话」？（使用说明与今日打卡要求）"}
+                    ? "Usage Guide & Check-in Rule (AI Conversation)"
+                    : "使用说明与今日打卡要求（情景问答 · AI 对话）"}
                 </span>
-              </div>
-              <button
-                onClick={() => setShowPart1Guide((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-emerald-700 hover:bg-white"
-              >
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
                 {showPart1Guide ? (
                   <>
-                    <span>{isEn ? "Hide" : "收起说明"}</span>
+                    <span>{isEn ? "Hide" : "收起"}</span>
                     <ChevronUp className="h-3.5 w-3.5" />
                   </>
                 ) : (
                   <>
-                    <span>{isEn ? "Show Guide" : "展开说明"}</span>
+                    <span>{isEn ? "View" : "查看"}</span>
                     <ChevronDown className="h-3.5 w-3.5" />
                   </>
                 )}
-              </button>
-            </div>
+              </span>
+            </button>
             {showPart1Guide && (
               <div className="mt-2.5 space-y-2">
                 <div className="grid gap-2 sm:grid-cols-3">
@@ -1660,33 +1667,39 @@ export default function SpeakingPage() {
       {activeTab === "part2" && (
         <div className="space-y-4">
           {/* Kid-friendly Chinese Usage Guide for Cue Cards */}
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-950">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold text-indigo-800">
+          <div
+            className={`rounded-2xl border border-indigo-200 bg-indigo-50/60 px-4 text-xs text-indigo-950 transition-all ${
+              showPart2Guide ? "py-3" : "py-2"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowPart2Guide((v) => !v)}
+              aria-expanded={showPart2Guide}
+              className="flex w-full items-center justify-between gap-2 text-left"
+            >
+              <span className="flex items-center gap-1.5 font-semibold text-indigo-800">
                 <HelpCircle className="h-4 w-4 shrink-0" />
                 <span>
                   {isEn
-                    ? "How to Practice Cue Cards (4 Easy Steps)"
-                    : "怎么练「题卡陈述」？（给孩子的 4 步使用说明）"}
+                    ? "Usage Guide & Check-in Rule (Cue Cards)"
+                    : "使用说明与今日打卡要求（题卡陈述）"}
                 </span>
-              </div>
-              <button
-                onClick={() => setShowPart2Guide((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-white"
-              >
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-indigo-700">
                 {showPart2Guide ? (
                   <>
-                    <span>{isEn ? "Hide" : "收起说明"}</span>
+                    <span>{isEn ? "Hide" : "收起"}</span>
                     <ChevronUp className="h-3.5 w-3.5" />
                   </>
                 ) : (
                   <>
-                    <span>{isEn ? "Show Guide" : "展开说明"}</span>
+                    <span>{isEn ? "View" : "查看"}</span>
                     <ChevronDown className="h-3.5 w-3.5" />
                   </>
                 )}
-              </button>
-            </div>
+              </span>
+            </button>
             {showPart2Guide && (
               <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
@@ -2166,33 +2179,39 @@ export default function SpeakingPage() {
       {activeTab === "shadowing" && currentShadow && (
         <div className="space-y-4">
           {/* Kid-friendly Chinese Usage Guide for Shadowing */}
-          <div className="rounded-2xl border border-sky-200 bg-sky-50/60 px-4 py-3 text-xs text-sky-950">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold text-sky-800">
+          <div
+            className={`rounded-2xl border border-sky-200 bg-sky-50/60 px-4 text-xs text-sky-950 transition-all ${
+              showShadowGuide ? "py-3" : "py-2"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowShadowGuide((v) => !v)}
+              aria-expanded={showShadowGuide}
+              className="flex w-full items-center justify-between gap-2 text-left"
+            >
+              <span className="flex items-center gap-1.5 font-semibold text-sky-800">
                 <BookOpen className="h-4 w-4 shrink-0" />
                 <span>
                   {isEn
-                    ? "What is Shadowing & How to Practice (3 Steps)"
-                    : "什么是「影子跟读」？怎么练最有效？（3 步使用说明）"}
+                    ? "Usage Guide & Check-in Rule (Shadowing)"
+                    : "使用说明与今日打卡要求（影子跟读）"}
                 </span>
-              </div>
-              <button
-                onClick={() => setShowShadowGuide((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-sky-700 hover:bg-white"
-              >
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-sky-700">
                 {showShadowGuide ? (
                   <>
-                    <span>{isEn ? "Hide" : "收起说明"}</span>
+                    <span>{isEn ? "Hide" : "收起"}</span>
                     <ChevronUp className="h-3.5 w-3.5" />
                   </>
                 ) : (
                   <>
-                    <span>{isEn ? "Show Guide" : "展开说明"}</span>
+                    <span>{isEn ? "View" : "查看"}</span>
                     <ChevronDown className="h-3.5 w-3.5" />
                   </>
                 )}
-              </button>
-            </div>
+              </span>
+            </button>
             {showShadowGuide && (
               <div className="mt-2.5 space-y-2">
                 <p className="text-[11px] leading-relaxed text-sky-900/90">

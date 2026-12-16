@@ -25,7 +25,7 @@ import {
   Shuffle,
   Volume2,
 } from "lucide-react";
-import type { ListeningItem } from "@/data/modules";
+import { LISTENING_DIALOGUES, type ListeningItem } from "@/data/modules";
 import {
   checkSection1Answer,
   LISTENING_SECTION1_TASKS,
@@ -215,8 +215,8 @@ export default function ListeningPage() {
 
   const [activeTab, setActiveTab] = useState<ListeningTab>("dictation");
   const [examMode, setExamMode] = useState(false);
-  const [showDictationGuide, setShowDictationGuide] = useState(true);
-  const [showSection1Guide, setShowSection1Guide] = useState(true);
+  const [showDictationGuide, setShowDictationGuide] = useState(false);
+  const [showSection1Guide, setShowSection1Guide] = useState(false);
 
   // --- Tab 1: Intensive Dictation State ---
   const [dailyTarget, setDailyTarget] = useState(5);
@@ -370,6 +370,7 @@ export default function ListeningPage() {
     setIncludeMastered(prefs.includeMastered);
 
     const cached = readCachedListeningSession(user?.id, stage);
+    const localStageCount = LISTENING_DIALOGUES.filter((d) => d.stage === stage).length;
     if (
       cached &&
       cached.dailyTarget === effectiveTarget &&
@@ -380,7 +381,7 @@ export default function ListeningPage() {
       if (Object.keys(cached.inputs).length > 0 || cached.verified) {
         setListeningStarted();
       }
-      setTotalCount(cached.totalCount);
+      setTotalCount(Math.max(cached.totalCount, localStageCount));
       setMasteredIds(cached.masteredIds);
       setCompletedSessionIds(
         Array.isArray(cached.completedSessionIds)
@@ -623,6 +624,7 @@ export default function ListeningPage() {
   // Desktop keyboard shortcuts: Space = Play/Stop, R = Replay current line
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
       if (e.code === "Space" && !e.repeat) {
@@ -965,33 +967,39 @@ export default function ListeningPage() {
       {activeTab === "dictation" && (
         <>
           {/* Kid-friendly Chinese Usage Guide + Check-in Requirement for Intensive Dictation */}
-          <div className="mb-4 rounded-2xl border border-sky-200 bg-sky-50/60 px-4 py-3 text-xs text-sky-950">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold text-sky-800">
+          <div
+            className={`mb-4 rounded-2xl border border-sky-200 bg-sky-50/60 px-4 text-xs text-sky-950 transition-all ${
+              showDictationGuide ? "py-3" : "py-2"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowDictationGuide((v) => !v)}
+              aria-expanded={showDictationGuide}
+              className="flex w-full items-center justify-between gap-2 text-left"
+            >
+              <span className="flex items-center gap-1.5 font-semibold text-sky-800">
                 <HelpCircle className="h-4 w-4 shrink-0" />
                 <span>
                   {isEn
-                    ? "How to Practice 3-Step Intensive Listening & Check-in Rule"
-                    : "怎么练「精听三步法 · 对话听写」？（使用说明与今日打卡要求）"}
+                    ? "Usage Guide & Check-in Rule (3-Step Listening)"
+                    : "使用说明与今日打卡要求（精听三步法）"}
                 </span>
-              </div>
-              <button
-                onClick={() => setShowDictationGuide((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-sky-700 hover:bg-white"
-              >
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-sky-700">
                 {showDictationGuide ? (
                   <>
-                    <span>{isEn ? "Hide" : "收起说明"}</span>
+                    <span>{isEn ? "Hide" : "收起"}</span>
                     <ChevronUp className="h-3.5 w-3.5" />
                   </>
                 ) : (
                   <>
-                    <span>{isEn ? "Show Guide" : "展开说明"}</span>
+                    <span>{isEn ? "View" : "查看"}</span>
                     <ChevronDown className="h-3.5 w-3.5" />
                   </>
                 )}
-              </button>
-            </div>
+              </span>
+            </button>
             {showDictationGuide && (
               <div className="mt-2.5 space-y-2">
                 <div className="grid gap-2 sm:grid-cols-3">
@@ -1546,33 +1554,39 @@ export default function ListeningPage() {
       {activeTab === "section1" && (
         <div className="space-y-4">
           {/* Kid-friendly Chinese Usage Guide + Check-in Requirement for Section 1 */}
-          <div className="rounded-2xl border border-violet-200 bg-violet-50/60 px-4 py-3 text-xs text-violet-950">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold text-violet-800">
+          <div
+            className={`rounded-2xl border border-violet-200 bg-violet-50/60 px-4 text-xs text-violet-950 transition-all ${
+              showSection1Guide ? "py-3" : "py-2"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowSection1Guide((v) => !v)}
+              aria-expanded={showSection1Guide}
+              className="flex w-full items-center justify-between gap-2 text-left"
+            >
+              <span className="flex items-center gap-1.5 font-semibold text-violet-800">
                 <HelpCircle className="h-4 w-4 shrink-0" />
                 <span>
                   {isEn
-                    ? "How to Practice Info Capture Form & Check-in Rule"
-                    : "怎么练「信息捕捉填表」？（使用说明与今日打卡要求）"}
+                    ? "Usage Guide & Check-in Rule (Info Capture Form)"
+                    : "使用说明与今日打卡要求（信息捕捉填表）"}
                 </span>
-              </div>
-              <button
-                onClick={() => setShowSection1Guide((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-violet-700 hover:bg-white"
-              >
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-violet-700">
                 {showSection1Guide ? (
                   <>
-                    <span>{isEn ? "Hide" : "收起说明"}</span>
+                    <span>{isEn ? "Hide" : "收起"}</span>
                     <ChevronUp className="h-3.5 w-3.5" />
                   </>
                 ) : (
                   <>
-                    <span>{isEn ? "Show Guide" : "展开说明"}</span>
+                    <span>{isEn ? "View" : "查看"}</span>
                     <ChevronDown className="h-3.5 w-3.5" />
                   </>
                 )}
-              </button>
-            </div>
+              </span>
+            </button>
             {showSection1Guide && (
               <div className="mt-2.5 space-y-2">
                 <div className="grid gap-2 sm:grid-cols-3">
