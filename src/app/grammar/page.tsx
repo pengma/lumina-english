@@ -146,6 +146,9 @@ function formatTranslateProvider(provider?: string, isEn?: boolean): string | nu
   if (provider === "youdao-official" || provider === "youdao-free") {
     return isEn ? "via Youdao Translate" : "来自有道翻译";
   }
+  if (provider === "mymemory") {
+    return isEn ? "via MyMemory Translate" : "来自 MyMemory 翻译";
+  }
   if (provider === "tencent-tmt") {
     return isEn ? "via Tencent Translate" : "来自腾讯翻译";
   }
@@ -237,29 +240,18 @@ export default function GrammarPage() {
   const [aiGenError, setAiGenError] = useState<string | null>(null);
   const [aiDraftHint, setAiDraftHint] = useState<string | null>(null);
   const [translations, setTranslations] = useState<Record<string, string>>({});
+  const [translationProviders, setTranslationProviders] = useState<Record<string, string>>({});
   const [showTranslation, setShowTranslation] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
   const [translateProviderHint, setTranslateProviderHint] = useState<string | null>(null);
-  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadSeqRef = useRef(0);
 
   const showProviderHint = useCallback((provider?: string) => {
     const label = formatTranslateProvider(provider, isEn);
     if (!label) return;
-    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
     setTranslateProviderHint(label);
-    hintTimerRef.current = setTimeout(() => {
-      setTranslateProviderHint(null);
-      hintTimerRef.current = null;
-    }, 3000);
   }, [isEn]);
-
-  useEffect(() => {
-    return () => {
-      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
-    };
-  }, []);
 
   const aiDraftKey = `lumina_ai_grammar_draft_${user?.id || "guest"}_${stage}`;
 
@@ -872,6 +864,12 @@ export default function GrammarPage() {
     setTranslateError(null);
     if (translations[translationKey]) {
       setShowTranslation(true);
+      const savedProvider = translationProviders[translationKey];
+      if (savedProvider) {
+        showProviderHint(savedProvider);
+      } else {
+        setTranslateProviderHint(isEn ? "Local cache" : "来自本地缓存");
+      }
       return;
     }
     // 仅翻译保留空格的题干句，绝不填入或翻译正确答案
@@ -899,6 +897,9 @@ export default function GrammarPage() {
         writeCachedGrammarBlankTrans(stage, next);
         return next;
       });
+      if (data.provider) {
+        setTranslationProviders((prev) => ({ ...prev, [targetKey]: data.provider }));
+      }
       setShowTranslation(true);
       showProviderHint(data.provider);
     } catch {
@@ -1203,7 +1204,9 @@ export default function GrammarPage() {
                       : "一键中文翻译"}
                   </button>
                   {translateProviderHint && (
-                    <span className="text-xs text-gray-500">{translateProviderHint}</span>
+                    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                      {isEn ? `Source: ${translateProviderHint}` : `翻译来源：${translateProviderHint}`}
+                    </span>
                   )}
                 </div>
                 {translateError && <p className="text-xs font-medium text-rose-600">{translateError}</p>}

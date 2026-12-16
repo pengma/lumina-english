@@ -95,45 +95,88 @@ async function translateOneWithYoudaoOfficial(
   return data.translation.join("\n").trim();
 }
 
-async function translateOneWithYoudaoFree(text: string): Promise<string> {
-  const q = text.trim();
-  if (!q) return "";
-  const url = new URL("https://fanyi.youdao.com/translate");
-  url.searchParams.set("doctype", "json");
-  url.searchParams.set("type", "EN2ZH_CN");
-  url.searchParams.set("i", q);
+function splitTextForMyMemory(text: string, maxLen = 450): string[] {
+  const clean = text.trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+
+  const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const chunks: string[] = [];
+  let current = "";
+
+  for (const s of sentences) {
+    if (s.length > maxLen) {
+      if (current) {
+        chunks.push(current);
+        current = "";
+      }
+      for (let i = 0; i < s.length; i += maxLen) {
+        chunks.push(s.slice(i, i + maxLen));
+      }
+      continue;
+    }
+    const candidate = current ? `${current} ${s}` : s;
+    if (candidate.length <= maxLen) {
+      current = candidate;
+    } else {
+      if (current) chunks.push(current);
+      current = s;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+async function translateChunkWithMyMemory(chunk: string): Promise<string> {
+  const url = new URL("https://api.mymemory.translated.net/get");
+  url.searchParams.set("q", chunk);
+  url.searchParams.set("langpair", "en|zh-CN");
+  const contactEmail = process.env.MYMEMORY_EMAIL?.trim();
+  if (contactEmail) {
+    url.searchParams.set("de", contactEmail);
+  }
 
   const res = await fetch(url.toString(), {
     method: "GET",
-    headers: {
-      "User-Agent": "Mozilla/5.0",
-      Accept: "application/json",
-    },
+    headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(10000),
   });
 
   if (!res.ok) {
-    throw new Error(`YoudaoFree(${res.status})`);
+    throw new Error(`MyMemory(${res.status})`);
   }
 
   const data = (await res.json()) as {
-    errorCode?: number;
-    translateResult?: Array<Array<{ src?: string; tgt?: string }>>;
+    responseStatus?: number | string;
+    quotaFinished?: boolean;
+    responseData?: { translatedText?: string };
   };
 
-  if (data.errorCode !== 0 || !Array.isArray(data.translateResult)) {
-    throw new Error(`YoudaoFree(${data.errorCode ?? "invalid"})`);
-  }
+  const statusNum = Number(data.responseStatus);
+  const translated = String(data.responseData?.translatedText || "").trim();
+  const hasEnglishInput = /[A-Za-z]{3,}/.test(chunk);
+  const hasChineseOutput = /[\u4e00-\u9fff]/.test(translated);
 
-  const translated = data.translateResult
-    .map((group) => group.map((seg) => seg.tgt || "").join(""))
-    .join("\n")
-    .trim();
-
-  if (!translated) {
-    throw new Error("YoudaoFree(empty)");
+  if (
+    data.quotaFinished ||
+    statusNum !== 200 ||
+    !translated ||
+    /MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(translated) ||
+    (hasEnglishInput && !hasChineseOutput)
+  ) {
+    throw new Error(`MyMemory(${data.responseStatus ?? "quota_or_invalid"})`);
   }
   return translated;
+}
+
+async function translateOneWithMyMemory(text: string): Promise<string> {
+  const chunks = splitTextForMyMemory(text, 450);
+  if (chunks.length === 0) return "";
+  const translatedChunks: string[] = [];
+  for (const chunk of chunks) {
+    translatedChunks.push(await translateChunkWithMyMemory(chunk));
+  }
+  return translatedChunks.join("").trim();
 }
 
 async function callTencentTmtAction(
@@ -313,7 +356,7 @@ export async function POST(req: Request) {
 
     const texts = body.texts.map((t) => String(t ?? ""));
 
-    // 1. 优先有道翻译（若配置官方密钥则优先官方，否则免密钥免费接口）
+    // 1. 优先有道官方 API（若配置了密钥）
     const youdaoCfg = getYoudaoConfig();
     if (youdaoCfg) {
       try {
@@ -322,17 +365,18 @@ export async function POST(req: Request) {
         );
         return NextResponse.json({ translations, provider: "youdao-official" });
       } catch {
-        // 官方接口失败后继续尝试免密钥有道
+        // 官方接口失败后继续尝试 MyMemory 免费翻译
       }
     }
 
+    // 2. 免密钥免费翻译：MyMemory（中国大陆网络直连可用，不消耗 AI Token）
     try {
       const translations = await mapWithConcurrency(texts, 3, (t) =>
-        translateOneWithYoudaoFree(t)
+        translateOneWithMyMemory(t)
       );
-      return NextResponse.json({ translations, provider: "youdao-free" });
+      return NextResponse.json({ translations, provider: "mymemory" });
     } catch {
-      // 有道不可用时继续尝试腾讯翻译
+      // MyMemory 达到当日免费限额或不可用时，继续尝试腾讯翻译
     }
 
     // 2. 备选：腾讯翻译

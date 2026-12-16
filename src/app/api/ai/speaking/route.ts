@@ -1,46 +1,102 @@
 import { NextResponse } from "next/server";
 import { generateLLMText, getLLMConfig, type ChatMessageInput } from "@/lib/llm";
 import type { LearningStage } from "@/types/learning";
+import type { OralTrack } from "@/data/speaking-ielts";
+
+type SpeakingMode = "conversation" | "part2" | "part3";
 
 interface SpeakingRequest {
   message: string;
   history?: ChatMessageInput[];
   stage?: LearningStage;
+  track?: OralTrack;
+  mode?: SpeakingMode;
   scenarioTitle?: string;
+  cuePrompt?: string;
+  isFreeMode?: boolean;
+  maxGrade?: number;
 }
 
-function buildSystemPrompt(
-  stage: LearningStage,
-  scenarioTitle: string,
-  isFreeMode?: boolean,
-  maxGrade?: number
-): string {
+interface SpeakingScores {
+  fluency: number;
+  lexical: number;
+  grammar: number;
+  overall: number;
+}
+
+function clampBand(val: unknown, fallback: number): number {
+  const num = typeof val === "number" ? val : Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  const clamped = Math.max(4.0, Math.min(9.0, num));
+  return Math.round(clamped * 2) / 2;
+}
+
+function estimateLocalScores(message: string, isIelts: boolean): SpeakingScores {
+  const words = message.trim().split(/\s+/).filter(Boolean);
+  const wc = words.length;
+  const hasConnector = /\b(because|although|however|actually|moreover|therefore|while|since|which|that)\b/i.test(message);
+  const base = isIelts ? 5.5 : 6.0;
+  const lenBonus = wc >= 35 ? 1.5 : wc >= 18 ? 1.0 : wc >= 10 ? 0.5 : 0;
+  const connBonus = hasConnector ? 0.5 : 0;
+  const fluency = clampBand(base + lenBonus, 6.0);
+  const lexical = clampBand(base + (wc >= 14 ? 0.5 : 0) + connBonus, 6.0);
+  const grammar = clampBand(base + connBonus + (wc >= 12 ? 0.5 : 0), 6.0);
+  const overall = clampBand((fluency + lexical + grammar) / 3, 6.0);
+  return { fluency, lexical, grammar, overall };
+}
+
+function buildSystemPrompt(params: {
+  stage: LearningStage;
+  track: OralTrack;
+  mode: SpeakingMode;
+  scenarioTitle: string;
+  cuePrompt?: string;
+  isFreeMode?: boolean;
+  maxGrade?: number;
+}): string {
+  const { stage, track, mode, scenarioTitle, cuePrompt, isFreeMode, maxGrade } = params;
+  const isIeltsTrack = track === "ielts" || stage === "ielts";
+
   const gradeHint =
     stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 1 && maxGrade <= 6
       ? `（当前学生处于小学 ${maxGrade} 年级水平，请控制用词贴合 ${maxGrade} 年级难度）`
       : "";
-  const stageGuideline =
-    stage === "ielts"
-      ? "你正在扮演一位友好的雅思口语考官（IELTS Speaking Examiner），按雅思流利度、词汇多样性（Lexical Resource）、语法准确性（GRA）给建议，并用自然英式或学术口语继续追问。"
-      : stage === "gaokao"
-      ? "你是一位高中英语口语学伴，鼓励学生使用更丰富的从句和逻辑连接词（however, furthermore, personally），给出简明中文点评并继续用英文追问。"
-      : stage === "xiaoxue"
-      ? `你是一位温柔活泼的小学英语口语老师（熟悉陕西西安小学1-6年级教材话题）${gradeHint}。请用小学生能看懂的简短英文（每句不超过12词）鼓励回复并自然提一个简单问题，同时用温暖简短的中文表扬孩子并给出1句更地道的简单示范句。`
-      : "你是一位亲切的中考英语口语考官/学伴。请用初中生能听懂的简单自然英文回复并追问 1 个相关问题，同时用简短中文指出可改进之处和 1 句更地道的示范句。";
 
-  const contextLine = isFreeMode
-    ? `当前为自由情景对话模式（主题：${scenarioTitle}）。请自然代入该情景或话题角色与学生展开真实英文对话，并适时引导延伸。`
-    : `当前对话主题：${scenarioTitle}。`;
+  const stageGuideline = isIeltsTrack
+    ? "你正在扮演一位专业且友好的雅思口语考官（IELTS Speaking Examiner）。请按雅思四项核心维度中的流利度（Fluency）、词汇多样性（Lexical Resource）、语法准确性（Grammar）给出 4.5-8.5 分制评估（0.5 分步进），并用自然英式或学术口语继续追问。"
+    : stage === "xiaoxue"
+    ? `你是一位温柔活泼的小学英语口语老师${gradeHint}。请用小学生能看懂的简短英文鼓励回复并自然提一个简单问题。`
+    : "你是一位亲切的人教版九年级（初三中考）英语口语考官兼雅思启蒙教练。请结合人教版九年级教材核心句型（如 by+doing、used to、宾语从句、被动语态、定语从句）和自然表达，用初中生能听懂但略带进阶感的英文回复并追问，用简明中文指出可提升之处，并按 5.0-8.5 阶梯分值给出鼓励性评分。";
+
+  const modeGuideline =
+    mode === "part2"
+      ? `当前为【题卡陈述 Part 2 模式】，题卡要求：${cuePrompt || scenarioTitle}。学生刚完成一段 1 分钟左右的独白陈述。请你先简要肯定其亮点，再基于其内容提出 1 个深入的 Part 3 延伸讨论问题。`
+      : mode === "part3"
+      ? `当前为【深度追问 Part 3 模式】，围绕话题「${scenarioTitle}」引导学生展开因果论证、正反对比或社会视角讨论。`
+      : isFreeMode
+      ? `当前为【自由情景对话模式】（主题：${scenarioTitle}）。请自然代入角色与学生展开真实英文对话，并适时引导延伸。`
+      : `当前为【情景问答 / Part 1 模式】，主题：${scenarioTitle}。`;
 
   return `${stageGuideline}
-${contextLine}
+${modeGuideline}
 你必须严格输出合法 JSON，不要包含 Markdown 代码块或多余文字，字段如下：
 {
   "reply": "用英文回复学生并自然提出下一个追问（1-2句）",
+  "ideaKeywords": ["给学生下一轮回答的 3-4 个英文关键词或短语提示，不要给完整句子"],
   "feedback": {
-    "clarity": "简短评价标签，如：表达清晰 / 语法小瑕疵 / 地道自然",
-    "tip": "用中文给出 1-2 句具体改进或表扬建议",
-    "upgradedExpression": "给出一句更地道的英文示范表达"
+    "clarity": "简短评价标签，如：表达流畅 / 句型可升级 / 逻辑清晰",
+    "tip": "用中文给出 1-2 句具体改进或表扬建议（可指出语法小瑕疵或连词建议）",
+    "upgradedExpression": "给出一句更地道的英文示范表达（可直接用于中考高分或雅思口语）",
+    "keyPhrase": {
+      "phrase": "从示范句中提炼出 1 个最值得加入生词本的地道短语或关键词",
+      "meaning": "该短语的简明中文释义"
+    },
+    "scores": {
+      "fluency": 6.5,
+      "lexical": 6.0,
+      "grammar": 6.5,
+      "overall": 6.5
+    }
   }
 }`;
 }
@@ -50,35 +106,55 @@ export async function POST(req: Request) {
     message,
     history = [],
     stage = "zhongkao",
+    track,
+    mode = "conversation",
     scenarioTitle = "日常对话",
+    cuePrompt,
     isFreeMode = false,
     maxGrade,
-  } = (await req.json()) as SpeakingRequest & { isFreeMode?: boolean; maxGrade?: number };
+  } = (await req.json()) as SpeakingRequest;
 
   if (!message?.trim()) {
     return NextResponse.json({ error: "message is required" }, { status: 400 });
   }
 
+  const effectiveTrack: OralTrack = track ?? (stage === "ielts" ? "ielts" : "pep9");
+  const isIelts = effectiveTrack === "ielts";
   const wordCount = message.trim().split(/\s+/).length;
-  const isIelts = stage === "ielts";
+  const fallbackScores = estimateLocalScores(message, isIelts);
 
   const cfg = getLLMConfig();
   if (!cfg) {
+    const demoReply =
+      mode === "part2"
+        ? isIelts
+          ? "Thank you for sharing such a detailed story! Moving on to a broader question: why do you think young people today find this topic so important in their daily lives?"
+          : "Well done on your mini-speech! Let's think a bit deeper: what advice would you give to another Grade 9 student facing a similar situation?"
+        : isIelts
+        ? "That's a very clear point! Could you give me a specific example from your recent experience, or explain how it has changed over the past few years?"
+        : "Great answer! That sounds really helpful. Why do you think it works so well for you, and how often do you do it?";
+
     return NextResponse.json({
       scenarioTitle,
       stage,
+      track: effectiveTrack,
       mode: "demo",
-      reply: isIelts
-        ? "That's a very clear point! Could you give me a specific example from your recent experience, or explain how it has changed over the past few years?"
-        : "Great answer! That sounds really enjoyable. Why do you like doing that, and who do you usually do it with?",
+      reply: demoReply,
+      ideaKeywords: isIelts
+        ? ["for instance", "in the long run", "compared with the past", "broaden horizons"]
+        : ["for example", "used to", "make steady progress", "in my opinion"],
       feedback: {
-        clarity: wordCount >= 8 ? "流畅清晰（演示模式）" : "可适当拉长句子（演示模式）",
+        clarity: wordCount >= 12 ? "流畅清晰（演示模式）" : "可适当拉长句子（演示模式）",
         tip: isIelts
-          ? "当前未配置 AI_API_KEY，返回本地演示建议。配置后可获得针对每句话的实时雅思口语批改。"
-          : "当前未配置 AI_API_KEY，返回本地演示建议。中考口语建议多补一个原因从句（because ...）让回答更饱满。",
+          ? "当前为本地演示模式。建议用 for instance 举例并用 although / however 增加逻辑层次；配置 AI_API_KEY 后可获得实时逐句批改。"
+          : "当前为本地演示模式。九年级中考口语建议补一个原因从句（because ...）或过去对比（used to ...）让回答更饱满。",
         upgradedExpression: isIelts
           ? "Taking a brief stroll in a nearby park really helps me unwind after an intense study session."
-          : "Spending time outdoors after school helps me relax and stay focused the next day.",
+          : "Practicing aloud for ten minutes every evening helps me build confidence and improve my pronunciation.",
+        keyPhrase: isIelts
+          ? { phrase: "unwind after", meaning: "在……之后放松身心" }
+          : { phrase: "build confidence", meaning: "建立自信" },
+        scores: fallbackScores,
       },
     });
   }
@@ -86,7 +162,15 @@ export async function POST(req: Request) {
   try {
     const recentHistory = history.slice(-8);
     const { text, provider, model } = await generateLLMText({
-      systemPrompt: buildSystemPrompt(stage, scenarioTitle, isFreeMode, maxGrade),
+      systemPrompt: buildSystemPrompt({
+        stage,
+        track: effectiveTrack,
+        mode,
+        scenarioTitle,
+        cuePrompt,
+        isFreeMode,
+        maxGrade,
+      }),
       messages: [...recentHistory, { role: "user", content: message }],
       jsonMode: true,
       temperature: 0.65,
@@ -95,20 +179,51 @@ export async function POST(req: Request) {
     const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
     const parsed = JSON.parse(cleaned) as {
       reply?: string;
-      feedback?: { clarity?: string; tip?: string; upgradedExpression?: string };
+      ideaKeywords?: string[];
+      feedback?: {
+        clarity?: string;
+        tip?: string;
+        upgradedExpression?: string;
+        keyPhrase?: { phrase?: string; meaning?: string };
+        scores?: Partial<SpeakingScores>;
+      };
     };
+
+    const rawScores = parsed.feedback?.scores;
+    const scores: SpeakingScores = {
+      fluency: clampBand(rawScores?.fluency, fallbackScores.fluency),
+      lexical: clampBand(rawScores?.lexical, fallbackScores.lexical),
+      grammar: clampBand(rawScores?.grammar, fallbackScores.grammar),
+      overall: clampBand(rawScores?.overall, fallbackScores.overall),
+    };
+
+    const ideaKeywords = Array.isArray(parsed.ideaKeywords)
+      ? parsed.ideaKeywords.map((k) => String(k).trim()).filter(Boolean).slice(0, 5)
+      : [];
+
+    const keyPhrase =
+      parsed.feedback?.keyPhrase?.phrase && parsed.feedback?.keyPhrase?.meaning
+        ? {
+            phrase: parsed.feedback.keyPhrase.phrase.trim(),
+            meaning: parsed.feedback.keyPhrase.meaning.trim(),
+          }
+        : undefined;
 
     return NextResponse.json({
       scenarioTitle,
       stage,
+      track: effectiveTrack,
       mode: "live",
       provider,
       model,
       reply: parsed.reply || "Good point! Could you tell me a little more about that?",
+      ideaKeywords,
       feedback: {
         clarity: parsed.feedback?.clarity || "表达清晰",
         tip: parsed.feedback?.tip || "表达自然，继续保持！",
         upgradedExpression: parsed.feedback?.upgradedExpression || message,
+        keyPhrase,
+        scores,
       },
     });
   } catch (err) {

@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { BookMarked, PenTool, BookOpen, Headphones, MessageSquare } from "lucide-react";
+import { BookMarked, PenTool, BookOpen, Headphones, MessageSquare, TrendingUp } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
 import { SEED_READING_PASSAGE, SEED_VOCAB } from "@/data/seed";
 import { getStageMeta } from "@/lib/i18n";
 import { fetchDashboardSummary } from "@/lib/repository";
+import { getOralGrowthSnapshot, type OralGrowthSnapshot } from "@/lib/oral-metrics";
 import { StudyCalendar } from "@/components/StudyCalendar";
 import type { DataSource } from "@/types/learning";
 
@@ -51,15 +52,18 @@ export default function DashboardPage() {
     source: "seed",
   });
 
+  const [oralGrowth, setOralGrowth] = useState<OralGrowthSnapshot | null>(null);
+
   useEffect(() => {
     let active = true;
     fetchDashboardSummary(stage).then((res) => {
       if (active) setSummary(res);
     });
+    setOralGrowth(getOralGrowthSnapshot(user?.id));
     return () => {
       active = false;
     };
-  }, [stage]);
+  }, [stage, user?.id]);
 
   const shortReadingTitle = summary.readingTitle.split(":")[0];
 
@@ -112,11 +116,11 @@ export default function DashboardPage() {
     },
     {
       href: "/listening",
-      title: isEn ? "Listening: Intensive Dictation" : "听力精听：Science Fair 对话",
-      meta: isEn ? "0.75x–1.2x Loop · ~6 min" : "变速单句循环 · 约 6 分钟",
+      title: isEn ? "Listening: 3-Step & Section 1" : "听力精听：三步盲听与信息捕捉",
+      meta: isEn ? "Exam Mode · S1 Form" : "盲听三步 · 雅思考试模式",
       desc: isEn
-        ? "Adjust playback speed (0.75x–1.2x), switch US/UK accents, toggle blind listening, and check keyword dictation."
-        : "支持 0.75x–1.2x 变速、美英音切换、盲听开关与关键词挖空听写核对。",
+        ? "3-step blind-to-dictation flow, PEP Grade 9 & IELTS Section 1 distractor forms, exam mode, and one-click shadowing handoff."
+        : "支持盲听三步法、人教九年级与雅思 Section 1 干扰项填表、1.0x 考试模式，以及一键带入影子跟读。",
       cta: isEn ? "Listen Now →" : "去精听 →",
       done: listeningDone,
       started: listeningStarted,
@@ -126,12 +130,12 @@ export default function DashboardPage() {
     },
     {
       href: "/speaking",
-      title: isEn ? "AI Roleplay & Speaking Polish" : "AI 情景对话与表达润色",
-      meta: isEn ? "Voice / Text · ~5 min" : "语音/文字双模 · 约 5 分钟",
+      title: isEn ? "Speaking Lab: Part 1-3 & Shadowing" : "口语实验室：情景 / 题卡 / 跟读",
+      meta: isEn ? "Record & Replay · Band Score" : "录音回放 · 人教九年级+雅思",
       desc: isEn
-        ? "Covers school speaking tests and IELTS Part 1 topics with mic input and instant native-style expression tips."
-        : "覆盖中考人机听说与雅思 Part 1 话题，支持麦克风输入并实时给出地道表达建议。",
-      cta: isEn ? "Start Speaking →" : "开始对话 →",
+        ? "PEP Grade 9 & IELTS Part 1-3 cue cards, real voice recording & playback, Idea Bank keywords, and Shadowing Studio."
+        : "覆盖人教九年级与雅思 Part 1-3 题卡陈述、真实录音回放、灵感词库与影子跟读对比打分。",
+      cta: isEn ? "Open Lab →" : "进入口语室 →",
       done: speakingDone,
       started: speakingStarted,
       icon: MessageSquare,
@@ -295,6 +299,64 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                <TrendingUp className="h-4 w-4 text-indigo-600" />
+                {isEn ? "Listening & Speaking Growth" : "听说能力成长趋势"}
+              </h3>
+              <span className="text-[11px] text-slate-400">
+                {isEn ? "Last 7 Days" : "近 7 天记录"}
+              </span>
+            </div>
+            <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-slate-50 px-2 py-2">
+                <div className="text-[10px] text-slate-500">{isEn ? "Avg Band" : "口语均分"}</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-indigo-700">
+                  {oralGrowth?.avgSpeakingScore != null ? oralGrowth.avgSpeakingScore.toFixed(1) : "--"}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50 px-2 py-2">
+                <div className="text-[10px] text-slate-500">{isEn ? "Speech WPM" : "平均语速"}</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-amber-700">
+                  {oralGrowth && oralGrowth.avgWpm > 0 ? `${oralGrowth.avgWpm}` : "--"}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50 px-2 py-2">
+                <div className="text-[10px] text-slate-500">{isEn ? "Listen Acc" : "听力准确率"}</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-sky-700">
+                  {oralGrowth?.avgListeningAccuracy != null ? `${oralGrowth.avgListeningAccuracy}%` : "--"}
+                </div>
+              </div>
+            </div>
+            {oralGrowth && (oralGrowth.speakingSessions > 0 || oralGrowth.listeningSessions > 0) ? (
+              <div className="grid grid-cols-7 items-end gap-1.5 pt-1">
+                {oralGrowth.recentDays.map((day) => {
+                  const total = day.speakingCount + day.listeningCount;
+                  const barH = total === 0 ? 8 : Math.min(48, 14 + total * 8);
+                  return (
+                    <div key={day.date} className="flex flex-col items-center gap-1">
+                      <div
+                        title={`${day.date}: ${day.speakingCount} speaking, ${day.listeningCount} listening`}
+                        className={`w-full rounded-t-md transition-all ${
+                          total > 0 ? "bg-indigo-500" : "bg-slate-100"
+                        }`}
+                        style={{ height: `${barH}px` }}
+                      />
+                      <span className="font-mono text-[10px] text-slate-400">{day.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">
+                {isEn
+                  ? "Complete your first Speaking or Listening practice to unlock your 7-day trend."
+                  : "完成首次口语对话、题卡陈述或精听后，这里将自动记录你的语速与准确率趋势。"}
+              </p>
+            )}
           </div>
 
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">

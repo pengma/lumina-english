@@ -1,9 +1,34 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Play, Repeat, Eye, EyeOff, Volume2, CheckCircle2, Shuffle, RotateCcw, Award, Languages, Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  Award,
+  BookmarkPlus,
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  Eye,
+  EyeOff,
+  Headphones,
+  Languages,
+  Loader2,
+  Mic,
+  Play,
+  Repeat,
+  RotateCcw,
+  ShieldAlert,
+  Shuffle,
+  Volume2,
+} from "lucide-react";
 import type { ListeningItem } from "@/data/modules";
+import {
+  checkSection1Answer,
+  LISTENING_SECTION1_TASKS,
+} from "@/data/listening-s1";
+import type { OralTrack } from "@/data/speaking-ielts";
+import { recordListeningMetric, saveShadowingHandoff } from "@/lib/oral-metrics";
 import {
   clearCloudMasteredIds,
   fetchCloudMasteredIds,
@@ -23,6 +48,9 @@ import { useLearning } from "@/context/LearningContext";
 import type { DataSource, LearningStage } from "@/types/learning";
 
 const LISTENING_TARGETS = [5, 7, 9];
+
+type ListeningTab = "dictation" | "section1";
+type DictationStep = 1 | 2 | 3;
 
 interface CachedListeningSession {
   date: string;
@@ -80,6 +108,9 @@ function formatTranslateProvider(provider?: string, isEn?: boolean): string | nu
   if (provider === "youdao-official" || provider === "youdao-free") {
     return isEn ? "via Youdao Translate" : "来自有道翻译";
   }
+  if (provider === "mymemory") {
+    return isEn ? "via MyMemory Translate" : "来自 MyMemory 翻译";
+  }
   if (provider === "tencent-tmt") {
     return isEn ? "via Tencent Translate" : "来自腾讯翻译";
   }
@@ -92,13 +123,13 @@ function formatTranslateProvider(provider?: string, isEn?: boolean): string | nu
 const FEMALE_SPEAKER_HINTS = [
   "kitty", "alice", "emma", "amy", "mia", "chloe", "lily", "lucy", "sarah", "anna",
   "lisa", "kate", "mary", "sophie", "olivia", "emily", "claire", "helen", "rachel",
-  "mom", "mother", "girl", "woman", "miss", "ms", "mrs", "receptionist", "librarian", "waitress",
+  "mom", "mother", "girl", "woman", "miss", "ms", "mrs", "receptionist", "librarian", "waitress", "teacher",
 ];
 
 const MALE_SPEAKER_HINTS = [
   "colin", "kevin", "leo", "noah", "lucas", "tom", "jack", "david", "ben", "alex",
   "sam", "mike", "john", "peter", "james", "daniel", "ryan", "chris", "mark",
-  "dad", "father", "boy", "man", "mr", "waiter", "coach", "driver",
+  "dad", "father", "boy", "man", "mr", "waiter", "coach", "driver", "guide", "caller", "student", "staff",
 ];
 
 function inferSpeakerVoice(speaker: string): SpeechVoiceRole | null {
@@ -109,7 +140,7 @@ function inferSpeakerVoice(speaker: string): SpeechVoiceRole | null {
   return null;
 }
 
-function buildSpeakerVoiceMap(lines: ListeningItem["lines"]): Record<string, SpeechVoiceRole> {
+function buildSpeakerVoiceMap(lines: { speaker: string }[]): Record<string, SpeechVoiceRole> {
   const uniqueSpeakers: string[] = [];
   for (const line of lines) {
     const sp = line.speaker.trim();
@@ -141,10 +172,48 @@ function buildSpeakerVoiceMap(lines: ListeningItem["lines"]): Record<string, Spe
   return map;
 }
 
+function splitLineForBlank(
+  text: string,
+  blankWord?: string
+): { parts: string[]; hasBlank: boolean; cleanBlank: string } {
+  const cleanBlank = (blankWord || "").trim();
+  if (!cleanBlank) return { parts: [text], hasBlank: false, cleanBlank: "" };
+  const safeBlank = cleanBlank.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const startsWord = /^[A-Za-z0-9_]/.test(cleanBlank);
+  const endsWord = /[A-Za-z0-9_]$/.test(cleanBlank);
+  const boundaryRegex = new RegExp(
+    `(${startsWord ? "\\b" : ""}${safeBlank}${endsWord ? "\\b" : ""})`,
+    "i"
+  );
+  let parts = text.split(boundaryRegex);
+  let hasBlank = parts.some((p) => p.toLowerCase() === cleanBlank.toLowerCase());
+  if (!hasBlank) {
+    const looseRegex = new RegExp(`(${safeBlank})`, "i");
+    parts = text.split(looseRegex);
+    hasBlank = parts.some((p) => p.toLowerCase() === cleanBlank.toLowerCase());
+  }
+  return { parts: hasBlank ? parts : [text], hasBlank, cleanBlank };
+}
+
+function isValidChineseTranslation(zh?: string): boolean {
+  const trimmed = (zh || "").trim();
+  if (!trimmed) return false;
+  if (/^对话背景[：:]/.test(trimmed) || /#Person\d+#/i.test(trimmed)) return false;
+  const cjkCount = (trimmed.match(/[\u4e00-\u9fff]/g) || []).length;
+  const latinCount = (trimmed.match(/[A-Za-z]/g) || []).length;
+  return cjkCount >= 2 && cjkCount >= latinCount;
+}
+
 export default function ListeningPage() {
-  const { user, stage, uiLang, setListeningDone, setListeningStarted } = useLearning();
+  const router = useRouter();
+  const { user, stage, uiLang, savedWords, addSavedWord, setListeningDone, setListeningStarted } =
+    useLearning();
   const isEn = uiLang === "en";
 
+  const [activeTab, setActiveTab] = useState<ListeningTab>("dictation");
+  const [examMode, setExamMode] = useState(false);
+
+  // --- Tab 1: Intensive Dictation State ---
   const [dailyTarget, setDailyTarget] = useState(5);
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
@@ -155,33 +224,20 @@ export default function ListeningPage() {
   const [loadingPool, setLoadingPool] = useState(true);
   const [selectedIdx, setSelectedIdx] = useState(0);
 
-  const [accent, setAccent] = useState<"en-US" | "en-GB">("en-US");
+  const [dictationStep, setDictationStep] = useState<DictationStep>(1);
+  const [examPlayedOnce, setExamPlayedOnce] = useState(false);
+  const [accent, setAccent] = useState<"en-US" | "en-GB">(stage === "ielts" ? "en-GB" : "en-US");
   const [rate, setRate] = useState<number>(1.0);
   const [showTranscript, setShowTranscript] = useState(true);
   const [showZh, setShowZh] = useState(false);
   const [lineTranslations, setLineTranslations] = useState<Record<string, Record<number, string>>>({});
+  const [lineTranslationProviders, setLineTranslationProviders] = useState<Record<string, string>>({});
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
   const [translateProviderHint, setTranslateProviderHint] = useState<string | null>(null);
-  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showProviderHint = useCallback((provider?: string) => {
-    const label = formatTranslateProvider(provider, isEn);
-    if (!label) return;
-    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
-    setTranslateProviderHint(label);
-    hintTimerRef.current = setTimeout(() => {
-      setTranslateProviderHint(null);
-      hintTimerRef.current = null;
-    }, 3000);
-  }, [isEn]);
-
-  useEffect(() => {
-    return () => {
-      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
-    };
-  }, []);
   const [activeLineId, setActiveLineId] = useState<number | null>(null);
+  const [lastPlayedLineId, setLastPlayedLineId] = useState<number>(0);
   const [loopLineId, setLoopLineId] = useState<number | null>(null);
   const [inputs, setInputs] = useState<Record<number, string>>({});
   const [verified, setVerified] = useState(false);
@@ -190,6 +246,52 @@ export default function ListeningPage() {
   const playAllActiveRef = useRef(false);
   const loadSeqRef = useRef(0);
   const activeDialogueIdRef = useRef<string | null>(null);
+
+  // --- Tab 2: Section 1 Info-Capture Form State ---
+  const [s1Track, setS1Track] = useState<OralTrack>(stage === "ielts" ? "ielts" : "pep9");
+  const s1Tasks = useMemo(
+    () => LISTENING_SECTION1_TASKS.filter((t) => t.track === s1Track),
+    [s1Track]
+  );
+  const [s1TaskId, setS1TaskId] = useState<string>(LISTENING_SECTION1_TASKS[0].id);
+  const currentS1 = s1Tasks.find((t) => t.id === s1TaskId) ?? s1Tasks[0] ?? LISTENING_SECTION1_TASKS[0];
+  const [s1Inputs, setS1Inputs] = useState<Record<string, string>>({});
+  const [s1Verified, setS1Verified] = useState(false);
+  const [s1PlayedOnce, setS1PlayedOnce] = useState(false);
+  const [s1ShowScript, setS1ShowScript] = useState(false);
+
+  useEffect(() => {
+    setS1Track(stage === "ielts" ? "ielts" : "pep9");
+    setAccent(stage === "ielts" ? "en-GB" : "en-US");
+  }, [stage]);
+
+  useEffect(() => {
+    const first = LISTENING_SECTION1_TASKS.find((t) => t.track === s1Track);
+    if (first) {
+      setS1TaskId(first.id);
+      setS1Inputs({});
+      setS1Verified(false);
+      setS1PlayedOnce(false);
+      setS1ShowScript(false);
+    }
+  }, [s1Track]);
+
+  // Enforce IELTS Exam mode constraints
+  useEffect(() => {
+    if (examMode) {
+      setRate(1.0);
+      setShowZh(false);
+    }
+  }, [examMode]);
+
+  const showProviderHint = useCallback(
+    (provider?: string) => {
+      const label = formatTranslateProvider(provider, isEn);
+      if (!label) return;
+      setTranslateProviderHint(label);
+    },
+    [isEn]
+  );
 
   const loadSession = useCallback(
     async (target: number, includeOld: boolean) => {
@@ -222,6 +324,8 @@ export default function ListeningPage() {
       setSelectedIdx(0);
       setInputs({});
       setVerified(false);
+      setDictationStep(1);
+      setExamPlayedOnce(false);
       setShowZh(false);
       setTranslating(false);
       setTranslateError(null);
@@ -250,7 +354,11 @@ export default function ListeningPage() {
     const prefs = getModulePrefs("listening", 5, user?.id);
     const effectiveTarget = LISTENING_TARGETS.includes(prefs.dailyTarget) ? prefs.dailyTarget : 5;
     if (effectiveTarget !== prefs.dailyTarget) {
-      saveModulePrefs("listening", { dailyTarget: effectiveTarget, includeMastered: prefs.includeMastered }, user?.id);
+      saveModulePrefs(
+        "listening",
+        { dailyTarget: effectiveTarget, includeMastered: prefs.includeMastered },
+        user?.id
+      );
     }
     setDailyTarget(effectiveTarget);
     setIncludeMastered(prefs.includeMastered);
@@ -280,6 +388,7 @@ export default function ListeningPage() {
       setSelectedIdx(Math.min(cached.selectedIdx, cached.items.length - 1));
       setInputs(cached.inputs);
       setVerified(cached.verified);
+      setDictationStep(cached.verified ? 3 : Object.keys(cached.inputs).length > 0 ? 2 : 1);
       setLoadingPool(false);
 
       if (user?.id) {
@@ -369,7 +478,10 @@ export default function ListeningPage() {
 
   const dialogue = sessionItems[selectedIdx];
   activeDialogueIdRef.current = dialogue?.id ?? null;
-  const speakerVoiceMap = dialogue ? buildSpeakerVoiceMap(dialogue.lines) : {};
+  const speakerVoiceMap = useMemo(
+    () => (dialogue ? buildSpeakerVoiceMap(dialogue.lines) : {}),
+    [dialogue]
+  );
 
   useEffect(() => {
     if (!dialogue || loadingPool) return;
@@ -401,82 +513,136 @@ export default function ListeningPage() {
     };
   }, [stopAudio]);
 
-  const speakLine = (text: string, lineId: number, speaker: string, loop = false) => {
-    setListeningStarted();
-    stopAudio();
-    setActiveLineId(lineId);
-    if (loop) {
-      loopLineRef.current = lineId;
-      setLoopLineId(lineId);
-    }
-    const voice = speakerVoiceMap[speaker.trim()] || "female";
-
-    const run = () => {
-      speakEnglish(text, accent, {
-        rate,
-        dialogueMode: true,
-        sentenceMode: true,
-        voice,
-        onEnd: () => {
-          if (loop && loopLineRef.current === lineId) {
-            loopTimerRef.current = setTimeout(() => {
-              if (loopLineRef.current === lineId) {
-                run();
-              }
-            }, 520);
-          } else if (!loop) {
-            setActiveLineId(null);
-          }
-        },
-      });
-    };
-    run();
-  };
-
-  const playAll = () => {
-    if (!dialogue || dialogue.lines.length === 0) return;
-    setListeningStarted();
-    stopAudio();
-    playAllActiveRef.current = true;
-
-    const playStep = (idx: number) => {
-      if (!playAllActiveRef.current || idx >= dialogue.lines.length) {
-        playAllActiveRef.current = false;
-        setActiveLineId(null);
-        return;
+  const speakLine = useCallback(
+    (text: string, lineId: number, speaker: string, loop = false) => {
+      if (examMode && !verified) return;
+      setListeningStarted();
+      stopAudio();
+      setActiveLineId(lineId);
+      setLastPlayedLineId(lineId);
+      if (loop) {
+        loopLineRef.current = lineId;
+        setLoopLineId(lineId);
       }
-      const line = dialogue.lines[idx];
-      const nextLine = dialogue.lines[idx + 1];
-      const voice = speakerVoiceMap[line.speaker.trim()] || "female";
-      if (nextLine) {
-        prefetchEnglish(nextLine.text, accent, {
+      const voice = speakerVoiceMap[speaker.trim()] || "female";
+
+      const run = () => {
+        speakEnglish(text, accent, {
+          rate: examMode ? 1.0 : rate,
           dialogueMode: true,
           sentenceMode: true,
-          voice: speakerVoiceMap[nextLine.speaker.trim()] || "female",
+          voice,
+          onEnd: () => {
+            if (loop && loopLineRef.current === lineId) {
+              loopTimerRef.current = setTimeout(() => {
+                if (loopLineRef.current === lineId) run();
+              }, 520);
+            } else if (!loop) {
+              setActiveLineId(null);
+            }
+          },
         });
+      };
+      run();
+    },
+    [accent, examMode, rate, setListeningStarted, speakerVoiceMap, stopAudio, verified]
+  );
+
+  const playLinesSequentially = useCallback(
+    (
+      lines: { speaker: string; text: string }[],
+      customAccent: "en-US" | "en-GB",
+      customRate: number,
+      onComplete?: () => void
+    ) => {
+      if (lines.length === 0) return;
+      setListeningStarted();
+      stopAudio();
+      playAllActiveRef.current = true;
+      const vMap = buildSpeakerVoiceMap(lines);
+
+      const playStep = (idx: number) => {
+        if (!playAllActiveRef.current || idx >= lines.length) {
+          playAllActiveRef.current = false;
+          setActiveLineId(null);
+          if (idx >= lines.length && onComplete) onComplete();
+          return;
+        }
+        const line = lines[idx];
+        const nextLine = lines[idx + 1];
+        const voice = vMap[line.speaker.trim()] || "female";
+        if (nextLine) {
+          prefetchEnglish(nextLine.text, customAccent, {
+            dialogueMode: true,
+            sentenceMode: true,
+            voice: vMap[nextLine.speaker.trim()] || "female",
+          });
+        }
+        setActiveLineId(idx);
+        setLastPlayedLineId(idx);
+        speakEnglish(line.text, customAccent, {
+          rate: customRate,
+          dialogueMode: true,
+          sentenceMode: true,
+          voice,
+          onEnd: () => {
+            if (!playAllActiveRef.current) return;
+            const isTurnSwitch = nextLine && nextLine.speaker.trim() !== line.speaker.trim();
+            const pauseMs = isTurnSwitch ? 380 : 220;
+            loopTimerRef.current = setTimeout(() => playStep(idx + 1), pauseMs);
+          },
+        });
+      };
+      playStep(0);
+    },
+    [setListeningStarted, stopAudio]
+  );
+
+  const playAllDictation = useCallback(() => {
+    if (!dialogue) return;
+    if (examMode && examPlayedOnce && !verified) return;
+    if (examMode) setExamPlayedOnce(true);
+    playLinesSequentially(dialogue.lines, accent, examMode ? 1.0 : rate, () => {
+      if (dictationStep === 1) setDictationStep(2);
+    });
+  }, [accent, dialogue, dictationStep, examMode, examPlayedOnce, playLinesSequentially, rate, verified]);
+
+  const playAllSection1 = useCallback(() => {
+    if (!currentS1) return;
+    if (examMode && s1PlayedOnce && !s1Verified) return;
+    if (examMode) setS1PlayedOnce(true);
+    playLinesSequentially(currentS1.lines, currentS1.accent, examMode ? 1.0 : rate);
+  }, [currentS1, examMode, playLinesSequentially, rate, s1PlayedOnce, s1Verified]);
+
+  // Desktop keyboard shortcuts: Space = Play/Stop, R = Replay current line
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.code === "Space" && !e.repeat) {
+        e.preventDefault();
+        if (activeLineId !== null) {
+          stopAudio();
+        } else if (activeTab === "dictation") {
+          playAllDictation();
+        } else {
+          playAllSection1();
+        }
+      } else if (e.key.toLowerCase() === "r" && !e.repeat && activeTab === "dictation" && dialogue && !examMode) {
+        const line = dialogue.lines[lastPlayedLineId];
+        if (line) {
+          e.preventDefault();
+          speakLine(line.text, lastPlayedLineId, line.speaker, false);
+        }
       }
-      setActiveLineId(idx);
-      speakEnglish(line.text, accent, {
-        rate,
-        dialogueMode: true,
-        sentenceMode: true,
-        voice,
-        onEnd: () => {
-          if (!playAllActiveRef.current) return;
-          const isTurnSwitch = nextLine && nextLine.speaker.trim() !== line.speaker.trim();
-          const pauseMs = isTurnSwitch ? 380 : 220;
-          loopTimerRef.current = setTimeout(() => {
-            playStep(idx + 1);
-          }, pauseMs);
-        },
-      });
     };
-    playStep(0);
-  };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeLineId, activeTab, dialogue, examMode, lastPlayedLineId, playAllDictation, playAllSection1, speakLine, stopAudio]);
 
   const requiredLineIndices = dialogue
     ? dialogue.lines
-        .map((l, idx) => (l.blankWord?.trim() ? idx : -1))
+        .map((l, idx) => (splitLineForBlank(l.text, l.blankWord).hasBlank ? idx : -1))
         .filter((idx) => idx >= 0)
     : [];
   const filledCount = requiredLineIndices.filter((idx) => (inputs[idx] || "").trim().length > 0).length;
@@ -496,6 +662,38 @@ export default function ListeningPage() {
   const allSessionItemsDone =
     sessionItems.length > 0 && sessionItems.every((it) => completedSessionIds.includes(it.id));
 
+  const isWordSaved = useCallback(
+    (word: string) => savedWords.some((w) => w.word.toLowerCase() === word.trim().toLowerCase()),
+    [savedWords]
+  );
+
+  const handleHandoffToShadowing = (
+    title: string,
+    lines: { speaker: string; text: string; zh?: string }[],
+    targetAccent: "en-US" | "en-GB"
+  ) => {
+    stopAudio();
+    saveShadowingHandoff({
+      title,
+      source: "listening",
+      accent: targetAccent,
+      lines,
+    });
+    router.push("/speaking?mode=shadowing");
+  };
+
+  const resetCurrentTrackState = () => {
+    stopAudio();
+    setInputs({});
+    setVerified(false);
+    setDictationStep(1);
+    setExamPlayedOnce(false);
+    setShowZh(false);
+    setTranslating(false);
+    setTranslateError(null);
+    setTranslateProviderHint(null);
+  };
+
   const handleRotateFailedTrack = () => {
     if (!dialogue) return;
     stopAudio();
@@ -507,27 +705,50 @@ export default function ListeningPage() {
       setSessionItems(nextItems);
       setSelectedIdx(nextIdx >= 0 ? nextIdx : 0);
     }
-    setInputs({});
-    setVerified(false);
-    setShowZh(false);
-    setTranslating(false);
-    setTranslateError(null);
-    setTranslateProviderHint(null);
+    resetCurrentTrackState();
   };
 
   const handleGoToNextPendingTrack = () => {
     if (nextPendingIdx < 0) return;
-    stopAudio();
     setSelectedIdx(nextPendingIdx);
-    setInputs({});
-    setVerified(false);
-    setShowZh(false);
-    setTranslating(false);
-    setTranslateError(null);
-    setTranslateProviderHint(null);
+    resetCurrentTrackState();
+  };
+
+  const handleCheckDictation = () => {
+    if (!dialogue || filledCount < requiredLineIndices.length) return;
+    setVerified(true);
+    setDictationStep(3);
+    const total = Math.max(1, requiredLineIndices.length);
+    const accuracy = Math.round((correctCount / total) * 100);
+    recordListeningMetric(
+      {
+        mode: "dictation",
+        examMode,
+        accuracy,
+        correctFields: correctCount,
+        totalFields: total,
+      },
+      user?.id
+    );
+
+    if (isCurrentAllCorrect) {
+      const nextCompleted = completedSessionIds.includes(dialogue.id)
+        ? completedSessionIds
+        : [...completedSessionIds, dialogue.id];
+      setCompletedSessionIds(nextCompleted);
+      if (sessionItems.every((it) => nextCompleted.includes(it.id))) {
+        setListeningDone(true);
+      }
+      const updated = addMasteredIds("listening", [dialogue.id], user?.id, stage);
+      setMasteredIds(updated);
+      if (user?.id) {
+        void upsertCloudMasteredIds(user.id, "listening", stage, [dialogue.id]);
+      }
+    }
   };
 
   const handleToggleZh = async () => {
+    if (examMode && !verified) return;
     if (showZh) {
       setShowZh(false);
       return;
@@ -538,9 +759,15 @@ export default function ListeningPage() {
     const cached = lineTranslations[targetDialogueId] || {};
     const missingLines = dialogue.lines
       .map((l, idx) => ({ l, idx }))
-      .filter(({ l, idx }) => !l.zh?.trim() && !cached[idx]);
+      .filter(({ l, idx }) => !isValidChineseTranslation(l.zh) && !cached[idx]);
     if (missingLines.length === 0) {
       setShowZh(true);
+      const savedProvider = lineTranslationProviders[targetDialogueId];
+      if (savedProvider) {
+        showProviderHint(savedProvider);
+      } else if (Object.keys(cached).length === 0) {
+        setTranslateProviderHint(isEn ? "Built-in translation" : "来自内置译文");
+      }
       return;
     }
     setTranslating(true);
@@ -565,6 +792,9 @@ export default function ListeningPage() {
         if (data.translations[i]) merged[idx] = data.translations[i];
       });
       setLineTranslations((prev) => ({ ...prev, [targetDialogueId]: merged }));
+      if (data.provider) {
+        setLineTranslationProviders((prev) => ({ ...prev, [targetDialogueId]: data.provider }));
+      }
       if (activeDialogueIdRef.current === targetDialogueId) {
         setShowZh(true);
         showProviderHint(data.provider);
@@ -580,40 +810,98 @@ export default function ListeningPage() {
     }
   };
 
+  // --- Section 1 grading ---
+  const s1FilledCount = currentS1.fields.filter((f) => (s1Inputs[f.id] || "").trim().length > 0).length;
+  const s1CorrectCount = currentS1.fields.filter((f) =>
+    checkSection1Answer(s1Inputs[f.id] || "", f.acceptedAnswers)
+  ).length;
+
+  const handleCheckSection1 = () => {
+    if (s1FilledCount < currentS1.fields.length) return;
+    setS1Verified(true);
+    const accuracy = Math.round((s1CorrectCount / currentS1.fields.length) * 100);
+    recordListeningMetric(
+      {
+        mode: "section1",
+        examMode,
+        accuracy,
+        correctFields: s1CorrectCount,
+        totalFields: currentS1.fields.length,
+      },
+      user?.id
+    );
+    if (s1CorrectCount === currentS1.fields.length) {
+      setListeningDone(true);
+    }
+  };
+
+  const effectiveShowTranscript =
+    dictationStep === 1 ? false : examMode && !verified ? true : showTranscript;
+
   return (
-    <div className="mx-auto max-w-4xl px-4 py-5 sm:px-6 sm:py-7">
+    <div className="mx-auto max-w-4xl px-3.5 py-4 pb-24 sm:px-6 sm:py-7 sm:pb-12">
+      {/* Top Bar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/"
-            className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
           >
             {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
+
+          {/* Practice vs IELTS Exam Mode Toggle */}
+          <button
+            onClick={() => {
+              stopAudio();
+              setExamMode((v) => !v);
+              setExamPlayedOnce(false);
+              setS1PlayedOnce(false);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              examMode
+                ? "border-rose-500 bg-rose-600 text-white shadow-sm"
+                : "border-gray-200 bg-white text-gray-700 hover:border-indigo-300"
+            }`}
+          >
+            <ShieldAlert className="h-3.5 w-3.5" />
+            {examMode
+              ? isEn
+                ? "IELTS Exam Mode (1x · No Rewind)"
+                : "雅思考试模式（1.0x · 仅播 1 遍）"
+              : isEn
+              ? "Practice Mode (Switch to Exam)"
+              : "训练模式（点击切雅思考试模式）"}
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-            <span className="px-2 text-gray-400">{isEn ? "Tracks" : "篇数"}</span>
-            {LISTENING_TARGETS.map((num) => (
-              <button
-                key={num}
-                onClick={() => handleTargetChange(num)}
-                className={`rounded-md px-2 py-1 font-mono font-medium ${
-                  dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
-                }`}
-              >
-                {num}
-              </button>
-            ))}
-          </div>
+          {activeTab === "dictation" && (
+            <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+              <span className="px-2 text-gray-400">{isEn ? "Tracks" : "篇数"}</span>
+              {LISTENING_TARGETS.map((num) => (
+                <button
+                  key={num}
+                  onClick={() => handleTargetChange(num)}
+                  className={`rounded-md px-2 py-1 font-mono font-medium ${
+                    dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+                  }`}
+                >
+                  {num}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
             {[0.8, 1.0, 1.2].map((r) => (
               <button
                 key={r}
+                disabled={examMode && r !== 1.0}
                 onClick={() => setRate(r)}
-                className={`px-2.5 py-1 font-mono font-medium ${rate === r ? "bg-white text-gray-900" : "text-gray-500"}`}
+                className={`px-2.5 py-1 font-mono font-medium ${
+                  rate === r ? "bg-white text-gray-900" : "text-gray-500"
+                } disabled:opacity-35`}
               >
                 {r.toFixed(1)}x
               </button>
@@ -631,413 +919,818 @@ export default function ListeningPage() {
               </button>
             ))}
           </div>
-
-          <button
-            onClick={() => setShowTranscript((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
-          >
-            {showTranscript ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            {showTranscript ? (isEn ? "Blind" : "盲听") : isEn ? "Show" : "显示"}
-          </button>
-
-          <button
-            onClick={handleToggleZh}
-            disabled={translating}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1 text-xs font-semibold transition ${
-              showZh
-                ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
-                : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
-            } disabled:opacity-50`}
-          >
-            {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-            {translating
-              ? isEn
-                ? "Translating..."
-                : "翻译中..."
-              : showZh
-              ? isEn
-                ? "Hide Chinese"
-                : "隐藏中文译文"
-              : isEn
-              ? "Translate"
-              : "一键中文翻译"}
-          </button>
-          {translateProviderHint && (
-            <span className="text-xs text-gray-500">{translateProviderHint}</span>
-          )}
         </div>
       </div>
 
-      {/* Mastery Bar (Countdown) + Session Bar (L->R) */}
-      <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-gray-900">
-            {isEn
-              ? `Remaining Bank: ${remainingCount} / ${totalCount} (Done ${masteredCount} · `
-              : `题库剩余：${remainingCount} / ${totalCount} 篇（已听 ${masteredCount} 篇 · 剩余 `}
-            <span className="text-emerald-600">{remainingPct}%</span>
-            {isEn ? " left)" : "）"}
-            <span className="ml-2 font-normal text-gray-400">
-              · {source === "supabase" ? (isEn ? "Cloud Bank" : "云端素材") : isEn ? "Built-in" : "内置素材"}
-            </span>
-          </span>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            {sessionItems.length > 1 && (
-              <select
-                value={selectedIdx}
-                onChange={(e) => {
-                  stopAudio();
-                  setSelectedIdx(Number(e.target.value));
-                  setInputs({});
-                  setVerified(false);
-                  setShowZh(false);
-                  setTranslating(false);
-                  setTranslateError(null);
-                  setTranslateProviderHint(null);
-                }}
-                className="max-w-full rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-700"
-              >
-                {sessionItems.map((it, i) => (
-                  <option key={it.id} value={i}>
-                    {completedSessionIds.includes(it.id) ? "✓ " : ""}
-                    {isEn ? `Track ${i + 1}: ` : `第 ${i + 1} 篇：`}
-                    {it.title.slice(0, 22)}
-                  </option>
-                ))}
-              </select>
-            )}
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
-              <input
-                type="checkbox"
-                checked={includeMastered}
-                onChange={handleToggleInclude}
-                className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
-              />
-              <span>{isEn ? "Include completed" : "包含已听篇目"}</span>
-            </label>
-            <button
-              onClick={() => {
-                stopAudio();
-                void loadSession(dailyTarget, includeMastered);
-              }}
-              className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
-            >
-              <Shuffle className="h-3 w-3" />
-              {isEn ? "Shuffle" : "换一篇"}
-            </button>
-          </div>
-        </div>
-        <div className="flex h-1.5 justify-end overflow-hidden rounded-full bg-gray-200">
-          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${remainingPct}%` }} />
-        </div>
-        <div className="mt-2.5 mb-1 flex items-center justify-between text-[11px] text-gray-600">
-          <span className="font-medium text-gray-700">
-            {isEn
-              ? `Session Progress: ${sessionDoneCount} / ${sessionTotal}`
-              : `本组已听：${sessionDoneCount} / ${sessionTotal} 篇`}
-            {!includeMastered && sessionTotal > 0 && sessionTotal < dailyTarget && (
-              isEn
-                ? ` (only ${sessionTotal} left in bank)`
-                : `（题库仅剩 ${sessionTotal} 篇，已按剩余篇数抽取）`
-            )}
-          </span>
-          <span className="font-mono text-indigo-600">{sessionPct}%</span>
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
-          <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${sessionPct}%` }} />
-        </div>
+      {/* Dual Mode Tabs */}
+      <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-1.5">
+        <button
+          onClick={() => {
+            stopAudio();
+            setActiveTab("dictation");
+          }}
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${
+            activeTab === "dictation"
+              ? "bg-white text-gray-900 shadow-sm ring-1 ring-indigo-200"
+              : "text-gray-600 hover:bg-white/60"
+          }`}
+        >
+          <Headphones className="h-4 w-4 text-sky-600" />
+          <span>{isEn ? "3-Step Intensive Dictation" : "精听三步法 · 对话听写"}</span>
+        </button>
+
+        <button
+          onClick={() => {
+            stopAudio();
+            setActiveTab("section1");
+          }}
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${
+            activeTab === "section1"
+              ? "bg-white text-gray-900 shadow-sm ring-1 ring-indigo-200"
+              : "text-gray-600 hover:bg-white/60"
+          }`}
+        >
+          <ClipboardList className="h-4 w-4 text-violet-600" />
+          <span>{isEn ? "Info Capture · Section 1 Form" : "信息捕捉填表 · 中考 / IELTS S1"}</span>
+        </button>
       </div>
 
-      {loadingPool ? (
-        <div className="flex min-h-[340px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 shadow-sm">
-          {isEn ? "Drawing listening tracks..." : "正在从题库随机抽取听力素材..."}
-        </div>
-      ) : allMastered && !includeMastered && !dialogue ? (
-        <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
-          <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-            <Award className="h-7 w-7" />
-          </div>
-          <h2 className="text-xl font-semibold text-gray-900">
-            {isEn ? "All Listening Tracks Completed (100%)" : "本阶段听力素材已全部完成（100%）"}
-          </h2>
-          <p className="mt-2 font-serif text-base italic text-indigo-600">
-            &ldquo;Sharp ears! Consistent listening unlocks natural speaking.&rdquo;
-          </p>
-          <p className="mt-2 text-xs text-gray-500">
-            {isEn
-              ? `You've finished all ${totalCount} listening tracks in this stage. Reset progress or check "Include completed".`
-              : `你已完成本阶段全部 ${totalCount} 篇精听训练，可重置进度重新开始或勾选「包含已听篇目」继续听写。`}
-          </p>
-          <div className="mt-6 flex gap-3">
-            <button
-              onClick={handleResetAll}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
-            >
-              <RotateCcw className="h-4 w-4" />
-              {isEn ? "Restart" : "重新开始学习"}
-            </button>
-            <button
-              onClick={handleToggleInclude}
-              className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
-            >
-              {isEn ? "Practice Completed" : "抽取已听篇目"}
-            </button>
-          </div>
-        </div>
-      ) : dialogue ? (
+      {/* ================= TAB 1: 3-STEP INTENSIVE DICTATION ================= */}
+      {activeTab === "dictation" && (
         <>
-          <div className="mb-6 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                  {formatListeningTopic(dialogue.topic, stage, uiLang)}
-                </div>
-                {isEn && showZh && hasChinese(dialogue.topic) && (
-                  <div className="mt-0.5 text-xs font-medium text-gray-500">{dialogue.topic}</div>
+          {/* Mastery Bar + Session Bar */}
+          <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-gray-900">
+                {isEn
+                  ? `Remaining Bank: ${remainingCount} / ${totalCount} (Done ${masteredCount} · `
+                  : `题库剩余：${remainingCount} / ${totalCount} 篇（已听 ${masteredCount} 篇 · 剩余 `}
+                <span className="text-emerald-600">{remainingPct}%</span>
+                {isEn ? " left)" : "）"}
+                <span className="ml-2 font-normal text-gray-400">
+                  · {source === "supabase" ? (isEn ? "Cloud Bank" : "云端素材") : isEn ? "Built-in" : "内置素材"}
+                </span>
+              </span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                {sessionItems.length > 1 && (
+                  <select
+                    value={selectedIdx}
+                    onChange={(e) => {
+                      setSelectedIdx(Number(e.target.value));
+                      resetCurrentTrackState();
+                    }}
+                    className="max-w-full rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-700"
+                  >
+                    {sessionItems.map((it, i) => (
+                      <option key={it.id} value={i}>
+                        {completedSessionIds.includes(it.id) ? "✓ " : ""}
+                        {isEn ? `Track ${i + 1}: ` : `第 ${i + 1} 篇：`}
+                        {it.title.slice(0, 22)}
+                      </option>
+                    ))}
+                  </select>
                 )}
-                <h1 className="mt-1 font-serif text-xl font-bold text-gray-900">{dialogue.title}</h1>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={includeMastered}
+                    onChange={handleToggleInclude}
+                    className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
+                  />
+                  <span>{isEn ? "Include completed" : "包含已听篇目"}</span>
+                </label>
+                <button
+                  onClick={() => {
+                    stopAudio();
+                    void loadSession(dailyTarget, includeMastered);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <Shuffle className="h-3 w-3" />
+                  {isEn ? "Shuffle" : "换一组"}
+                </button>
+              </div>
+            </div>
+            <div className="flex h-1.5 justify-end overflow-hidden rounded-full bg-gray-200">
+              <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${remainingPct}%` }} />
+            </div>
+            <div className="mt-2.5 mb-1 flex items-center justify-between text-[11px] text-gray-600">
+              <span className="font-medium text-gray-700">
+                {isEn
+                  ? `Session Progress: ${sessionDoneCount} / ${sessionTotal}`
+                  : `本组已听：${sessionDoneCount} / ${sessionTotal} 篇`}
+                {!includeMastered && sessionTotal > 0 && sessionTotal < dailyTarget && (
+                  isEn
+                    ? ` (only ${sessionTotal} left in bank)`
+                    : `（题库仅剩 ${sessionTotal} 篇，已按剩余篇数抽取）`
+                )}
+              </span>
+              <span className="font-mono text-indigo-600">{sessionPct}%</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-gray-200">
+              <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${sessionPct}%` }} />
+            </div>
+          </div>
+
+          {loadingPool ? (
+            <div className="flex min-h-[340px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 shadow-sm">
+              {isEn ? "Drawing listening tracks..." : "正在从题库随机抽取听力素材..."}
+            </div>
+          ) : allMastered && !includeMastered && !dialogue ? (
+            <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
+              <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+                <Award className="h-7 w-7" />
+              </div>
+              <h2 className="text-xl font-semibold text-gray-900">
+                {isEn ? "All Listening Tracks Completed (100%)" : "本阶段听力素材已全部完成（100%）"}
+              </h2>
+              <p className="mt-2 text-xs text-gray-500">
+                {isEn
+                  ? `You've finished all ${totalCount} listening tracks in this stage.`
+                  : `你已完成本阶段全部 ${totalCount} 篇精听训练，可重置进度或勾选「包含已听篇目」。`}
+              </p>
+              <div className="mt-6 flex gap-3">
+                <button
+                  onClick={handleResetAll}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  {isEn ? "Restart" : "重新开始学习"}
+                </button>
+                <button
+                  onClick={handleToggleInclude}
+                  className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
+                >
+                  {isEn ? "Practice Completed" : "抽取已听篇目"}
+                </button>
+              </div>
+            </div>
+          ) : dialogue ? (
+            <>
+              {/* 3-Step Guided Stepper */}
+              <div className="mb-4 grid grid-cols-3 gap-2">
+                {[
+                  { step: 1 as const, label: isEn ? "1. Blind Listen" : "① 纯盲听大意" },
+                  { step: 2 as const, label: isEn ? "2. Dictation" : "② 精听填空" },
+                  { step: 3 as const, label: isEn ? "3. Review & Shadow" : "③ 复盘与跟读" },
+                ].map((st) => (
+                  <button
+                    key={st.step}
+                    onClick={() => {
+                      if (st.step === 3 && !verified) return;
+                      setDictationStep(st.step);
+                    }}
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      dictationStep === st.step
+                        ? "border-indigo-500 bg-indigo-50 text-indigo-800"
+                        : st.step < dictationStep || (st.step === 3 && verified)
+                        ? "border-emerald-200 bg-emerald-50/50 text-emerald-700"
+                        : "border-gray-200 bg-white text-gray-400"
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Track Header Card */}
+              <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+                      {formatListeningTopic(dialogue.topic, stage, uiLang)}
+                    </div>
+                    {isEn && showZh && hasChinese(dialogue.topic) && (
+                      <div className="mt-0.5 text-xs font-medium text-gray-500">{dialogue.topic}</div>
+                    )}
+                    <h1 className="mt-1 font-serif text-xl font-bold text-gray-900">{dialogue.title}</h1>
+                    <p className="mt-1 text-xs text-gray-500">
+                      {dictationStep === 1
+                        ? isEn
+                          ? "Step 1: Listen once without text to catch the main idea, then move to dictation."
+                          : "第一步：先不看文本整段盲听一遍抓大意，听完自动进入精听填空（桌面按空格键播放）。"
+                        : examMode
+                        ? isEn
+                          ? "Exam Mode: 1.0x speed, single play only — fill in every blank carefully."
+                          : "考试模式：锁定 1.0x 语速且仅限播放 1 遍，请边听边完成填空。"
+                        : isEn
+                        ? "Step 2: Play line by line and fill in all missing keywords (100% required to pass)."
+                        : "第二步：逐句精听填空，需一次性全部填对才算过关（桌面按 R 重听当前句）。"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={playAllDictation}
+                      disabled={examMode && examPlayedOnce && !verified}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gray-900 px-4 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-40"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      {examMode && examPlayedOnce && !verified
+                        ? isEn
+                          ? "Played Once"
+                          : "已播 1 遍"
+                        : isEn
+                        ? "Play Full Track"
+                        : "播放整段"}
+                    </button>
+                    {activeLineId !== null && (
+                      <button
+                        onClick={stopAudio}
+                        className="h-10 rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700"
+                      >
+                        {isEn ? "Stop" : "停止"}
+                      </button>
+                    )}
+                    {dictationStep >= 2 && !examMode && (
+                      <button
+                        onClick={() => setShowTranscript((v) => !v)}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                      >
+                        {showTranscript ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        {showTranscript ? (isEn ? "Hide Text" : "遮盖文本") : isEn ? "Show Text" : "显示文本"}
+                      </button>
+                    )}
+                    {dictationStep >= 2 && (!examMode || verified) && (
+                      <button
+                        onClick={handleToggleZh}
+                        disabled={translating}
+                        className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                          showZh
+                            ? "border-amber-500 bg-amber-100 text-amber-900"
+                            : "border-amber-500 bg-amber-500 text-white hover:bg-amber-600"
+                        } disabled:opacity-50`}
+                      >
+                        {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+                        {translating
+                          ? isEn
+                            ? "Translating..."
+                            : "翻译中..."
+                          : showZh
+                          ? isEn
+                            ? "Hide Chinese"
+                            : "隐藏中文译文"
+                          : isEn
+                          ? "Translate"
+                          : "一键中文翻译"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {translateProviderHint && (
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                      {isEn ? `Source: ${translateProviderHint}` : `翻译来源：${translateProviderHint}`}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {translateError && (
+                <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+                  {translateError}
+                </div>
+              )}
+
+              {/* Step 1: Pure Blind Listening Screen */}
+              {dictationStep === 1 ? (
+                <div className="rounded-2xl border border-indigo-200 bg-white p-6 text-center shadow-sm sm:p-10">
+                  <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-indigo-50 text-indigo-600">
+                    <Headphones className="h-7 w-7" />
+                  </div>
+                  <h2 className="text-base font-semibold text-gray-900">
+                    {isEn ? "Step 1: Pure Blind Listening" : "第一步：纯盲听捕捉大意"}
+                  </h2>
+                  <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-gray-500">
+                    {isEn
+                      ? "Hide the script first! Focus on who is speaking, what they want, and any numbers or key words. Then jump into dictation."
+                      : "先不看原文，专注听清说话人身份、核心事件和关键数字/动词，模拟中考与雅思真实听力环境。"}
+                  </p>
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      onClick={playAllDictation}
+                      className="inline-flex h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <Play className="h-4 w-4" />
+                      {isEn ? "Play Blind Track Now" : "开始整段盲听"}
+                    </button>
+                    <button
+                      onClick={() => setDictationStep(2)}
+                      className="h-11 rounded-xl border border-gray-300 bg-white px-5 text-sm font-semibold text-gray-800 hover:bg-gray-50"
+                    >
+                      {isEn ? "I'm Ready for Dictation →" : "已听大意，进入精听填空 →"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Step 2 & 3: Line-by-line Dictation */}
+                  <div className="space-y-3">
+                    {dialogue.lines.map((line, lineIdx) => {
+                      const { parts, hasBlank, cleanBlank } = splitLineForBlank(line.text, line.blankWord);
+                      let blankRendered = false;
+                      const userVal = inputs[lineIdx] || "";
+                      const isCorrect = hasBlank && userVal.trim().toLowerCase() === cleanBlank.toLowerCase();
+                      const isPlaying = activeLineId === lineIdx;
+                      const isLooping = loopLineId === lineIdx;
+                      const resolvedZh =
+                        lineTranslations[dialogue.id]?.[lineIdx] ||
+                        (isValidChineseTranslation(line.zh) ? line.zh?.trim() : "");
+
+                      return (
+                        <div
+                          key={`${dialogue.id}-${lineIdx}`}
+                          className={`rounded-2xl border p-4 transition sm:p-5 ${
+                            isPlaying ? "border-indigo-400 bg-indigo-50/30" : "border-gray-200 bg-white"
+                          }`}
+                        >
+                          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+                              <span
+                                className={`inline-block h-2 w-2 rounded-full ${
+                                  speakerVoiceMap[line.speaker.trim()] === "male" ? "bg-sky-500" : "bg-rose-400"
+                                }`}
+                              />
+                              <span>
+                                {isEn ? `Line ${lineIdx + 1}` : `第 ${lineIdx + 1} 句`} · {line.speaker}
+                              </span>
+                            </span>
+                            {(!examMode || verified) && (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => speakLine(line.text, lineIdx, line.speaker, false)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 hover:border-indigo-400 hover:text-indigo-600"
+                                >
+                                  <Volume2 className="h-3.5 w-3.5" />
+                                  {isEn ? "Play" : "单句"}
+                                </button>
+                                <button
+                                  onClick={() =>
+                                    isLooping ? stopAudio() : speakLine(line.text, lineIdx, line.speaker, true)
+                                  }
+                                  className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium ${
+                                    isLooping
+                                      ? "border-indigo-500 bg-indigo-50 text-indigo-700"
+                                      : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                                  }`}
+                                >
+                                  <Repeat className="h-3.5 w-3.5" />
+                                  {isLooping ? (isEn ? "Looping" : "循环中") : isEn ? "Loop" : "循环"}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {effectiveShowTranscript ? (
+                            <p className="font-serif text-[16px] leading-relaxed text-gray-900">
+                              {parts.map((part, idx) => {
+                                const isBlankSlot =
+                                  !blankRendered &&
+                                  hasBlank &&
+                                  part.toLowerCase() === cleanBlank.toLowerCase();
+                                if (isBlankSlot) blankRendered = true;
+                                return isBlankSlot ? (
+                                  <span key={idx} className="mx-1 inline-flex flex-wrap items-center gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={userVal}
+                                      disabled={verified}
+                                      onChange={(e) => {
+                                        if (verified) return;
+                                        setListeningStarted();
+                                        setInputs((prev) => ({ ...prev, [lineIdx]: e.target.value }));
+                                      }}
+                                      placeholder={isEn ? "Type word" : "听写填空"}
+                                      className={`w-28 rounded-md border px-2 py-1 font-sans text-sm outline-none ${
+                                        !verified
+                                          ? "border-indigo-300 bg-indigo-50/40 focus:border-indigo-600"
+                                          : isCorrect
+                                          ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                                          : "border-rose-400 bg-rose-50 text-rose-800"
+                                      } disabled:cursor-default`}
+                                    />
+                                    {verified && !isCorrect && (
+                                      <>
+                                        <span className="font-sans text-xs font-semibold text-emerald-700">
+                                          ({line.blankWord})
+                                        </span>
+                                        <button
+                                          onClick={() =>
+                                            addSavedWord({
+                                              word: cleanBlank,
+                                              ipa: "",
+                                              meaning: resolvedZh || dialogue.title,
+                                            })
+                                          }
+                                          disabled={isWordSaved(cleanBlank)}
+                                          className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:border-emerald-200 disabled:bg-emerald-50 disabled:text-emerald-700"
+                                        >
+                                          {isWordSaved(cleanBlank) ? (
+                                            <>
+                                              <Check className="h-3 w-3" />
+                                              {isEn ? "Saved" : "已存"}
+                                            </>
+                                          ) : (
+                                            <>
+                                              <BookmarkPlus className="h-3 w-3" />
+                                              {isEn ? "Save" : "生词本"}
+                                            </>
+                                          )}
+                                        </button>
+                                      </>
+                                    )}
+                                  </span>
+                                ) : (
+                                  <span key={idx}>{part}</span>
+                                );
+                              })}
+                            </p>
+                          ) : (
+                            <p className="text-xs italic text-gray-400">
+                              {isEn
+                                ? "Transcript hidden. Click Play above to focus on listening."
+                                : "已遮盖文本，请专注盲听细节。"}
+                            </p>
+                          )}
+
+                          {showZh && resolvedZh && (
+                            <p className="mt-2 text-sm font-medium leading-relaxed text-gray-700">
+                              {resolvedZh}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Check & Step 3 Handoff */}
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-gray-500">
+                      {verified ? (
+                        isCurrentAllCorrect ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                            <CheckCircle2 className="h-4 w-4" />
+                            {isEn
+                              ? `Dictation passed: ${correctCount} / ${requiredLineIndices.length} correct!`
+                              : `听写全对通过：答对 ${correctCount} / ${requiredLineIndices.length} 空（已记为完成）`}
+                          </span>
+                        ) : (
+                          <span className="font-medium text-rose-700">
+                            {isEn
+                              ? `Dictation checked: ${correctCount} / ${requiredLineIndices.length} — 100% required to pass`
+                              : `听写核对：答对 ${correctCount} / ${requiredLineIndices.length} 空，需全部填对才算完成`}
+                          </span>
+                        )
+                      ) : (
+                        <span>
+                          {isEn
+                            ? `Filled ${filledCount} / ${requiredLineIndices.length} blanks`
+                            : `已填写 ${filledCount} / ${requiredLineIndices.length} 空，填完后可核对答案`}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {verified && (
+                        <button
+                          onClick={() =>
+                            handleHandoffToShadowing(
+                              dialogue.title,
+                              dialogue.lines.map((l, idx) => ({
+                                speaker: l.speaker,
+                                text: l.text,
+                                zh:
+                                  lineTranslations[dialogue.id]?.[idx] ||
+                                  (isValidChineseTranslation(l.zh) ? l.zh?.trim() : undefined),
+                              })),
+                              accent
+                            )
+                          }
+                          className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-4 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                        >
+                          <Mic className="h-3.5 w-3.5" />
+                          {isEn ? "Shadow / Roleplay This Dialogue →" : "带入影子跟读练习发音 →"}
+                        </button>
+                      )}
+                      {!verified && (
+                        <button
+                          onClick={handleCheckDictation}
+                          disabled={filledCount < requiredLineIndices.length}
+                          className="h-10 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-40"
+                        >
+                          {isEn ? "Check Dictation" : "核对听写答案"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {verified && !isCurrentAllCorrect && (
+                    <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
+                      <p className="font-semibold">
+                        {isEn
+                          ? `Got ${correctCount} / ${requiredLineIndices.length}. All blanks must be filled correctly in one check to count as completed.`
+                          : `本篇答对 ${correctCount} / ${requiredLineIndices.length} 空，未全对不计入完成，需重新听写直到一次性全对（错词已支持一键存生词本）。`}
+                      </p>
+                      <button
+                        onClick={handleRotateFailedTrack}
+                        className="mt-3 w-full rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
+                      >
+                        {sessionItems.length > 1
+                          ? isEn
+                            ? "Rotate to End & Retry Next Round →"
+                            : "放回本组末尾 · 进入下一轮重听 →"
+                          : isEn
+                          ? "Clear & Retry This Track →"
+                          : "清空填空 · 重新听写本篇 →"}
+                      </button>
+                    </div>
+                  )}
+
+                  {verified && isCurrentAllCorrect && nextPendingIdx >= 0 && (
+                    <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800">
+                      <p className="font-semibold">
+                        {isEn
+                          ? "✓ 100% correct! This track is now marked completed."
+                          : "✓ 本篇听写一次性全对，已计入完成！你可以先去「影子跟读」模仿发音，或继续下一篇。"}
+                      </p>
+                      <button
+                        onClick={handleGoToNextPendingTrack}
+                        className="mt-3 w-full rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
+                      >
+                        {isEn ? "Continue to Next Unfinished Track →" : "继续下一篇未完成听力 →"}
+                      </button>
+                    </div>
+                  )}
+
+                  {verified && allSessionItemsDone && (
+                    <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
+                      {isEn
+                        ? "✓ All listening tracks in today's batch passed with 100%!"
+                        : "✓ 今日全部听力篇目已一次性全对完成！"}
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          ) : null}
+        </>
+      )}
+
+      {/* ================= TAB 2: SECTION 1 INFO CAPTURE FORM ================= */}
+      {activeTab === "section1" && (
+        <div className="space-y-4">
+          {/* Track & Task Selector */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5">
+            <div className="inline-flex rounded-xl border border-gray-200 bg-white p-0.5 text-xs">
+              <button
+                onClick={() => {
+                  stopAudio();
+                  setS1Track("pep9");
+                }}
+                className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                  s1Track === "pep9" ? "bg-indigo-600 text-white" : "text-gray-600"
+                }`}
+              >
+                {isEn ? "PEP Grade 9 (Zhongkao)" : "人教九年级（中考信息捕捉）"}
+              </button>
+              <button
+                onClick={() => {
+                  stopAudio();
+                  setS1Track("ielts");
+                }}
+                className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                  s1Track === "ielts" ? "bg-violet-600 text-white" : "text-gray-600"
+                }`}
+              >
+                {isEn ? "IELTS Section 1" : "雅思 IELTS Section 1"}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {s1Tasks.map((task) => (
+                <button
+                  key={task.id}
+                  onClick={() => {
+                    stopAudio();
+                    setS1TaskId(task.id);
+                    setS1Inputs({});
+                    setS1Verified(false);
+                    setS1PlayedOnce(false);
+                    setS1ShowScript(false);
+                  }}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                    task.id === currentS1.id
+                      ? "border-indigo-500 bg-white text-indigo-700 shadow-sm"
+                      : "border-gray-200 bg-white/70 text-gray-600 hover:bg-white"
+                  }`}
+                >
+                  {isEn ? task.titleEn : task.title}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Active Section 1 Card */}
+          <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-4">
+              <div>
+                <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700">
+                  {currentS1.unitBadge} · {currentS1.accent === "en-GB" ? (isEn ? "UK Accent" : "英音") : isEn ? "US Accent" : "美音"}
+                </span>
+                <h2 className="mt-1.5 font-serif text-xl font-bold text-gray-900">
+                  {isEn ? currentS1.titleEn : currentS1.title}
+                </h2>
                 <p className="mt-1 text-xs text-gray-500">
-                  {isEn
-                    ? "Listen to the full dialogue first, then play line by line and fill in the missing keywords."
-                    : "先整段盲听一遍，再逐句精听并填出每个句子中的核心关键词。"}
+                  {isEn ? currentS1.contextEn : currentS1.context}
                 </p>
               </div>
               <div className="flex gap-2">
                 <button
-                  onClick={playAll}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-xs font-medium text-white hover:bg-gray-800"
+                  onClick={playAllSection1}
+                  disabled={examMode && s1PlayedOnce && !s1Verified}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gray-900 px-4 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-40"
                 >
                   <Play className="h-3.5 w-3.5" />
-                  {isEn ? "Play All" : "播放整段"}
+                  {examMode && s1PlayedOnce && !s1Verified
+                    ? isEn
+                      ? "Played Once"
+                      : "考试模式已播 1 遍"
+                    : isEn
+                    ? "Play Audio"
+                    : "播放听力原文"}
                 </button>
                 {activeLineId !== null && (
                   <button
                     onClick={stopAudio}
-                    className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700"
+                    className="h-10 rounded-xl border border-gray-200 px-3 text-xs font-medium text-gray-700"
                   >
                     {isEn ? "Stop" : "停止"}
                   </button>
                 )}
               </div>
             </div>
-          </div>
 
-          {translateError && (
-            <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
-              {translateError}
-            </div>
-          )}
-
-          <div className="space-y-3">
-            {dialogue.lines.map((line, lineIdx) => {
-              const safeBlank = line.blankWord ? line.blankWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
-              const startsWord = /^[A-Za-z0-9_]/.test(line.blankWord || "");
-              const endsWord = /[A-Za-z0-9_]$/.test(line.blankWord || "");
-              const blankRegex = safeBlank
-                ? new RegExp(`(${startsWord ? "\\b" : ""}${safeBlank}${endsWord ? "\\b" : ""})`, "i")
-                : null;
-              const parts = blankRegex ? line.text.split(blankRegex) : [line.text];
-              let blankRendered = false;
-              const userVal = inputs[lineIdx] || "";
-              const isCorrect = userVal.trim().toLowerCase() === line.blankWord.toLowerCase();
-              const isPlaying = activeLineId === lineIdx;
-              const isLooping = loopLineId === lineIdx;
-
-              return (
-                <div
-                  key={`${dialogue.id}-${lineIdx}`}
-                  className={`rounded-2xl border p-5 transition ${
-                    isPlaying ? "border-indigo-400 bg-indigo-50/30" : "border-gray-200 bg-white"
-                  }`}
-                >
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600">
-                      <span
-                        className={`inline-block h-2 w-2 rounded-full ${
-                          speakerVoiceMap[line.speaker.trim()] === "male" ? "bg-sky-500" : "bg-rose-400"
-                        }`}
-                      />
-                      <span>
-                        {isEn ? `Line ${lineIdx + 1}` : `第 ${lineIdx + 1} 句`} · {line.speaker}
-                      </span>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => speakLine(line.text, lineIdx, line.speaker, false)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-indigo-400 hover:text-indigo-600"
-                      >
-                        <Volume2 className="h-3.5 w-3.5" />
-                        {isEn ? "Play" : "单句播放"}
-                      </button>
-                      <button
-                        onClick={() => (isLooping ? stopAudio() : speakLine(line.text, lineIdx, line.speaker, true))}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                          isLooping
-                            ? "border-indigo-500 bg-indigo-50 text-indigo-700"
-                            : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
-                        }`}
-                      >
-                        <Repeat className="h-3.5 w-3.5" />
-                        {isLooping ? (isEn ? "Looping" : "循环中") : isEn ? "Loop" : "单句循环"}
-                      </button>
-                    </div>
+            {/* Form Fields */}
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              {currentS1.fields.map((field) => {
+                const val = s1Inputs[field.id] || "";
+                const ok = checkSection1Answer(val, field.acceptedAnswers);
+                return (
+                  <div
+                    key={field.id}
+                    className={`rounded-xl border p-3.5 ${
+                      !s1Verified
+                        ? "border-gray-200 bg-[#f7f7f8]"
+                        : ok
+                        ? "border-emerald-300 bg-emerald-50/50"
+                        : "border-rose-300 bg-rose-50/50"
+                    }`}
+                  >
+                    <label className="mb-1.5 block text-xs font-semibold text-gray-800">
+                      {isEn ? field.label : `${field.labelZh} (${field.label})`}
+                    </label>
+                    <input
+                      type="text"
+                      value={val}
+                      disabled={s1Verified}
+                      onChange={(e) => {
+                        setListeningStarted();
+                        setS1Inputs((prev) => ({ ...prev, [field.id]: e.target.value }));
+                      }}
+                      placeholder={field.placeholder}
+                      className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm outline-none focus:border-indigo-500 disabled:bg-white/70"
+                    />
+                    {s1Verified && (
+                      <div className="mt-2 text-xs">
+                        <div className={ok ? "font-semibold text-emerald-700" : "font-semibold text-rose-700"}>
+                          {ok
+                            ? isEn
+                              ? "✓ Correct!"
+                              : "✓ 捕捉准确！"
+                            : isEn
+                            ? `✗ Answer: ${field.displayAnswer}`
+                            : `✗ 正确答案：${field.displayAnswer}`}
+                        </div>
+                        <p className="mt-1 leading-relaxed text-gray-600">
+                          <strong>{isEn ? "Distractor Note: " : "干扰陷阱解析："}</strong>
+                          {isEn ? field.trapNoteEn : field.trapNote}
+                        </p>
+                      </div>
+                    )}
                   </div>
+                );
+              })}
+            </div>
 
-                  {showTranscript ? (
-                    <p className="font-serif text-[16px] leading-relaxed text-gray-900">
-                      {parts.map((part, idx) => {
-                        const isBlankSlot =
-                          !blankRendered &&
-                          Boolean(line.blankWord) &&
-                          part.toLowerCase() === line.blankWord.toLowerCase();
-                        if (isBlankSlot) blankRendered = true;
-                        return isBlankSlot ? (
-                          <span key={idx} className="mx-1 inline-flex items-center gap-1">
-                            <input
-                              type="text"
-                              value={userVal}
-                              disabled={verified}
-                              onChange={(e) => {
-                                if (verified) return;
-                                setListeningStarted();
-                                setInputs((prev) => ({ ...prev, [lineIdx]: e.target.value }));
-                              }}
-                              placeholder={isEn ? "Type word" : "听写填空"}
-                              className={`w-28 rounded-md border px-2 py-0.5 font-sans text-sm outline-none ${
-                                !verified
-                                  ? "border-indigo-300 bg-indigo-50/40 focus:border-indigo-600"
-                                  : isCorrect
-                                  ? "border-emerald-500 bg-emerald-50 text-emerald-800"
-                                  : "border-rose-400 bg-rose-50 text-rose-800"
-                              } disabled:cursor-default`}
-                            />
-                            {verified && !isCorrect && (
-                              <span className="font-sans text-xs font-semibold text-emerald-700">({line.blankWord})</span>
-                            )}
-                          </span>
-                        ) : (
-                          <span key={idx}>{part}</span>
-                        );
-                      })}
-                    </p>
-                  ) : (
-                    <p className="text-xs italic text-gray-400">
-                      {isEn
-                        ? "Blind listening mode active. Click \"Play\" above to focus on listening."
-                        : "盲听模式已开启，点击右侧「单句播放」专注听辨细节。"}
-                    </p>
-                  )}
-
-                  {showZh && (line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]) && (
-                    <p className="mt-2 text-sm font-bold leading-relaxed text-gray-900">
-                      {line.zh?.trim() || lineTranslations[dialogue.id]?.[lineIdx]}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-gray-500">
-              {verified ? (
-                isCurrentAllCorrect ? (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
-                    <CheckCircle2 className="h-4 w-4" />
+            {/* Submit & Review Actions */}
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
+              <div className="text-xs text-gray-500">
+                {s1Verified ? (
+                  <span className="font-semibold text-indigo-700">
                     {isEn
-                      ? `Dictation passed: ${correctCount} / ${requiredLineIndices.length} correct!`
-                      : `听写全对通过：答对 ${correctCount} / ${requiredLineIndices.length} 空（本篇已记为完成）`}
+                      ? `Score: ${s1CorrectCount} / ${currentS1.fields.length} (${Math.round((s1CorrectCount / currentS1.fields.length) * 100)}%)`
+                      : `本次得分：${s1CorrectCount} / ${currentS1.fields.length}（准确率 ${Math.round((s1CorrectCount / currentS1.fields.length) * 100)}%）`}
                   </span>
                 ) : (
-                  <span className="font-medium text-rose-700">
+                  <span>
                     {isEn
-                      ? `Dictation checked: ${correctCount} / ${requiredLineIndices.length} correct — 100% required to pass`
-                      : `听写核对：答对 ${correctCount} / ${requiredLineIndices.length} 空，需全部填对才算完成`}
+                      ? `Completed ${s1FilledCount} / ${currentS1.fields.length} fields`
+                      : `已填写 ${s1FilledCount} / ${currentS1.fields.length} 项信息`}
                   </span>
-                )
-              ) : (
-                <span>
-                  {isEn
-                    ? `Filled ${filledCount} / ${requiredLineIndices.length} blanks`
-                    : `已填写 ${filledCount} / ${requiredLineIndices.length} 空，填完后可核对答案`}
-                </span>
-              )}
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {s1Verified ? (
+                  <>
+                    <button
+                      onClick={() => setS1ShowScript((v) => !v)}
+                      className="h-10 rounded-xl border border-gray-200 px-3.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                    >
+                      {s1ShowScript ? (isEn ? "Hide Script" : "收起原文") : isEn ? "View Full Script" : "查看听力原文与中文"}
+                    </button>
+                    <button
+                      onClick={() =>
+                        handleHandoffToShadowing(currentS1.title, currentS1.lines, currentS1.accent)
+                      }
+                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                    >
+                      <Mic className="h-3.5 w-3.5" />
+                      {isEn ? "Shadow This Audio →" : "带入影子跟读 →"}
+                    </button>
+                    <button
+                      onClick={() => {
+                        stopAudio();
+                        setS1Inputs({});
+                        setS1Verified(false);
+                        setS1PlayedOnce(false);
+                      }}
+                      className="inline-flex h-10 items-center gap-1 rounded-xl bg-gray-900 px-4 text-xs font-semibold text-white hover:bg-gray-800"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {isEn ? "Retry" : "重听重做"}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={handleCheckSection1}
+                    disabled={s1FilledCount < currentS1.fields.length}
+                    className="h-10 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                  >
+                    {isEn ? "Submit & Reveal Traps" : "提交并查看干扰项解析"}
+                  </button>
+                )}
+              </div>
             </div>
-            {!verified && (
-              <button
-                onClick={() => {
-                  if (filledCount < requiredLineIndices.length) return;
-                  setVerified(true);
-                  if (isCurrentAllCorrect) {
-                    const nextCompleted = completedSessionIds.includes(dialogue.id)
-                      ? completedSessionIds
-                      : [...completedSessionIds, dialogue.id];
-                    setCompletedSessionIds(nextCompleted);
-                    if (sessionItems.every((it) => nextCompleted.includes(it.id))) {
-                      setListeningDone(true);
-                    }
-                    const updated = addMasteredIds("listening", [dialogue.id], user?.id, stage);
-                    setMasteredIds(updated);
-                    if (user?.id) {
-                      void upsertCloudMasteredIds(user.id, "listening", stage, [dialogue.id]);
-                    }
-                  }
-                }}
-                disabled={filledCount < requiredLineIndices.length}
-                className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-40"
-              >
-                {isEn ? "Check Dictation" : "核对听写答案"}
-              </button>
+
+            {s1Verified && s1ShowScript && (
+              <div className="mt-4 space-y-2 rounded-xl border border-gray-200 bg-[#f7f7f8] p-4">
+                {currentS1.lines.map((l, idx) => (
+                  <div key={idx} className="text-xs">
+                    <span className="font-semibold text-indigo-700">{l.speaker}: </span>
+                    <span className="font-serif text-sm text-gray-900">{l.text}</span>
+                    <p className="mt-0.5 text-gray-500">{l.zh}</p>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
+        </div>
+      )}
 
-          {verified && !isCurrentAllCorrect && (
-            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
-              <p className="font-semibold">
-                {isEn
-                  ? `Got ${correctCount} / ${requiredLineIndices.length}. All blanks must be filled correctly in one check to count as completed.`
-                  : `本篇答对 ${correctCount} / ${requiredLineIndices.length} 空，未全对不计入完成，需重新听写直到一次性全对。`}
-              </p>
-              <button
-                onClick={handleRotateFailedTrack}
-                className="mt-3 w-full rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
-              >
-                {sessionItems.length > 1
-                  ? isEn
-                    ? "Rotate to End & Retry Next Round →"
-                    : "放回本组末尾 · 进入下一轮重听 →"
-                  : isEn
-                  ? "Clear & Retry This Track →"
-                  : "清空填空 · 重新听写本篇 →"}
-              </button>
-            </div>
-          )}
+      {/* Mobile Sticky Bottom Control Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 border-t border-gray-200 bg-white/95 px-4 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
+        <button
+          onClick={() => {
+            if (activeLineId !== null) stopAudio();
+            else if (activeTab === "dictation") playAllDictation();
+            else playAllSection1();
+          }}
+          className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gray-900 text-xs font-semibold text-white"
+        >
+          <Play className="h-4 w-4" />
+          {activeLineId !== null ? (isEn ? "Stop" : "停止播放") : isEn ? "Play Audio" : "播放听力"}
+        </button>
 
-          {verified && isCurrentAllCorrect && nextPendingIdx >= 0 && (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800">
-              <p className="font-semibold">
-                {isEn
-                  ? "✓ 100% correct! This track is now marked completed."
-                  : "✓ 本篇听写一次性全对，已计入完成！"}
-              </p>
-              <button
-                onClick={handleGoToNextPendingTrack}
-                className="mt-3 w-full rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
-              >
-                {isEn ? "Continue to Next Unfinished Track →" : "继续下一篇未完成听力 →"}
-              </button>
-            </div>
-          )}
+        {activeTab === "dictation" && dictationStep === 2 && !verified && (
+          <button
+            onClick={handleCheckDictation}
+            disabled={filledCount < requiredLineIndices.length}
+            className="h-11 flex-1 rounded-xl bg-indigo-600 text-xs font-semibold text-white disabled:opacity-40"
+          >
+            {isEn ? `Check (${filledCount}/${requiredLineIndices.length})` : `核对 (${filledCount}/${requiredLineIndices.length})`}
+          </button>
+        )}
 
-          {verified && allSessionItemsDone && (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
-              {isEn
-                ? "✓ All listening tracks in today's batch passed with 100%!"
-                : "✓ 今日全部听力篇目已一次性全对完成！"}
-            </div>
-          )}
-        </>
-      ) : null}
+        {activeTab === "section1" && !s1Verified && (
+          <button
+            onClick={handleCheckSection1}
+            disabled={s1FilledCount < currentS1.fields.length}
+            className="h-11 flex-1 rounded-xl bg-indigo-600 text-xs font-semibold text-white disabled:opacity-40"
+          >
+            {isEn ? `Submit (${s1FilledCount}/${currentS1.fields.length})` : `提交 (${s1FilledCount}/${currentS1.fields.length})`}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

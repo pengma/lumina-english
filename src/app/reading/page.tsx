@@ -90,6 +90,9 @@ function formatTranslateProvider(provider?: string, isEn?: boolean): string | nu
   if (provider === "youdao-official" || provider === "youdao-free") {
     return isEn ? "via Youdao Translate" : "来自有道翻译";
   }
+  if (provider === "mymemory") {
+    return isEn ? "via MyMemory Translate" : "来自 MyMemory 翻译";
+  }
   if (provider === "tencent-tmt") {
     return isEn ? "via Tencent Translate" : "来自腾讯翻译";
   }
@@ -135,30 +138,18 @@ export default function ReadingPage() {
   const [aiExplanations, setAiExplanations] = useState<Record<string, string>>({});
   const [loadingAiQ, setLoadingAiQ] = useState<Record<string, boolean>>({});
   const [passageTranslations, setPassageTranslations] = useState<
-    Record<string, { titleZh: string; paragraphsZh: string[] }>
+    Record<string, { titleZh: string; paragraphsZh: string[]; provider?: string }>
   >({});
   const [showTranslation, setShowTranslation] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
   const [translateProviderHint, setTranslateProviderHint] = useState<string | null>(null);
-  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showProviderHint = useCallback((provider?: string) => {
     const label = formatTranslateProvider(provider, isEn);
     if (!label) return;
-    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
     setTranslateProviderHint(label);
-    hintTimerRef.current = setTimeout(() => {
-      setTranslateProviderHint(null);
-      hintTimerRef.current = null;
-    }, 3000);
   }, [isEn]);
-
-  useEffect(() => {
-    return () => {
-      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
-    };
-  }, []);
 
   const aiDraftKey = `lumina_ai_reading_draft_${user?.id || "guest"}_${stage}`;
   const readActiveRef = useRef(false);
@@ -636,8 +627,16 @@ export default function ReadingPage() {
     const targetPassageId = passage.id;
     const hasStaticTranslations =
       Boolean(passage.titleZh?.trim()) && passage.paragraphs.every((p) => Boolean(p.zh?.trim()));
-    if (hasStaticTranslations || passageTranslations[targetPassageId]) {
+    if (hasStaticTranslations) {
       setShowTranslation(true);
+      setTranslateProviderHint(isEn ? "Built-in translation" : "来自内置译文");
+      return;
+    }
+    if (passageTranslations[targetPassageId]) {
+      setShowTranslation(true);
+      if (passageTranslations[targetPassageId].provider) {
+        showProviderHint(passageTranslations[targetPassageId].provider);
+      }
       return;
     }
     setTranslating(true);
@@ -660,6 +659,7 @@ export default function ReadingPage() {
         [targetPassageId]: {
           titleZh: data.translations[0] || "",
           paragraphsZh: data.translations.slice(1),
+          provider: data.provider,
         },
       }));
       if (activePassageIdRef.current === targetPassageId) {
@@ -925,7 +925,9 @@ export default function ReadingPage() {
                   </span>
                 </button>
                 {translateProviderHint && (
-                  <span className="text-xs text-gray-500">{translateProviderHint}</span>
+                  <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                    {isEn ? `Source: ${translateProviderHint}` : `翻译来源：${translateProviderHint}`}
+                  </span>
                 )}
               </>
             )}
