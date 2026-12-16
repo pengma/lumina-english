@@ -8,10 +8,13 @@ import {
   BookmarkPlus,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Eye,
   EyeOff,
   Headphones,
+  HelpCircle,
   Languages,
   Loader2,
   Mic,
@@ -212,6 +215,8 @@ export default function ListeningPage() {
 
   const [activeTab, setActiveTab] = useState<ListeningTab>("dictation");
   const [examMode, setExamMode] = useState(false);
+  const [showDictationGuide, setShowDictationGuide] = useState(true);
+  const [showSection1Guide, setShowSection1Guide] = useState(true);
 
   // --- Tab 1: Intensive Dictation State ---
   const [dailyTarget, setDailyTarget] = useState(5);
@@ -959,6 +964,67 @@ export default function ListeningPage() {
       {/* ================= TAB 1: 3-STEP INTENSIVE DICTATION ================= */}
       {activeTab === "dictation" && (
         <>
+          {/* Kid-friendly Chinese Usage Guide + Check-in Requirement for Intensive Dictation */}
+          <div className="mb-4 rounded-2xl border border-sky-200 bg-sky-50/60 px-4 py-3 text-xs text-sky-950">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-sky-800">
+                <HelpCircle className="h-4 w-4 shrink-0" />
+                <span>
+                  {isEn
+                    ? "How to Practice 3-Step Intensive Listening & Check-in Rule"
+                    : "怎么练「精听三步法 · 对话听写」？（使用说明与今日打卡要求）"}
+                </span>
+              </div>
+              <button
+                onClick={() => setShowDictationGuide((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-sky-700 hover:bg-white"
+              >
+                {showDictationGuide ? (
+                  <>
+                    <span>{isEn ? "Hide" : "收起说明"}</span>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <span>{isEn ? "Show Guide" : "展开说明"}</span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+            {showDictationGuide && (
+              <div className="mt-2.5 space-y-2">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-sky-700">① 纯盲听抓大意</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      先不看英文，点「开始整段盲听」听懂大意和人物关系（桌面按空格键可播放/暂停），听完自动进入第二步。
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-sky-700">② 逐句精听填空</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      听不清可点每句右侧「单句/循环」或调 <code className="rounded bg-gray-100 px-1">0.8x</code> 慢速（桌面按 <code className="rounded bg-gray-100 px-1">R</code> 重听当前句），填完所有空后点「核对听写答案」。
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-sky-700">③ 复盘存词 + 影子跟读</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      答错的词可一键存生词本，未全对篇目会放回本组末尾重听；核对后可点「一键中文翻译」或直接「带入影子跟读」。
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    <strong>今日最低打卡要求：</strong>
+                    将本组全部 <strong>{sessionTotal || dailyTarget} 篇</strong>听力（右上角可选 5 / 7 / 9 篇）逐篇听写并达到<strong>一次性 100% 全对</strong>（或在「信息捕捉填表」中 100% 完成 1 篇填表），即可完成今日听力精听打卡。
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Mastery Bar + Session Bar */}
           <div className="mb-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1479,6 +1545,67 @@ export default function ListeningPage() {
       {/* ================= TAB 2: SECTION 1 INFO CAPTURE FORM ================= */}
       {activeTab === "section1" && (
         <div className="space-y-4">
+          {/* Kid-friendly Chinese Usage Guide + Check-in Requirement for Section 1 */}
+          <div className="rounded-2xl border border-violet-200 bg-violet-50/60 px-4 py-3 text-xs text-violet-950">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-violet-800">
+                <HelpCircle className="h-4 w-4 shrink-0" />
+                <span>
+                  {isEn
+                    ? "How to Practice Info Capture Form & Check-in Rule"
+                    : "怎么练「信息捕捉填表」？（使用说明与今日打卡要求）"}
+                </span>
+              </div>
+              <button
+                onClick={() => setShowSection1Guide((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-violet-700 hover:bg-white"
+              >
+                {showSection1Guide ? (
+                  <>
+                    <span>{isEn ? "Hide" : "收起说明"}</span>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <span>{isEn ? "Show Guide" : "展开说明"}</span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+            {showSection1Guide && (
+              <div className="mt-2.5 space-y-2">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-violet-700">① 先看表单预测信息</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      选好「人教九年级」或「雅思 Section 1」题卡后，先快速浏览要填的栏位（时间、地点、数字、人名等）。
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-violet-700">② 边听边防“改口陷阱”</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      点「播放听力原文」边听边填，重点留意说话人先说错后更正的<strong>干扰信息</strong>（可切顶部「雅思考试模式」练仅播 1 遍）。
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-violet-700">③ 看陷阱解析 + 联动跟读</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      全部填完后提交，对照每题的「干扰陷阱解析」与中英原文复盘，还可一键「带入影子跟读」练发音。
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    <strong>今日最低打卡要求：</strong>
+                    完成 <strong>1 篇</strong>信息捕捉填表且<strong>全部栏位 100% 填写正确</strong>（或在「精听三步法」中一次性全对完成本组全部篇目），即可完成今日听力精听打卡。
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Track & Task Selector */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5">
             <div className="inline-flex rounded-xl border border-gray-200 bg-white p-0.5 text-xs">

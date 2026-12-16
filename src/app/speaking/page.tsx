@@ -39,8 +39,11 @@ import {
   scoreShadowingMatch,
   type ShadowingHandoffPayload,
 } from "@/lib/oral-metrics";
+import { addMasteredIds, getMasteredIds } from "@/lib/mastery";
+import { fetchCloudMasteredIds, upsertCloudMasteredIds } from "@/lib/repository";
 import { speakEnglish, stopSpeaking, type EnglishAccent } from "@/lib/speech";
 import { useLearning } from "@/context/LearningContext";
+import type { LearningStage } from "@/types/learning";
 
 type LabTab = "part1" | "part2" | "shadowing";
 type JuniorFilter = "all" | "g7" | "g8" | "g9";
@@ -68,6 +71,49 @@ interface ChatMessage {
 
 const TARGET_CONVERSATION_TURNS = 4;
 const TARGET_SHADOWING_LINES = 5;
+
+interface DailySpeakingParts {
+  date: string;
+  validTurns: number;
+  part1Done: boolean;
+  part2Done: boolean;
+  shadowPassedIds: string[];
+  shadowDone: boolean;
+}
+
+function getTodayDateStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getDailyPartsKey(userId: string | null | undefined): string {
+  return `lumina_speaking_daily_parts_${userId || "guest"}`;
+}
+
+function readDailySpeakingParts(userId: string | null | undefined): DailySpeakingParts | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(getDailyPartsKey(userId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DailySpeakingParts;
+    if (parsed.date !== getTodayDateStr()) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeDailySpeakingParts(
+  userId: string | null | undefined,
+  data: DailySpeakingParts
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(getDailyPartsKey(userId), JSON.stringify(data));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const JUNIOR_GRADE_OPTIONS: { id: JuniorFilter; labelZh: string; labelEn: string }[] = [
   { id: "all", labelZh: "全部初中", labelEn: "All Junior" },
@@ -105,10 +151,78 @@ export default function SpeakingPage() {
     setAccent(stage === "ielts" ? "en-GB" : "en-US");
   }, [stage]);
 
-  // Strict check-in counters
+  // Strict 3-part daily check-in counters (persisted per account & date)
   const [validTurns, setValidTurns] = useState(0);
+  const [part1DoneStored, setPart1DoneStored] = useState(false);
   const [part2Completed, setPart2Completed] = useState(false);
   const [shadowPassedIds, setShadowPassedIds] = useState<string[]>([]);
+  const [shadowDoneStored, setShadowDoneStored] = useState(false);
+  const [dailyPartsReady, setDailyPartsReady] = useState(false);
+
+  useEffect(() => {
+    setDailyPartsReady(false);
+    const saved = readDailySpeakingParts(user?.id);
+    if (saved) {
+      setValidTurns(saved.validTurns || 0);
+      setPart1DoneStored(Boolean(saved.part1Done));
+      setPart2Completed(Boolean(saved.part2Done));
+      setShadowPassedIds(Array.isArray(saved.shadowPassedIds) ? saved.shadowPassedIds : []);
+      setShadowDoneStored(Boolean(saved.shadowDone));
+    } else {
+      setValidTurns(0);
+      setPart1DoneStored(false);
+      setPart2Completed(false);
+      setShadowPassedIds([]);
+      setShadowDoneStored(false);
+    }
+    setDailyPartsReady(true);
+  }, [user?.id]);
+
+  // Persistent account-synced overall mastery IDs (by stable item ID, safe when adding future questions)
+  const trackStage: LearningStage = track === "ielts" ? "ielts" : "zhongkao";
+  const [cueMasteredIds, setCueMasteredIds] = useState<string[]>([]);
+  const [shadowMasteredIds, setShadowMasteredIds] = useState<string[]>([]);
+  const [onlyUnmasteredCue, setOnlyUnmasteredCue] = useState(false);
+  const masterySyncSeqRef = useRef(0);
+
+  useEffect(() => {
+    const seq = ++masterySyncSeqRef.current;
+    const localCue = getMasteredIds("speaking_cue", user?.id, trackStage);
+    const localShadow = getMasteredIds("speaking_shadow", user?.id, trackStage);
+    setCueMasteredIds(localCue);
+    setShadowMasteredIds(localShadow);
+
+    if (!user?.id) return;
+    const uid = user.id;
+    void Promise.all([
+      fetchCloudMasteredIds(uid, "speaking_cue", trackStage),
+      fetchCloudMasteredIds(uid, "speaking_shadow", trackStage),
+    ]).then(([cloudCue, cloudShadow]) => {
+      if (seq !== masterySyncSeqRef.current) return;
+
+      const cloudCueSet = new Set(cloudCue);
+      const mergedCue = Array.from(new Set([...localCue, ...cloudCue]));
+      const missingCueInCloud = localCue.filter((id) => !cloudCueSet.has(id));
+      if (missingCueInCloud.length > 0) {
+        void upsertCloudMasteredIds(uid, "speaking_cue", trackStage, missingCueInCloud);
+      }
+      if (mergedCue.length > 0) {
+        addMasteredIds("speaking_cue", mergedCue, uid, trackStage);
+      }
+      setCueMasteredIds(mergedCue);
+
+      const cloudShadowSet = new Set(cloudShadow);
+      const mergedShadow = Array.from(new Set([...localShadow, ...cloudShadow]));
+      const missingShadowInCloud = localShadow.filter((id) => !cloudShadowSet.has(id));
+      if (missingShadowInCloud.length > 0) {
+        void upsertCloudMasteredIds(uid, "speaking_shadow", trackStage, missingShadowInCloud);
+      }
+      if (mergedShadow.length > 0) {
+        addMasteredIds("speaking_shadow", mergedShadow, uid, trackStage);
+      }
+      setShadowMasteredIds(mergedShadow);
+    });
+  }, [user?.id, trackStage]);
 
   // Track all created blob URLs so we revoke them cleanly on unmount (no memory leaks)
   const createdBlobUrlsRef = useRef<Set<string>>(new Set());
@@ -701,7 +815,7 @@ export default function SpeakingPage() {
       if (fluency.wordCount >= 5) {
         setValidTurns((prev) => {
           const next = prev + 1;
-          if (next >= TARGET_CONVERSATION_TURNS) setSpeakingDone(true);
+          if (next >= TARGET_CONVERSATION_TURNS) setPart1DoneStored(true);
           return next;
         });
       }
@@ -748,7 +862,9 @@ export default function SpeakingPage() {
 
   const pickRandomCueCard = () => {
     if (trackCueCards.length <= 1) return;
-    const pool = trackCueCards.filter((c) => c.id !== currentCue.id);
+    const masteredSet = new Set(cueMasteredIds);
+    const unmasteredPool = trackCueCards.filter((c) => c.id !== currentCue.id && !masteredSet.has(c.id));
+    const pool = unmasteredPool.length > 0 ? unmasteredPool : trackCueCards.filter((c) => c.id !== currentCue.id);
     const chosen = pool[Math.floor(Math.random() * pool.length)];
     if (chosen) selectCueCard(chosen.id);
   };
@@ -810,7 +926,11 @@ export default function SpeakingPage() {
 
       if (fluency.wordCount >= 18) {
         setPart2Completed(true);
-        setSpeakingDone(true);
+        const updatedCue = addMasteredIds("speaking_cue", [currentCue.id], user?.id, trackStage);
+        setCueMasteredIds(updatedCue);
+        if (user?.id) {
+          void upsertCloudMasteredIds(user.id, "speaking_cue", trackStage, [currentCue.id]);
+        }
       }
       if (data.reply) speak(data.reply);
     } catch {
@@ -895,11 +1015,31 @@ export default function SpeakingPage() {
 
   const pickRandomShadow = () => {
     if (shadowingList.length <= 1) return;
+    const masteredSet = new Set(shadowMasteredIds);
+    const unmasteredIndices = shadowingList
+      .map((s, idx) => (idx !== shadowIdx && !masteredSet.has(s.id) ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (unmasteredIndices.length > 0) {
+      jumpToShadowIdx(unmasteredIndices[Math.floor(Math.random() * unmasteredIndices.length)]);
+      return;
+    }
     let next = shadowIdx;
     while (next === shadowIdx) {
       next = Math.floor(Math.random() * shadowingList.length);
     }
     jumpToShadowIdx(next);
+  };
+
+  const jumpToNextUnmasteredShadow = () => {
+    if (shadowingList.length === 0) return;
+    const masteredSet = new Set(shadowMasteredIds);
+    for (let offset = 1; offset <= shadowingList.length; offset++) {
+      const idx = (shadowIdx + offset) % shadowingList.length;
+      if (!masteredSet.has(shadowingList[idx].id)) {
+        jumpToShadowIdx(idx);
+        return;
+      }
+    }
   };
 
   const evaluateShadowing = () => {
@@ -930,18 +1070,91 @@ export default function SpeakingPage() {
     if (match.score >= 70) {
       setShadowPassedIds((prev) => {
         const next = prev.includes(currentShadow.id) ? prev : [...prev, currentShadow.id];
-        if (next.length >= Math.min(TARGET_SHADOWING_LINES, shadowingList.length)) {
-          setSpeakingDone(true);
+        if (next.length >= Math.min(TARGET_SHADOWING_LINES, Math.max(1, shadowingList.length))) {
+          setShadowDoneStored(true);
         }
         return next;
       });
+      if (!currentShadow.id.startsWith("handoff-")) {
+        const updatedShadow = addMasteredIds("speaking_shadow", [currentShadow.id], user?.id, trackStage);
+        setShadowMasteredIds(updatedShadow);
+        if (user?.id) {
+          void upsertCloudMasteredIds(user.id, "speaking_shadow", trackStage, [currentShadow.id]);
+        }
+      }
     }
   };
 
-  const checkinReady =
-    validTurns >= TARGET_CONVERSATION_TURNS ||
-    part2Completed ||
-    shadowPassedIds.length >= Math.min(TARGET_SHADOWING_LINES, Math.max(1, shadowingList.length));
+  // Overall track mastery metrics (ID-based so future additions never affect completed items)
+  const cueMasteredSet = useMemo(() => new Set(cueMasteredIds), [cueMasteredIds]);
+  const allTrackCueCards = useMemo(
+    () => SPEAKING_CUE_CARDS.filter((c) => c.track === track),
+    [track]
+  );
+  const cueTotalCount = allTrackCueCards.length;
+  const cueDoneCount = useMemo(
+    () => allTrackCueCards.filter((c) => cueMasteredSet.has(c.id)).length,
+    [allTrackCueCards, cueMasteredSet]
+  );
+  const cuePct = cueTotalCount > 0 ? Math.round((cueDoneCount / cueTotalCount) * 100) : 0;
+  const filteredCueDoneCount = useMemo(
+    () => trackCueCards.filter((c) => cueMasteredSet.has(c.id)).length,
+    [trackCueCards, cueMasteredSet]
+  );
+  const visibleCueCards = useMemo(
+    () => (onlyUnmasteredCue ? trackCueCards.filter((c) => !cueMasteredSet.has(c.id)) : trackCueCards),
+    [onlyUnmasteredCue, trackCueCards, cueMasteredSet]
+  );
+
+  const shadowMasteredSet = useMemo(() => new Set(shadowMasteredIds), [shadowMasteredIds]);
+  const allTrackShadowSentences = useMemo(
+    () => SHADOWING_SENTENCES.filter((s) => s.track === track),
+    [track]
+  );
+  const shadowTotalCount = allTrackShadowSentences.length;
+  const shadowDoneCount = useMemo(
+    () => allTrackShadowSentences.filter((s) => shadowMasteredSet.has(s.id)).length,
+    [allTrackShadowSentences, shadowMasteredSet]
+  );
+  const shadowPct = shadowTotalCount > 0 ? Math.round((shadowDoneCount / shadowTotalCount) * 100) : 0;
+  const filteredShadowDoneCount = useMemo(
+    () => shadowingList.filter((s) => shadowMasteredSet.has(s.id)).length,
+    [shadowingList, shadowMasteredSet]
+  );
+
+  const shadowDailyTarget = Math.min(TARGET_SHADOWING_LINES, Math.max(1, shadowingList.length));
+  const part1DoneToday = part1DoneStored || validTurns >= TARGET_CONVERSATION_TURNS;
+  const part2DoneToday = part2Completed;
+  const shadowDoneToday = shadowDoneStored || shadowPassedIds.length >= shadowDailyTarget;
+  const completedSubtasksCount =
+    (part1DoneToday ? 1 : 0) + (part2DoneToday ? 1 : 0) + (shadowDoneToday ? 1 : 0);
+  const checkinReady = part1DoneToday && part2DoneToday && shadowDoneToday;
+
+  // Persist today's 3-part check-in progress per account and mark overall AI Speaking done ONLY when all 3 parts pass
+  useEffect(() => {
+    if (!dailyPartsReady) return;
+    writeDailySpeakingParts(user?.id, {
+      date: getTodayDateStr(),
+      validTurns,
+      part1Done: part1DoneToday,
+      part2Done: part2DoneToday,
+      shadowPassedIds,
+      shadowDone: shadowDoneToday,
+    });
+    if (checkinReady) {
+      setSpeakingDone(true);
+    }
+  }, [
+    dailyPartsReady,
+    user?.id,
+    validTurns,
+    part1DoneToday,
+    part2DoneToday,
+    shadowPassedIds,
+    shadowDoneToday,
+    checkinReady,
+    setSpeakingDone,
+  ]);
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -1011,40 +1224,42 @@ export default function SpeakingPage() {
             <CheckCircle2 className="h-3.5 w-3.5" />
             {checkinReady
               ? isEn
-                ? "Today's Speaking Complete"
-                : "今日口语打卡已达标"
-              : activeTab === "part1"
-              ? isEn
-                ? `Valid turns: ${validTurns}/${TARGET_CONVERSATION_TURNS}`
-                : `有效对话：${validTurns}/${TARGET_CONVERSATION_TURNS} 轮`
-              : activeTab === "part2"
-              ? isEn
-                ? "Complete 1 timed speech to check in"
-                : "完成 1 次题卡陈述即打卡"
+                ? "Today's Speaking Complete (3/3)"
+                : "今日口语打卡已完成（3/3）"
               : isEn
-              ? `Shadowing: ${shadowPassedIds.length}/${Math.min(TARGET_SHADOWING_LINES, shadowingList.length)}`
-              : `跟读达标：${shadowPassedIds.length}/${Math.min(TARGET_SHADOWING_LINES, shadowingList.length)} 句`}
+              ? `Daily Check-in: ${completedSubtasksCount}/3 parts done`
+              : `今日口语打卡：${completedSubtasksCount}/3 项已达标`}
           </span>
         </div>
       </div>
 
-      {/* 3-Tab Mode Switcher */}
+      {/* 3-Tab Mode Switcher with per-part check-in status badges */}
       <div className="mb-4 grid grid-cols-3 gap-2 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-1.5">
         {[
           {
             id: "part1" as const,
             label: isEn ? "Part 1 / Roleplay" : "情景问答 · Part 1",
             sub: isEn ? "AI Coach + Idea Bank" : "教材话题 · 灵感关键词",
+            done: part1DoneToday,
+            progress: isEn
+              ? `${Math.min(validTurns, TARGET_CONVERSATION_TURNS)}/${TARGET_CONVERSATION_TURNS} turns`
+              : `${Math.min(validTurns, TARGET_CONVERSATION_TURNS)}/${TARGET_CONVERSATION_TURNS} 轮`,
           },
           {
             id: "part2" as const,
             label: isEn ? "Part 2 & 3 Cue Card" : "题卡陈述 · Part 2 & 3",
             sub: isEn ? "60s Prep + Timed Speech" : "60秒构思 · 计时独白",
+            done: part2DoneToday,
+            progress: isEn ? "0/1 card" : "0/1 题",
           },
           {
             id: "shadowing" as const,
             label: isEn ? "Shadowing Studio" : "影子跟读 · Shadowing",
             sub: isEn ? "Record & Compare Audio" : "原声录音对比 · 精听联动",
+            done: shadowDoneToday,
+            progress: isEn
+              ? `${Math.min(shadowPassedIds.length, shadowDailyTarget)}/${shadowDailyTarget} lines`
+              : `${Math.min(shadowPassedIds.length, shadowDailyTarget)}/${shadowDailyTarget} 句`,
           },
         ].map((tab) => (
           <button
@@ -1056,11 +1271,27 @@ export default function SpeakingPage() {
             }}
             className={`rounded-xl px-2.5 py-2 text-left transition sm:px-4 sm:py-2.5 ${
               activeTab === tab.id
-                ? "bg-white text-gray-900 shadow-sm ring-1 ring-indigo-200"
+                ? tab.done
+                  ? "bg-white text-gray-900 shadow-sm ring-1 ring-emerald-300"
+                  : "bg-white text-gray-900 shadow-sm ring-1 ring-indigo-200"
+                : tab.done
+                ? "bg-emerald-50/70 text-gray-800 hover:bg-emerald-50"
                 : "text-gray-600 hover:bg-white/60"
             }`}
           >
-            <div className="text-xs font-semibold sm:text-sm">{tab.label}</div>
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <span className="text-xs font-semibold sm:text-sm">{tab.label}</span>
+              {tab.done ? (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>{isEn ? "Done" : "已达标"}</span>
+                </span>
+              ) : (
+                <span className="rounded-full bg-gray-200/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-gray-600">
+                  {tab.progress}
+                </span>
+              )}
+            </div>
             <div className="mt-0.5 hidden text-[11px] text-gray-400 sm:block">{tab.sub}</div>
           </button>
         ))}
@@ -1123,7 +1354,8 @@ export default function SpeakingPage() {
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                   <span>
                     <strong>今日最低打卡要求：</strong>
-                    完成 <strong>{TARGET_CONVERSATION_TURNS} 轮有效对话</strong>（每轮英文回答不少于 <strong>5 个单词</strong>）。情景问答、题卡陈述、影子跟读<strong>三选一</strong>，任一达标即完成今日口语打卡。
+                    完成 <strong>{TARGET_CONVERSATION_TURNS} 轮有效对话</strong>（每轮英文回答不少于 <strong>5 个单词</strong>），即可点亮本项「已达标」。
+                    <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
                   </span>
                 </div>
               </div>
@@ -1488,10 +1720,54 @@ export default function SpeakingPage() {
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                 <span>
                   <strong>今日最低打卡要求：</strong>
-                  提交 <strong>1 次题卡陈述</strong>并获得 AI 评分，陈述内容不少于 <strong>18 个英文单词</strong>。情景问答、题卡陈述、影子跟读<strong>三选一</strong>，任一达标即完成今日口语打卡。
+                  提交 <strong>1 次题卡陈述</strong>并获得 AI 评分，陈述内容不少于 <strong>18 个英文单词</strong>，即可点亮本项「已达标」。
+                  <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
                 </span>
               </div>
             )}
+          </div>
+
+          {/* Overall Cue Card Mastery Progress Bar (Synced per Account) */}
+          <div className="rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-gray-900">
+                  {isEn
+                    ? `Overall Cue Card Progress: ${cueDoneCount} / ${cueTotalCount} (${cuePct}%)`
+                    : `题卡总进度：已练 ${cueDoneCount} / ${cueTotalCount} 题（剩余 ${Math.max(0, cueTotalCount - cueDoneCount)} 题 · ${cuePct}%）`}
+                </span>
+                {track === "pep9" && cueGradeFilter !== "all" && (
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                    {isEn
+                      ? `Filtered: ${filteredCueDoneCount}/${trackCueCards.length}`
+                      : `当前年级：${filteredCueDoneCount}/${trackCueCards.length} 题`}
+                  </span>
+                )}
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                  {user?.id ? (isEn ? "Cloud Synced" : "账号云端已同步") : isEn ? "Saved Locally" : "本地保存"}
+                </span>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-gray-600">
+                <input
+                  type="checkbox"
+                  checked={onlyUnmasteredCue}
+                  onChange={(e) => setOnlyUnmasteredCue(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
+                />
+                <span>{isEn ? "Unpracticed only" : "只看未练题目"}</span>
+              </label>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all"
+                style={{ width: `${cuePct}%` }}
+              />
+            </div>
+            <p className="mt-1.5 text-[11px] text-gray-500">
+              {isEn
+                ? "Progress is saved per card ID for your account — future question additions will keep all completed cards intact."
+                : "进度按题目独立编号永久绑定当前账号保存，后续新增题库不会影响已学记录。"}
+            </p>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-[310px_1fr]">
@@ -1501,11 +1777,11 @@ export default function SpeakingPage() {
                 <h2 className="text-xs font-semibold text-gray-700">
                   {track === "pep9"
                     ? isEn
-                      ? `Junior Cue Cards (${trackCueCards.length})`
-                      : `初中题卡库（共 ${trackCueCards.length} 题）`
+                      ? `Junior Cue Cards (${visibleCueCards.length})`
+                      : `初中题卡库（共 ${visibleCueCards.length} 题）`
                     : isEn
-                    ? `IELTS Cue Cards (${trackCueCards.length})`
-                    : `雅思 Part 2 题卡（共 ${trackCueCards.length} 题）`}
+                    ? `IELTS Cue Cards (${visibleCueCards.length})`
+                    : `雅思 Part 2 题卡（共 ${visibleCueCards.length} 题）`}
                 </h2>
                 <button
                   onClick={pickRandomCueCard}
@@ -1536,32 +1812,59 @@ export default function SpeakingPage() {
               )}
 
               <div className="flex gap-2 overflow-x-auto pb-1 lg:max-h-[560px] lg:block lg:space-y-2 lg:overflow-y-auto lg:pr-1 lg:pb-0">
-                {trackCueCards.map((card, idx) => (
-                  <button
-                    key={card.id}
-                    onClick={() => selectCueCard(card.id)}
-                    className={`w-60 shrink-0 rounded-xl border p-3 text-left transition lg:w-full ${
-                      card.id === currentCue.id
-                        ? "border-indigo-500 bg-white shadow-sm ring-1 ring-indigo-100"
-                        : "border-gray-200 bg-white/80 hover:bg-white"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
-                        {card.unitBadge}
-                      </span>
-                      <span className="font-mono text-[10px] text-gray-400">#{idx + 1}</span>
-                    </div>
-                    <div className="mt-1.5 text-xs font-semibold text-gray-900">
-                      {isEn ? card.titleEn : card.title}
-                    </div>
-                    <div className="mt-1 text-[11px] text-gray-500">
-                      {isEn
-                        ? `Prep ${card.prepSeconds}s · Speak ${card.speakTargetSeconds}s`
-                        : `构思 ${card.prepSeconds}秒 · 建议讲 ${card.speakTargetSeconds}秒`}
-                    </div>
-                  </button>
-                ))}
+                {visibleCueCards.length === 0 ? (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-center text-xs text-emerald-800">
+                    <p className="font-semibold">
+                      {isEn ? "All cards in this filter are completed!" : "当前筛选下的题卡已全部练完！"}
+                    </p>
+                    <button
+                      onClick={() => setOnlyUnmasteredCue(false)}
+                      className="mt-2 rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                    >
+                      {isEn ? "Show All Cards" : "显示全部已练题卡"}
+                    </button>
+                  </div>
+                ) : (
+                  visibleCueCards.map((card, idx) => {
+                    const isDone = cueMasteredSet.has(card.id);
+                    return (
+                      <button
+                        key={card.id}
+                        onClick={() => selectCueCard(card.id)}
+                        className={`w-60 shrink-0 rounded-xl border p-3 text-left transition lg:w-full ${
+                          card.id === currentCue.id
+                            ? "border-indigo-500 bg-white shadow-sm ring-1 ring-indigo-100"
+                            : isDone
+                            ? "border-emerald-200 bg-emerald-50/40 hover:bg-white"
+                            : "border-gray-200 bg-white/80 hover:bg-white"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
+                            {card.unitBadge}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            {isDone && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                <Check className="h-2.5 w-2.5" />
+                                {isEn ? "Done" : "已练"}
+                              </span>
+                            )}
+                            <span className="font-mono text-[10px] text-gray-400">#{idx + 1}</span>
+                          </div>
+                        </div>
+                        <div className="mt-1.5 text-xs font-semibold text-gray-900">
+                          {isEn ? card.titleEn : card.title}
+                        </div>
+                        <div className="mt-1 text-[11px] text-gray-500">
+                          {isEn
+                            ? `Prep ${card.prepSeconds}s · Speak ${card.speakTargetSeconds}s`
+                            : `构思 ${card.prepSeconds}秒 · 建议讲 ${card.speakTargetSeconds}秒`}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
               </div>
             </aside>
 
@@ -1909,9 +2212,9 @@ export default function SpeakingPage() {
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-sky-700">③ 检测过关（5 句打卡）</div>
+                    <div className="font-semibold text-sky-700">③ 检测过关（5 句达标）</div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      点「3. 检测匹配度」，系统会标出疑似漏读词，达到 <strong>70%</strong> 即过关；每天练完 <strong>5 句</strong>即可完成今日口语打卡。
+                      点「3. 检测匹配度」，系统会标出疑似漏读词，达到 <strong>70%</strong> 即过关；当天练完 <strong>5 句</strong>即可点亮本项「已达标」。
                     </p>
                   </div>
                 </div>
@@ -1919,7 +2222,8 @@ export default function SpeakingPage() {
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                   <span>
                     <strong>今日最低打卡要求：</strong>
-                    累计完成 <strong>{TARGET_SHADOWING_LINES} 句</strong>不同句子的跟读检测（若导入的听力对话不足 {TARGET_SHADOWING_LINES} 句，则完成该组全部句子），每句匹配度达 <strong>70% 及以上</strong>（当前网络若无法自动转文字，录完原声后点检测也计为达标）。三项模式<strong>任选其一</strong>达标即完成今日口语打卡。
+                    累计完成 <strong>{TARGET_SHADOWING_LINES} 句</strong>不同句子的跟读检测（若导入的听力对话不足 {TARGET_SHADOWING_LINES} 句，则完成该组全部句子），每句匹配度达 <strong>70% 及以上</strong>（当前网络若无法自动转文字，录完原声后点检测也计为达标），即可点亮本项「已达标」。
+                    <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
                   </span>
                 </div>
               </div>
@@ -1944,41 +2248,84 @@ export default function SpeakingPage() {
               </button>
             </div>
           ) : (
-            /* Grade Filter & Randomizer Bar for Built-in Shadowing Bank */
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {track === "pep9" ? (
-                  JUNIOR_GRADE_OPTIONS.map((g) => (
+            /* Overall Shadowing Mastery Progress Bar + Grade Filter */
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-gray-900">
+                      {isEn
+                        ? `Overall Shadowing Progress: ${shadowDoneCount} / ${shadowTotalCount} (${shadowPct}%)`
+                        : `影子跟读总进度：已练 ${shadowDoneCount} / ${shadowTotalCount} 句（剩余 ${Math.max(0, shadowTotalCount - shadowDoneCount)} 句 · ${shadowPct}%）`}
+                    </span>
+                    {track === "pep9" && shadowGradeFilter !== "all" && (
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                        {isEn
+                          ? `Filtered: ${filteredShadowDoneCount}/${shadowingList.length}`
+                          : `当前年级：${filteredShadowDoneCount}/${shadowingList.length} 句`}
+                      </span>
+                    )}
+                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                      {user?.id ? (isEn ? "Cloud Synced" : "账号云端已同步") : isEn ? "Saved Locally" : "本地保存"}
+                    </span>
+                  </div>
+                  {filteredShadowDoneCount < shadowingList.length && (
                     <button
-                      key={g.id}
-                      onClick={() => setShadowGradeFilter(g.id)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                        shadowGradeFilter === g.id
-                          ? "bg-indigo-600 text-white shadow-sm"
-                          : "bg-white text-gray-600 hover:bg-gray-100"
-                      }`}
+                      onClick={jumpToNextUnmasteredShadow}
+                      className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50"
                     >
-                      {isEn ? g.labelEn : g.labelZh}
+                      {isEn ? "Next Unpracticed →" : "跳到下一未练句 →"}
                     </button>
-                  ))
-                ) : (
-                  <span className="text-xs font-semibold text-violet-700">
-                    {isEn ? `IELTS Band 7+ Pack (${shadowingList.length} sentences)` : `雅思 Band 7+ 地道句库（共 ${shadowingList.length} 句）`}
-                  </span>
-                )}
+                  )}
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    style={{ width: `${shadowPct}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 text-[11px] text-gray-500">
+                  {isEn
+                    ? "Progress is saved per sentence ID for your account — future additions won't reset completed sentences."
+                    : "进度按句子独立编号永久绑定当前账号保存，后续新增句库不会影响已学记录。"}
+                </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-500">
-                  {isEn ? `Total: ${shadowingList.length}` : `当前句库共 ${shadowingList.length} 句`}
-                </span>
-                <button
-                  onClick={pickRandomShadow}
-                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
-                >
-                  <Shuffle className="h-3.5 w-3.5" />
-                  {isEn ? "Random" : "随机换一句"}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {track === "pep9" ? (
+                    JUNIOR_GRADE_OPTIONS.map((g) => (
+                      <button
+                        key={g.id}
+                        onClick={() => setShadowGradeFilter(g.id)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                          shadowGradeFilter === g.id
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "bg-white text-gray-600 hover:bg-gray-100"
+                        }`}
+                      >
+                        {isEn ? g.labelEn : g.labelZh}
+                      </button>
+                    ))
+                  ) : (
+                    <span className="text-xs font-semibold text-violet-700">
+                      {isEn ? `IELTS Band 7+ Pack (${shadowingList.length} sentences)` : `雅思 Band 7+ 地道句库（共 ${shadowingList.length} 句）`}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-gray-500">
+                    {isEn ? `Total: ${shadowingList.length}` : `当前句库共 ${shadowingList.length} 句`}
+                  </span>
+                  <button
+                    onClick={pickRandomShadow}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    {isEn ? "Random" : "随机换一句"}
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -1992,10 +2339,16 @@ export default function SpeakingPage() {
                 <span className="text-xs font-medium text-gray-500">
                   {shadowIdx + 1} / {shadowingList.length}
                 </span>
-                {shadowPassedIds.includes(currentShadow.id) && (
+                {(shadowPassedIds.includes(currentShadow.id) || shadowMasteredSet.has(currentShadow.id)) && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                     <Check className="h-3 w-3" />
-                    {isEn ? "Passed" : "已达标"}
+                    {shadowPassedIds.includes(currentShadow.id)
+                      ? isEn
+                        ? "Passed Today"
+                        : "本次已达标"
+                      : isEn
+                      ? "Practiced"
+                      : "已练过"}
                   </span>
                 )}
               </div>

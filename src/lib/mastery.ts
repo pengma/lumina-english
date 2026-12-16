@@ -1,6 +1,12 @@
 import type { LearningStage } from "@/types/learning";
 
-export type MasteryModule = "vocab" | "grammar" | "reading" | "listening";
+export type MasteryModule =
+  | "vocab"
+  | "grammar"
+  | "reading"
+  | "listening"
+  | "speaking_cue"
+  | "speaking_shadow";
 
 export interface ModulePracticePrefs {
   dailyTarget: number;

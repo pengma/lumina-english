@@ -1334,7 +1334,12 @@ export async function fetchListeningPoolForPractice(params: {
   }
 }
 
-export type CloudMasteryModule = "grammar" | "reading" | "listening";
+export type CloudMasteryModule =
+  | "grammar"
+  | "reading"
+  | "listening"
+  | "speaking_cue"
+  | "speaking_shadow";
 
 export async function fetchCloudVocabMasteredIds(
   userId: string,
