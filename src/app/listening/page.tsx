@@ -281,6 +281,7 @@ export default function ListeningPage() {
     if (examMode) {
       setRate(1.0);
       setShowZh(false);
+      setDictationStep((prev) => (prev === 1 ? 2 : prev));
     }
   }, [examMode]);
 
@@ -618,7 +619,7 @@ export default function ListeningPage() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
       if (e.code === "Space" && !e.repeat) {
         e.preventDefault();
         if (activeLineId !== null) {
@@ -686,7 +687,7 @@ export default function ListeningPage() {
     stopAudio();
     setInputs({});
     setVerified(false);
-    setDictationStep(1);
+    setDictationStep(examMode ? 2 : 1);
     setExamPlayedOnce(false);
     setShowZh(false);
     setTranslating(false);
@@ -1699,17 +1700,36 @@ export default function ListeningPage() {
 
       {/* Mobile Sticky Bottom Control Bar */}
       <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 border-t border-gray-200 bg-white/95 px-4 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
-        <button
-          onClick={() => {
-            if (activeLineId !== null) stopAudio();
-            else if (activeTab === "dictation") playAllDictation();
-            else playAllSection1();
-          }}
-          className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gray-900 text-xs font-semibold text-white"
-        >
-          <Play className="h-4 w-4" />
-          {activeLineId !== null ? (isEn ? "Stop" : "停止播放") : isEn ? "Play Audio" : "播放听力"}
-        </button>
+        {(() => {
+          const mobilePlayLocked =
+            activeLineId === null &&
+            ((activeTab === "dictation" && examMode && examPlayedOnce && !verified) ||
+              (activeTab === "section1" && examMode && s1PlayedOnce && !s1Verified));
+          return (
+            <button
+              onClick={() => {
+                if (activeLineId !== null) stopAudio();
+                else if (activeTab === "dictation") playAllDictation();
+                else playAllSection1();
+              }}
+              disabled={mobilePlayLocked}
+              className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gray-900 text-xs font-semibold text-white disabled:opacity-40"
+            >
+              <Play className="h-4 w-4" />
+              {activeLineId !== null
+                ? isEn
+                  ? "Stop"
+                  : "停止播放"
+                : mobilePlayLocked
+                ? isEn
+                  ? "Played Once"
+                  : "已播 1 遍"
+                : isEn
+                ? "Play Audio"
+                : "播放听力"}
+            </button>
+          );
+        })()}
 
         {activeTab === "dictation" && dictationStep === 2 && !verified && (
           <button

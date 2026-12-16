@@ -4,9 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BookmarkPlus,
+  BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  HelpCircle,
   Lightbulb,
   Loader2,
   Mic,
@@ -14,6 +18,7 @@ import {
   Play,
   RotateCcw,
   Send,
+  Shuffle,
   Sparkles,
   Square,
   Volume2,
@@ -23,6 +28,7 @@ import {
   SHADOWING_SENTENCES,
   SPEAKING_CUE_CARDS,
   SPEAKING_PART1_TOPICS,
+  type JuniorGradeTag,
   type OralTrack,
   type ShadowingSentence,
 } from "@/data/speaking-ielts";
@@ -37,6 +43,7 @@ import { speakEnglish, stopSpeaking, type EnglishAccent } from "@/lib/speech";
 import { useLearning } from "@/context/LearningContext";
 
 type LabTab = "part1" | "part2" | "shadowing";
+type JuniorFilter = "all" | "g7" | "g8" | "g9";
 
 interface SpeakingFeedback {
   clarity: string;
@@ -62,6 +69,13 @@ interface ChatMessage {
 const TARGET_CONVERSATION_TURNS = 4;
 const TARGET_SHADOWING_LINES = 5;
 
+const JUNIOR_GRADE_OPTIONS: { id: JuniorFilter; labelZh: string; labelEn: string }[] = [
+  { id: "all", labelZh: "全部初中", labelEn: "All Junior" },
+  { id: "g7", labelZh: "七年级", labelEn: "Grade 7" },
+  { id: "g8", labelZh: "八年级", labelEn: "Grade 8" },
+  { id: "g9", labelZh: "九年级/中考", labelEn: "Grade 9" },
+];
+
 export default function SpeakingPage() {
   const {
     user,
@@ -79,6 +93,11 @@ export default function SpeakingPage() {
   const [activeTab, setActiveTab] = useState<LabTab>("part1");
   const [accent, setAccent] = useState<EnglishAccent>(stage === "ielts" ? "en-GB" : "en-US");
 
+  // Beginner-friendly guide panels (default expanded so kids & parents immediately understand)
+  const [showPart1Guide, setShowPart1Guide] = useState(true);
+  const [showPart2Guide, setShowPart2Guide] = useState(true);
+  const [showShadowGuide, setShowShadowGuide] = useState(true);
+
   // Sync default track & accent when global stage changes
   useEffect(() => {
     const nextTrack: OralTrack = stage === "ielts" ? "ielts" : "pep9";
@@ -90,6 +109,20 @@ export default function SpeakingPage() {
   const [validTurns, setValidTurns] = useState(0);
   const [part2Completed, setPart2Completed] = useState(false);
   const [shadowPassedIds, setShadowPassedIds] = useState<string[]>([]);
+
+  // Track all created blob URLs so we revoke them cleanly on unmount (no memory leaks)
+  const createdBlobUrlsRef = useRef<Set<string>>(new Set());
+  const registerBlobUrl = useCallback((url: string) => {
+    createdBlobUrlsRef.current.add(url);
+    return url;
+  }, []);
+  const revokeBlobUrl = useCallback((url: string | null | undefined) => {
+    if (!url) return;
+    if (createdBlobUrlsRef.current.has(url)) {
+      URL.revokeObjectURL(url);
+      createdBlobUrlsRef.current.delete(url);
+    }
+  }, []);
 
   // --- Tab 1: Part 1 / Scenario Chat ---
   const trackPart1Topics = useMemo(
@@ -112,10 +145,17 @@ export default function SpeakingPage() {
   const [activeModel, setActiveModel] = useState<string | null>(null);
 
   // --- Tab 2: Part 2 & 3 Cue Cards ---
-  const trackCueCards = useMemo(
-    () => SPEAKING_CUE_CARDS.filter((c) => c.track === track),
-    [track]
-  );
+  const [cueGradeFilter, setCueGradeFilter] = useState<JuniorFilter>("all");
+  const trackCueCards = useMemo(() => {
+    return SPEAKING_CUE_CARDS.filter((c) => {
+      if (c.track !== track) return false;
+      if (track === "pep9" && cueGradeFilter !== "all") {
+        return c.gradeTag === (cueGradeFilter as JuniorGradeTag);
+      }
+      return true;
+    });
+  }, [track, cueGradeFilter]);
+
   const [cueCardId, setCueCardId] = useState<string>(SPEAKING_CUE_CARDS[0].id);
   const currentCue =
     trackCueCards.find((c) => c.id === cueCardId) ?? trackCueCards[0] ?? SPEAKING_CUE_CARDS[0];
@@ -132,18 +172,22 @@ export default function SpeakingPage() {
     fillerCount: number;
   } | null>(null);
   const [part2Submitting, setPart2Submitting] = useState(false);
+  const [part2Error, setPart2Error] = useState<string | null>(null);
   const [part3Idx, setPart3Idx] = useState(0);
   const [part3Input, setPart3Input] = useState("");
   const [part3Reply, setPart3Reply] = useState<{ reply: string; feedback?: SpeakingFeedback } | null>(null);
   const [part3Sending, setPart3Sending] = useState(false);
+  const [part3Error, setPart3Error] = useState<string | null>(null);
 
   // --- Tab 3: Shadowing ---
+  const [shadowGradeFilter, setShadowGradeFilter] = useState<JuniorFilter>("all");
   const [handoff, setHandoff] = useState<ShadowingHandoffPayload | null>(null);
   const shadowingList: ShadowingSentence[] = useMemo(() => {
     if (handoff && handoff.lines.length > 0) {
       return handoff.lines.map((l, idx) => ({
         id: `handoff-${idx}`,
         track,
+        gradeTag: track === "ielts" ? "ielts" : "g9",
         unitBadge: isEn ? `Listening Import · ${l.speaker}` : `精听联动 · ${l.speaker}`,
         sentence: l.text,
         zh: l.zh || "",
@@ -151,8 +195,14 @@ export default function SpeakingPage() {
         tipEn: "Listen to the stress and pauses first, then record and compare.",
       }));
     }
-    return SHADOWING_SENTENCES.filter((s) => s.track === track);
-  }, [handoff, track, isEn]);
+    return SHADOWING_SENTENCES.filter((s) => {
+      if (s.track !== track) return false;
+      if (track === "pep9" && shadowGradeFilter !== "all") {
+        return s.gradeTag === (shadowGradeFilter as JuniorGradeTag);
+      }
+      return true;
+    });
+  }, [handoff, track, shadowGradeFilter, isEn]);
 
   const [shadowIdx, setShadowIdx] = useState(0);
   const [shadowRate, setShadowRate] = useState(0.92);
@@ -164,6 +214,7 @@ export default function SpeakingPage() {
     totalCount: number;
     missedWords: string[];
     wpm: number;
+    audioOnlyFallback?: boolean;
   } | null>(null);
 
   // --- Shared Audio Recorder + Speech Recognition ---
@@ -182,6 +233,10 @@ export default function SpeakingPage() {
   const speakActiveRef = useRef(false);
   const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const isFreeModeRef = useRef(isFreeMode);
+  isFreeModeRef.current = isFreeMode;
+  const handoffRef = useRef(handoff);
+  handoffRef.current = handoff;
 
   // Check URL query & Listening handoff on mount
   useEffect(() => {
@@ -199,14 +254,15 @@ export default function SpeakingPage() {
     }
   }, []);
 
-  // Reset selected topic/cue/shadow index when track changes
+  // Reset track-scoped selections ONLY when `track` actually changes (not on free-mode or handoff toggles!)
   useEffect(() => {
     const firstTopic = SPEAKING_PART1_TOPICS.find((t) => t.track === track);
-    if (firstTopic && !isFreeMode) {
+    if (firstTopic && !isFreeModeRef.current) {
       setScenarioId(firstTopic.id);
       setMessages([{ role: "ai", text: firstTopic.opening }]);
       setIdeaKeywords(firstTopic.ideaKeywords);
     }
+    setCueGradeFilter("all");
     const firstCue = SPEAKING_CUE_CARDS.find((c) => c.track === track);
     if (firstCue) {
       setCueCardId(firstCue.id);
@@ -214,20 +270,64 @@ export default function SpeakingPage() {
       setPrepLeft(firstCue.prepSeconds);
       setSpeakElapsed(0);
       setPart2Feedback(null);
+      setPart2Error(null);
       setPart2Transcript("");
-      setPart2AudioUrl(null);
+      setPart2AudioUrl((prev) => {
+        revokeBlobUrl(prev);
+        return null;
+      });
       setPart3Idx(0);
       setPart3Reply(null);
+      setPart3Error(null);
     }
-    if (!handoff) {
+    setShadowGradeFilter("all");
+    if (!handoffRef.current) {
       setShadowIdx(0);
       setShadowSpoken("");
-      setShadowAudioUrl(null);
+      setShadowAudioUrl((prev) => {
+        revokeBlobUrl(prev);
+        return null;
+      });
       setShadowResult(null);
     }
-  }, [track, isFreeMode, handoff]);
+  }, [track, revokeBlobUrl]);
 
-  // Prep & Speaking timers for Part 2
+  // Keep selected cue card in sync when grade filter changes
+  useEffect(() => {
+    if (trackCueCards.length > 0 && !trackCueCards.some((c) => c.id === cueCardId)) {
+      const next = trackCueCards[0];
+      setCueCardId(next.id);
+      setCuePhase("idle");
+      setPrepLeft(next.prepSeconds);
+      setSpeakElapsed(0);
+      setScratchpad("");
+      setPart2Transcript("");
+      setPart2AudioUrl((prev) => {
+        revokeBlobUrl(prev);
+        return null;
+      });
+      setPart2Feedback(null);
+      setPart2Fluency(null);
+      setPart2Error(null);
+      setPart3Idx(0);
+      setPart3Input("");
+      setPart3Reply(null);
+      setPart3Error(null);
+    }
+  }, [trackCueCards, cueCardId, revokeBlobUrl]);
+
+  // Keep shadowIdx valid when grade filter changes
+  useEffect(() => {
+    setShadowIdx(0);
+    setShadowSpoken("");
+    setShadowAudioUrl((prev) => {
+      revokeBlobUrl(prev);
+      return null;
+    });
+    setShadowResult(null);
+  }, [shadowGradeFilter, revokeBlobUrl]);
+
+  // Prep countdown timer for Part 2
   useEffect(() => {
     if (cuePhase !== "prep") return;
     if (prepLeft <= 0) {
@@ -239,11 +339,12 @@ export default function SpeakingPage() {
     return () => clearTimeout(t);
   }, [cuePhase, prepLeft]);
 
+  // Speaking timer for Part 2: only ticks while actively recording (prevents WPM inflation while editing text)
   useEffect(() => {
-    if (cuePhase !== "speaking") return;
+    if (cuePhase !== "speaking" || !(recording && recordingTarget === "part2")) return;
     const t = setInterval(() => setSpeakElapsed((s) => s + 1), 1000);
     return () => clearInterval(t);
-  }, [cuePhase]);
+  }, [cuePhase, recording, recordingTarget]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -284,12 +385,16 @@ export default function SpeakingPage() {
       mediaStreamRef.current = null;
     }
     setRecording(false);
+    setRecordingTarget(null);
   }, []);
 
   useEffect(() => {
+    const urls = createdBlobUrlsRef.current;
     return () => {
       stopReplySpeech();
       stopRecording();
+      urls.forEach((u) => URL.revokeObjectURL(u));
+      urls.clear();
     };
   }, [stopReplySpeech, stopRecording]);
 
@@ -339,6 +444,12 @@ export default function SpeakingPage() {
       stopReplySpeech();
       setMicHint("");
       setSpeakingStarted();
+      if (target === "shadow") {
+        setShadowResult(null);
+      }
+      if (target === "part2") {
+        setPart2Error(null);
+      }
       setRecordingTarget(target);
       recordStartRef.current = Date.now();
       recordedTranscriptRef.current = "";
@@ -357,10 +468,23 @@ export default function SpeakingPage() {
           recorder.onstop = () => {
             if (audioChunksRef.current.length === 0) return;
             const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
-            const url = URL.createObjectURL(blob);
-            if (target === "part1") setPendingAudioUrl(url);
-            else if (target === "part2") setPart2AudioUrl(url);
-            else if (target === "shadow") setShadowAudioUrl(url);
+            const url = registerBlobUrl(URL.createObjectURL(blob));
+            if (target === "part1") {
+              setPendingAudioUrl((prev) => {
+                revokeBlobUrl(prev);
+                return url;
+              });
+            } else if (target === "part2") {
+              setPart2AudioUrl((prev) => {
+                revokeBlobUrl(prev);
+                return url;
+              });
+            } else if (target === "shadow") {
+              setShadowAudioUrl((prev) => {
+                revokeBlobUrl(prev);
+                return url;
+              });
+            }
           };
           recorder.start();
         } catch {
@@ -424,7 +548,7 @@ export default function SpeakingPage() {
         );
       }
     },
-    [recording, stopRecording, stopReplySpeech, setSpeakingStarted, accent, isEn]
+    [recording, stopRecording, stopReplySpeech, setSpeakingStarted, accent, isEn, registerBlobUrl, revokeBlobUrl]
   );
 
   // Desktop Spacebar shortcut for quick recording toggle (when not typing in inputs)
@@ -432,16 +556,26 @@ export default function SpeakingPage() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== "Space" || e.repeat) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
       e.preventDefault();
-      const target =
-        activeTab === "part1" ? "part1" : activeTab === "part2" ? "part2" : "shadow";
-      if (recording) stopRecording();
-      else void startRecording(target);
+      if (recording) {
+        stopRecording();
+        return;
+      }
+      if (activeTab === "part2") {
+        if (cuePhase === "idle" || cuePhase === "prep") {
+          setCuePhase("speaking");
+          setSpeakElapsed(0);
+        }
+        void startRecording("part2");
+      } else {
+        const target = activeTab === "part1" ? "part1" : "shadow";
+        void startRecording(target);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeTab, recording, startRecording, stopRecording]);
+  }, [activeTab, cuePhase, recording, startRecording, stopRecording]);
 
   // Save expression to vocabulary book
   const isPhraseSaved = useCallback(
@@ -472,7 +606,10 @@ export default function SpeakingPage() {
     ]);
     setIdeaKeywords(["in my opinion", "for example", "because", "on the other hand"]);
     setInput("");
-    setPendingAudioUrl(null);
+    setPendingAudioUrl((prev) => {
+      revokeBlobUrl(prev);
+      return null;
+    });
   };
 
   const switchTopic = (id: string) => {
@@ -483,7 +620,10 @@ export default function SpeakingPage() {
     setMessages([{ role: "ai", text: next.opening }]);
     setIdeaKeywords(next.ideaKeywords);
     setInput("");
-    setPendingAudioUrl(null);
+    setPendingAudioUrl((prev) => {
+      revokeBlobUrl(prev);
+      return null;
+    });
   };
 
   const sendPart1Message = async () => {
@@ -543,7 +683,6 @@ export default function SpeakingPage() {
 
       setMessages((prev) => [...prev, { role: "ai", text: data.reply, feedback: data.feedback }]);
 
-      // Record metric & strict check-in threshold (>= 5 words counts as a valid turn)
       recordSpeakingMetric(
         {
           mode: "conversation",
@@ -594,12 +733,24 @@ export default function SpeakingPage() {
     setSpeakElapsed(0);
     setScratchpad("");
     setPart2Transcript("");
-    setPart2AudioUrl(null);
+    setPart2AudioUrl((prev) => {
+      revokeBlobUrl(prev);
+      return null;
+    });
     setPart2Feedback(null);
     setPart2Fluency(null);
+    setPart2Error(null);
     setPart3Idx(0);
     setPart3Input("");
     setPart3Reply(null);
+    setPart3Error(null);
+  };
+
+  const pickRandomCueCard = () => {
+    if (trackCueCards.length <= 1) return;
+    const pool = trackCueCards.filter((c) => c.id !== currentCue.id);
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    if (chosen) selectCueCard(chosen.id);
   };
 
   const submitPart2Speech = async () => {
@@ -607,9 +758,11 @@ export default function SpeakingPage() {
     if (!content || part2Submitting) return;
     if (recording) stopRecording();
 
-    const fluency = analyzeSpeechFluency(content, speakElapsed || pendingRecordSec || undefined);
+    const durationForWpm = pendingRecordSec >= 1.5 ? pendingRecordSec : speakElapsed || undefined;
+    const fluency = analyzeSpeechFluency(content, durationForWpm);
     setPart2Fluency(fluency);
     setPart2Submitting(true);
+    setPart2Error(null);
     setSpeakingStarted();
 
     try {
@@ -626,33 +779,46 @@ export default function SpeakingPage() {
         }),
       });
       const data = await res.json();
-      if (res.ok && data.feedback) {
-        setPart2Feedback(data.feedback);
-        setCuePhase("review");
-        if (data.mode === "live" && data.model) setActiveModel(data.model);
-        else if (data.mode === "demo") setActiveModel("__demo__");
-
-        recordSpeakingMetric(
-          {
-            mode: "part2",
-            track,
-            wordCount: fluency.wordCount,
-            wpm: fluency.wpm,
-            fillerCount: fluency.fillerCount,
-            fluency: data.feedback?.scores?.fluency,
-            lexical: data.feedback?.scores?.lexical,
-            grammar: data.feedback?.scores?.grammar,
-            overall: data.feedback?.scores?.overall,
-          },
-          user?.id
+      if (!res.ok || !data.feedback) {
+        setPart2Error(
+          data.error ||
+            (isEn
+              ? "Scoring failed. Please check your network or AI key and try again."
+              : "AI 评分暂时失败，请检查网络或密钥后重试。")
         );
-
-        if (fluency.wordCount >= 18) {
-          setPart2Completed(true);
-          setSpeakingDone(true);
-        }
-        if (data.reply) speak(data.reply);
+        return;
       }
+      setPart2Feedback(data.feedback);
+      setCuePhase("review");
+      if (data.mode === "live" && data.model) setActiveModel(data.model);
+      else if (data.mode === "demo") setActiveModel("__demo__");
+
+      recordSpeakingMetric(
+        {
+          mode: "part2",
+          track,
+          wordCount: fluency.wordCount,
+          wpm: fluency.wpm,
+          fillerCount: fluency.fillerCount,
+          fluency: data.feedback?.scores?.fluency,
+          lexical: data.feedback?.scores?.lexical,
+          grammar: data.feedback?.scores?.grammar,
+          overall: data.feedback?.scores?.overall,
+        },
+        user?.id
+      );
+
+      if (fluency.wordCount >= 18) {
+        setPart2Completed(true);
+        setSpeakingDone(true);
+      }
+      if (data.reply) speak(data.reply);
+    } catch {
+      setPart2Error(
+        isEn
+          ? "Network error while contacting AI Examiner. Please retry."
+          : "网络异常：暂时无法连接 AI 考官，请稍后重试。"
+      );
     } finally {
       setPart2Submitting(false);
     }
@@ -666,6 +832,7 @@ export default function SpeakingPage() {
     const q = currentCue.part3Questions[part3Idx] || currentCue.part3Questions[0];
     const fluency = analyzeSpeechFluency(content, pendingRecordSec || undefined);
     setPart3Sending(true);
+    setPart3Error(null);
     try {
       const res = await fetch("/api/ai/speaking", {
         method: "POST",
@@ -680,24 +847,32 @@ export default function SpeakingPage() {
         }),
       });
       const data = await res.json();
-      if (res.ok) {
-        setPart3Reply({ reply: data.reply, feedback: data.feedback });
-        recordSpeakingMetric(
-          {
-            mode: "part3",
-            track,
-            wordCount: fluency.wordCount,
-            wpm: fluency.wpm,
-            fillerCount: fluency.fillerCount,
-            fluency: data.feedback?.scores?.fluency,
-            lexical: data.feedback?.scores?.lexical,
-            grammar: data.feedback?.scores?.grammar,
-            overall: data.feedback?.scores?.overall,
-          },
-          user?.id
+      if (!res.ok) {
+        setPart3Error(
+          data.error || (isEn ? "Failed to submit follow-up answer." : "提交追问回答失败，请重试。")
         );
-        if (data.reply) speak(data.reply);
+        return;
       }
+      setPart3Reply({ reply: data.reply, feedback: data.feedback });
+      recordSpeakingMetric(
+        {
+          mode: "part3",
+          track,
+          wordCount: fluency.wordCount,
+          wpm: fluency.wpm,
+          fillerCount: fluency.fillerCount,
+          fluency: data.feedback?.scores?.fluency,
+          lexical: data.feedback?.scores?.lexical,
+          grammar: data.feedback?.scores?.grammar,
+          overall: data.feedback?.scores?.overall,
+        },
+        user?.id
+      );
+      if (data.reply) speak(data.reply);
+    } catch {
+      setPart3Error(
+        isEn ? "Network error while submitting answer." : "网络异常：提交追问回答失败，请稍后重试。"
+      );
     } finally {
       setPart3Sending(false);
     }
@@ -706,16 +881,38 @@ export default function SpeakingPage() {
   // --- Tab 3 actions (Shadowing) ---
   const currentShadow = shadowingList[Math.min(shadowIdx, Math.max(0, shadowingList.length - 1))];
 
+  const jumpToShadowIdx = (nextIdx: number) => {
+    stopReplySpeech();
+    if (recording) stopRecording();
+    setShadowIdx(nextIdx);
+    setShadowSpoken("");
+    setShadowAudioUrl((prev) => {
+      revokeBlobUrl(prev);
+      return null;
+    });
+    setShadowResult(null);
+  };
+
+  const pickRandomShadow = () => {
+    if (shadowingList.length <= 1) return;
+    let next = shadowIdx;
+    while (next === shadowIdx) {
+      next = Math.floor(Math.random() * shadowingList.length);
+    }
+    jumpToShadowIdx(next);
+  };
+
   const evaluateShadowing = () => {
     if (!currentShadow) return;
     if (recording) stopRecording();
     const spoken = shadowSpoken.trim();
     const fluency = analyzeSpeechFluency(spoken, pendingRecordSec || undefined);
+    const isAudioOnly = !spoken && Boolean(shadowAudioUrl);
     const match = spoken
       ? scoreShadowingMatch(currentShadow.sentence, spoken)
-      : { score: shadowAudioUrl ? 80 : 0, matchedCount: 0, totalCount: 0, missedWords: [] };
+      : { score: isAudioOnly ? 80 : 0, matchedCount: 0, totalCount: 0, missedWords: [] };
 
-    setShadowResult({ ...match, wpm: fluency.wpm });
+    setShadowResult({ ...match, wpm: fluency.wpm, audioOnlyFallback: isAudioOnly });
     setSpeakingStarted();
 
     recordSpeakingMetric(
@@ -764,7 +961,7 @@ export default function SpeakingPage() {
             {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
 
-          {/* Track Switcher: PEP Grade 9 vs IELTS */}
+          {/* Track Switcher: Junior High (G7-G9) vs IELTS */}
           <div className="inline-flex rounded-xl border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
             <button
               onClick={() => {
@@ -775,7 +972,7 @@ export default function SpeakingPage() {
                 track === "pep9" ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-800"
               }`}
             >
-              {isEn ? "PEP Grade 9" : "人教九年级（中考）"}
+              {isEn ? "Junior High (G7–G9)" : "初中全阶段（七–九年级）"}
             </button>
             <button
               onClick={() => {
@@ -871,6 +1068,68 @@ export default function SpeakingPage() {
 
       {/* ================= TAB 1: PART 1 / SCENARIO CHAT ================= */}
       {activeTab === "part1" && (
+        <div className="flex flex-1 flex-col gap-3">
+          {/* Kid-friendly Chinese Usage Guide + Check-in Requirement for Part 1 */}
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-xs text-emerald-950">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-emerald-800">
+                <HelpCircle className="h-4 w-4 shrink-0" />
+                <span>
+                  {isEn
+                    ? "How to Practice AI Conversation & Check-in Rule"
+                    : "怎么练「情景问答 · AI 对话」？（使用说明与今日打卡要求）"}
+                </span>
+              </div>
+              <button
+                onClick={() => setShowPart1Guide((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-emerald-700 hover:bg-white"
+              >
+                {showPart1Guide ? (
+                  <>
+                    <span>{isEn ? "Hide" : "收起说明"}</span>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <span>{isEn ? "Show Guide" : "展开说明"}</span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+            {showPart1Guide && (
+              <div className="mt-2.5 space-y-2">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-emerald-700">① 选话题或自定义</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      在左侧选教材/雅思话题，或在顶部输入任何想聊的主题开始自由英文对话。
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-emerald-700">② 开口录音或借灵感词</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      点左下角麦克风开口说（桌面可按空格键），卡壳时可点黄色「灵感词库」拼出完整英文句子再发送。
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-emerald-700">③ 看润色 + 存好词</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      每轮发送后，AI 会即时纠错、给地道升阶表达并追问，好短语可一键存入「我的生词本」。
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    <strong>今日最低打卡要求：</strong>
+                    完成 <strong>{TARGET_CONVERSATION_TURNS} 轮有效对话</strong>（每轮英文回答不少于 <strong>5 个单词</strong>）。情景问答、题卡陈述、影子跟读<strong>三选一</strong>，任一达标即完成今日口语打卡。
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
         <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm lg:grid lg:min-h-[640px] lg:grid-cols-[290px_1fr]">
           {/* Topic Picker */}
           <aside className="shrink-0 border-b border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4 lg:overflow-y-auto lg:border-r lg:border-b-0">
@@ -1080,7 +1339,6 @@ export default function SpeakingPage() {
 
             {/* Sticky Bottom Bar: Idea Bank + Recorder + Input */}
             <div className="sticky bottom-0 border-t border-gray-200 bg-[#f7f7f8] px-3.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
-              {/* Idea Bank Keywords (No direct auto-send cheating) */}
               {ideaKeywords.length > 0 && (
                 <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700">
@@ -1163,317 +1421,440 @@ export default function SpeakingPage() {
             </div>
           </section>
         </div>
+        </div>
       )}
 
       {/* ================= TAB 2: PART 2 & 3 CUE CARDS ================= */}
       {activeTab === "part2" && (
-        <div className="grid gap-4 lg:grid-cols-[290px_1fr]">
-          {/* Cue Card Selector */}
-          <aside className="rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
-            <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
-              {track === "pep9"
-                ? isEn
-                  ? "PEP Grade 9 Mini-Speech Cards"
-                  : "人教九年级 · 短文陈述题卡"
-                : isEn
-                ? "IELTS Part 2 Cue Cards"
-                : "雅思 Part 2 话题卡"}
-            </h2>
-            <div className="flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-2 lg:overflow-visible lg:pb-0">
-              {trackCueCards.map((card) => (
-                <button
-                  key={card.id}
-                  onClick={() => selectCueCard(card.id)}
-                  className={`w-60 shrink-0 rounded-xl border p-3 text-left transition lg:w-full ${
-                    card.id === currentCue.id
-                      ? "border-indigo-500 bg-white shadow-sm"
-                      : "border-gray-200 bg-white/75 hover:bg-white"
-                  }`}
-                >
-                  <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
-                    {card.unitBadge}
-                  </span>
-                  <div className="mt-1.5 text-xs font-semibold text-gray-900">
-                    {isEn ? card.titleEn : card.title}
-                  </div>
-                  <div className="mt-1 text-[11px] text-gray-500">
-                    {isEn
-                      ? `Prep ${card.prepSeconds}s · Speak ${card.speakTargetSeconds}s`
-                      : `构思 ${card.prepSeconds}秒 · 陈述 ${card.speakTargetSeconds}秒`}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </aside>
-
-          {/* Active Cue Card Studio */}
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
-                  {currentCue.unitBadge}
+        <div className="space-y-4">
+          {/* Kid-friendly Chinese Usage Guide for Cue Cards */}
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-950">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-indigo-800">
+                <HelpCircle className="h-4 w-4 shrink-0" />
+                <span>
+                  {isEn
+                    ? "How to Practice Cue Cards (4 Easy Steps)"
+                    : "怎么练「题卡陈述」？（给孩子的 4 步使用说明）"}
                 </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => speak(currentCue.prompt)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                    {isEn ? "Read Prompt" : "朗读题干"}
-                  </button>
-                  {cuePhase === "idle" && (
-                    <button
-                      onClick={() => {
-                        setPrepLeft(currentCue.prepSeconds);
-                        setCuePhase("prep");
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-                    >
-                      <Clock className="h-3.5 w-3.5" />
-                      {isEn ? "Start 60s Prep" : "开始 60 秒构思倒计时"}
-                    </button>
-                  )}
-                  {cuePhase === "prep" && (
-                    <button
-                      onClick={() => {
-                        setCuePhase("speaking");
-                        setSpeakElapsed(0);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                    >
-                      {isEn ? `Prep ${formatTimer(prepLeft)} · Speak Now →` : `构思中 ${formatTimer(prepLeft)} · 直接开讲 →`}
-                    </button>
-                  )}
-                  {cuePhase === "speaking" && (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-1.5 font-mono text-xs font-semibold text-rose-700">
-                      <Clock className="h-3.5 w-3.5" />
-                      {formatTimer(speakElapsed)} / {formatTimer(currentCue.speakTargetSeconds)}
-                    </span>
-                  )}
-                </div>
               </div>
-
-              <h2 className="font-serif text-lg font-bold text-gray-900">{currentCue.prompt}</h2>
-              <p className="mt-1 text-xs text-gray-500">
-                {isEn ? "You should say:" : "你的陈述应涵盖以下要点："}
-              </p>
-              <ul className="mt-2.5 space-y-1.5 pl-4 text-sm text-gray-700">
-                {currentCue.bullets.map((b, i) => (
-                  <li key={i} className="list-disc">
-                    {b}
-                  </li>
-                ))}
-              </ul>
-
-              {/* Idea Bank Keywords */}
-              <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-3">
-                <span className="text-[11px] font-semibold text-amber-700">
-                  {isEn ? "Key Phrases:" : "可用加分短语："}
-                </span>
-                {currentCue.ideaKeywords.map((kw, i) => (
-                  <button
-                    key={i}
-                    onClick={() =>
-                      setScratchpad((prev) => (prev.trim() ? `${prev.trim()} · ${kw}` : kw))
-                    }
-                    className="rounded-full border border-amber-200 bg-amber-50/50 px-2.5 py-0.5 text-[11px] text-amber-900 hover:bg-amber-100"
-                  >
-                    + {kw}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Scratchpad + Recording Area */}
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-                <label className="mb-1.5 block text-xs font-semibold text-gray-700">
-                  {isEn ? "Prep Scratchpad (Keywords Only)" : "60 秒构思草稿纸（只写关键词）"}
-                </label>
-                <textarea
-                  rows={5}
-                  value={scratchpad}
-                  onChange={(e) => setScratchpad(e.target.value)}
-                  placeholder={
-                    isEn
-                      ? "Jot 3–5 bullet keywords to structure your story..."
-                      : "快速写下 3-5 个英文关键词：When / Where / Feeling / Result..."
-                  }
-                  className="w-full rounded-xl border border-gray-200 bg-[#f7f7f8] p-3 text-sm outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="text-xs font-semibold text-gray-700">
-                    {isEn ? "Your Speech Recording & Transcript" : "你的陈述录音与文本"}
-                  </label>
-                  <button
-                    onClick={() => {
-                      if (cuePhase === "idle" || cuePhase === "prep") {
-                        setCuePhase("speaking");
-                        setSpeakElapsed(0);
-                      }
-                      void startRecording("part2");
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                      recording && recordingTarget === "part2"
-                        ? "animate-pulse bg-rose-600 text-white"
-                        : "bg-gray-900 text-white hover:bg-gray-800"
-                    }`}
-                  >
-                    {recording && recordingTarget === "part2" ? (
-                      <>
-                        <MicOff className="h-3.5 w-3.5" />
-                        {isEn ? "Stop Recording" : "结束录音"}
-                      </>
-                    ) : (
-                      <>
-                        <Mic className="h-3.5 w-3.5" />
-                        {isEn ? "Record Speech" : "开始录音陈述"}
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <textarea
-                  rows={4}
-                  value={part2Transcript}
-                  onChange={(e) => setPart2Transcript(e.target.value)}
-                  placeholder={
-                    isEn
-                      ? "Your spoken English will appear here (or type/edit manually)..."
-                      : "录音转写文本会显示在这里（若网络未转写，可直接输入你的陈述内容）..."
-                  }
-                  className="w-full rounded-xl border border-gray-200 p-3 text-sm outline-none focus:border-indigo-500"
-                />
-
-                {part2AudioUrl && (
-                  <audio controls src={part2AudioUrl} className="mt-2 h-9 w-full" />
+              <button
+                onClick={() => setShowPart2Guide((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-white"
+              >
+                {showPart2Guide ? (
+                  <>
+                    <span>{isEn ? "Hide" : "收起说明"}</span>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <span>{isEn ? "Show Guide" : "展开说明"}</span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </>
                 )}
-
-                <button
-                  onClick={() => void submitPart2Speech()}
-                  disabled={!part2Transcript.trim() || part2Submitting}
-                  className="mt-2.5 w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
-                >
-                  {part2Submitting
-                    ? isEn
-                      ? "Scoring your speech..."
-                      : "AI 考官评分中..."
-                    : isEn
-                    ? "Submit Speech for Band Score & Feedback"
-                    : "提交陈述 · 获取三维评分与 Part 3 追问"}
-                </button>
-              </div>
+              </button>
             </div>
-
-            {/* Part 2 Score Report + Part 3 Follow-up */}
-            {part2Feedback && (
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-indigo-900">
-                      {isEn ? "AI Examiner Evaluation" : "AI 考官三维评估报告"}
-                    </h3>
-                    {part2Fluency && (
-                      <span className="rounded-full bg-white px-3 py-1 font-mono text-xs text-gray-700">
-                        {part2Fluency.wordCount} words · {part2Fluency.wpm} WPM · {part2Fluency.fillerCount} fillers
-                      </span>
-                    )}
-                  </div>
-
-                  {part2Feedback.scores && (
-                    <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                      {[
-                        { label: isEn ? "Overall" : "综合参考", val: part2Feedback.scores.overall },
-                        { label: isEn ? "Fluency" : "流利度", val: part2Feedback.scores.fluency },
-                        { label: isEn ? "Lexical" : "词汇丰富度", val: part2Feedback.scores.lexical },
-                        { label: isEn ? "Grammar" : "语法准确度", val: part2Feedback.scores.grammar },
-                      ].map((s) => (
-                        <div key={s.label} className="rounded-xl border border-indigo-100 bg-white p-3 text-center">
-                          <div className="text-[11px] text-gray-500">{s.label}</div>
-                          <div className="mt-0.5 font-mono text-lg font-bold text-indigo-700">{s.val.toFixed(1)}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <p className="text-sm leading-relaxed text-gray-800">{part2Feedback.tip}</p>
-                  <div className="mt-3 rounded-xl bg-white p-3 font-serif text-sm text-gray-900">
-                    <span className="font-sans text-xs font-semibold text-gray-400">
-                      {isEn ? "High-Score Model Sentence: " : "高分示范句："}
-                    </span>
-                    {part2Feedback.upgradedExpression}
-                  </div>
-                </div>
-
-                {/* Part 3 Deep Discussion */}
-                <div className="rounded-2xl border border-violet-200 bg-white p-5 shadow-sm">
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-semibold text-violet-700">
-                      {isEn ? `Part 3 Deep Follow-up (${part3Idx + 1}/${currentCue.part3Questions.length})` : `Part 3 深度追问（${part3Idx + 1}/${currentCue.part3Questions.length}）`}
-                    </span>
-                    <div className="flex gap-1.5">
-                      <button
-                        onClick={() => speak(currentCue.part3Questions[part3Idx])}
-                        className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50"
-                      >
-                        <Volume2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        onClick={() => {
-                          setPart3Idx((i) => (i + 1) % currentCue.part3Questions.length);
-                          setPart3Input("");
-                          setPart3Reply(null);
-                        }}
-                        className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
-                      >
-                        {isEn ? "Next Q" : "换一题"}
-                      </button>
-                    </div>
-                  </div>
-                  <p className="mb-3 font-serif text-base font-semibold text-gray-900">
-                    {currentCue.part3Questions[part3Idx]}
+            {showPart2Guide && (
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                  <div className="font-semibold text-indigo-700">① 选一张题卡</div>
+                  <p className="mt-0.5 text-[11px] text-gray-600">
+                    在左侧按年级选题目（或点「随机抽一题」），看懂英文题干和 4 个要讲的小要点。
                   </p>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => void startRecording("part3")}
-                      className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${
-                        recording && recordingTarget === "part3"
-                          ? "border-rose-500 bg-rose-600 text-white"
-                          : "border-gray-200 bg-white text-gray-700"
-                      }`}
-                    >
-                      <Mic className="h-4 w-4" />
-                    </button>
-                    <input
-                      type="text"
-                      value={part3Input}
-                      onChange={(e) => setPart3Input(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && void submitPart3Answer()}
-                      placeholder={isEn ? "Answer the Part 3 question..." : "尝试用正反对比或因果论证回答追问..."}
-                      className="h-10 min-w-0 flex-1 rounded-xl border border-gray-200 px-3 text-sm outline-none focus:border-violet-500"
-                    />
-                    <button
-                      onClick={() => void submitPart3Answer()}
-                      disabled={!part3Input.trim() || part3Sending}
-                      className="h-10 rounded-xl bg-violet-600 px-4 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-40"
-                    >
-                      {part3Sending ? "..." : isEn ? "Reply" : "提交"}
-                    </button>
-                  </div>
-                  {part3Reply && (
-                    <div className="mt-3 rounded-xl border border-violet-100 bg-violet-50/50 p-3 text-xs text-gray-800">
-                      <p className="font-serif text-sm text-gray-900">{part3Reply.reply}</p>
-                      {part3Reply.feedback && (
-                        <p className="mt-1.5 text-violet-800">{part3Reply.feedback.tip}</p>
-                      )}
-                    </div>
-                  )}
+                </div>
+                <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                  <div className="font-semibold text-indigo-700">② 60 秒列关键词</div>
+                  <p className="mt-0.5 text-[11px] text-gray-600">
+                    点「开始 60 秒构思」，在左侧草稿纸上<strong>只记 3–5 个关键词</strong>（也可点黄色短语一键加入），不用写整篇文章。
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                  <div className="font-semibold text-indigo-700">③ 开口录音独白</div>
+                  <p className="mt-0.5 text-[11px] text-gray-600">
+                    点「开始录音陈述」，看着关键词连续用英文说 45–90 秒（像中考短文陈述/雅思 Part 2）。若未自动转字，也可手动补充。
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                  <div className="font-semibold text-indigo-700">④ AI 评分 + 追问</div>
+                  <p className="mt-0.5 text-[11px] text-gray-600">
+                    点「提交陈述」，AI 会给出<strong>流利度/词汇/语法</strong>三维打分与高分示范句，并解锁 3 道深度追问继续练。
+                  </p>
                 </div>
               </div>
             )}
+            {showPart2Guide && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span>
+                  <strong>今日最低打卡要求：</strong>
+                  提交 <strong>1 次题卡陈述</strong>并获得 AI 评分，陈述内容不少于 <strong>18 个英文单词</strong>。情景问答、题卡陈述、影子跟读<strong>三选一</strong>，任一达标即完成今日口语打卡。
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-[310px_1fr]">
+            {/* Cue Card Selector */}
+            <aside className="rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <h2 className="text-xs font-semibold text-gray-700">
+                  {track === "pep9"
+                    ? isEn
+                      ? `Junior Cue Cards (${trackCueCards.length})`
+                      : `初中题卡库（共 ${trackCueCards.length} 题）`
+                    : isEn
+                    ? `IELTS Cue Cards (${trackCueCards.length})`
+                    : `雅思 Part 2 题卡（共 ${trackCueCards.length} 题）`}
+                </h2>
+                <button
+                  onClick={pickRandomCueCard}
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                >
+                  <Shuffle className="h-3 w-3" />
+                  {isEn ? "Random" : "随机抽一题"}
+                </button>
+              </div>
+
+              {/* Grade Filter Pills for Junior High */}
+              {track === "pep9" && (
+                <div className="mb-3 flex flex-wrap gap-1">
+                  {JUNIOR_GRADE_OPTIONS.map((g) => (
+                    <button
+                      key={g.id}
+                      onClick={() => setCueGradeFilter(g.id)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                        cueGradeFilter === g.id
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : "bg-white text-gray-600 hover:bg-gray-100"
+                      }`}
+                    >
+                      {isEn ? g.labelEn : g.labelZh}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex gap-2 overflow-x-auto pb-1 lg:max-h-[560px] lg:block lg:space-y-2 lg:overflow-y-auto lg:pr-1 lg:pb-0">
+                {trackCueCards.map((card, idx) => (
+                  <button
+                    key={card.id}
+                    onClick={() => selectCueCard(card.id)}
+                    className={`w-60 shrink-0 rounded-xl border p-3 text-left transition lg:w-full ${
+                      card.id === currentCue.id
+                        ? "border-indigo-500 bg-white shadow-sm ring-1 ring-indigo-100"
+                        : "border-gray-200 bg-white/80 hover:bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
+                        {card.unitBadge}
+                      </span>
+                      <span className="font-mono text-[10px] text-gray-400">#{idx + 1}</span>
+                    </div>
+                    <div className="mt-1.5 text-xs font-semibold text-gray-900">
+                      {isEn ? card.titleEn : card.title}
+                    </div>
+                    <div className="mt-1 text-[11px] text-gray-500">
+                      {isEn
+                        ? `Prep ${card.prepSeconds}s · Speak ${card.speakTargetSeconds}s`
+                        : `构思 ${card.prepSeconds}秒 · 建议讲 ${card.speakTargetSeconds}秒`}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </aside>
+
+            {/* Active Cue Card Studio */}
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
+                    {currentCue.unitBadge}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => speak(currentCue.prompt)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      {isEn ? "Read Prompt" : "朗读题干"}
+                    </button>
+                    {cuePhase === "idle" && (
+                      <button
+                        onClick={() => {
+                          setPrepLeft(currentCue.prepSeconds);
+                          setCuePhase("prep");
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                      >
+                        <Clock className="h-3.5 w-3.5" />
+                        {isEn ? "Start 60s Prep" : "开始 60 秒构思倒计时"}
+                      </button>
+                    )}
+                    {cuePhase === "prep" && (
+                      <button
+                        onClick={() => {
+                          setCuePhase("speaking");
+                          setSpeakElapsed(0);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        {isEn
+                          ? `Prep ${formatTimer(prepLeft)} · Speak Now →`
+                          : `构思中 ${formatTimer(prepLeft)} · 直接开讲 →`}
+                      </button>
+                    )}
+                    {cuePhase === "speaking" && (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-1.5 font-mono text-xs font-semibold text-rose-700">
+                        <Clock className="h-3.5 w-3.5" />
+                        {formatTimer(speakElapsed)} / {formatTimer(currentCue.speakTargetSeconds)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <h2 className="font-serif text-lg font-bold text-gray-900">{currentCue.prompt}</h2>
+                {currentCue.promptZh && (
+                  <p className="mt-1 text-xs font-medium text-indigo-700/90">{currentCue.promptZh}</p>
+                )}
+                <p className="mt-2.5 text-xs text-gray-500">
+                  {isEn ? "You should say:" : "你的陈述应尽量涵盖以下 4 个要点："}
+                </p>
+                <ul className="mt-2 space-y-1.5 pl-4 text-sm text-gray-700">
+                  {currentCue.bullets.map((b, i) => (
+                    <li key={i} className="list-disc">
+                      {b}
+                    </li>
+                  ))}
+                </ul>
+
+                {/* Idea Bank Keywords */}
+                <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-3">
+                  <span className="text-[11px] font-semibold text-amber-700">
+                    {isEn ? "Key Phrases (click to add to notes):" : "可用加分短语（点击加入草稿纸）："}
+                  </span>
+                  {currentCue.ideaKeywords.map((kw, i) => (
+                    <button
+                      key={i}
+                      onClick={() =>
+                        setScratchpad((prev) => (prev.trim() ? `${prev.trim()} · ${kw}` : kw))
+                      }
+                      className="rounded-full border border-amber-200 bg-amber-50/50 px-2.5 py-0.5 text-[11px] text-amber-900 hover:bg-amber-100"
+                    >
+                      + {kw}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Scratchpad + Recording Area */}
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+                  <label className="mb-1.5 block text-xs font-semibold text-gray-700">
+                    {isEn ? "Prep Scratchpad (Keywords Only)" : "60 秒构思草稿纸（只写关键词）"}
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={scratchpad}
+                    onChange={(e) => setScratchpad(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? "Jot 3–5 bullet keywords to structure your story..."
+                        : "快速写下 3-5 个英文关键词：When / Where / Feeling / Result..."
+                    }
+                    className="w-full rounded-xl border border-gray-200 bg-[#f7f7f8] p-3 text-sm outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-semibold text-gray-700">
+                      {isEn ? "Your Speech Recording & Transcript" : "你的陈述录音与文本"}
+                    </label>
+                    <button
+                      onClick={() => {
+                        if (cuePhase === "idle" || cuePhase === "prep") {
+                          setCuePhase("speaking");
+                          setSpeakElapsed(0);
+                        }
+                        void startRecording("part2");
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        recording && recordingTarget === "part2"
+                          ? "animate-pulse bg-rose-600 text-white"
+                          : "bg-gray-900 text-white hover:bg-gray-800"
+                      }`}
+                    >
+                      {recording && recordingTarget === "part2" ? (
+                        <>
+                          <MicOff className="h-3.5 w-3.5" />
+                          {isEn ? "Stop Recording" : "结束录音"}
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="h-3.5 w-3.5" />
+                          {isEn ? "Record Speech" : "开始录音陈述"}
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <textarea
+                    rows={4}
+                    value={part2Transcript}
+                    onChange={(e) => setPart2Transcript(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? "Your spoken English will appear here (or type/edit manually)..."
+                        : "录音转写文本会显示在这里（若当前网络未自动转写，可直接输入你刚说的内容）..."
+                    }
+                    className="w-full rounded-xl border border-gray-200 p-3 text-sm outline-none focus:border-indigo-500"
+                  />
+
+                  {micHint && <p className="mt-1.5 text-[11px] text-amber-700">{micHint}</p>}
+
+                  {part2AudioUrl && (
+                    <audio controls src={part2AudioUrl} className="mt-2 h-9 w-full" />
+                  )}
+
+                  {part2Error && (
+                    <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                      {part2Error}
+                    </p>
+                  )}
+
+                  <button
+                    onClick={() => void submitPart2Speech()}
+                    disabled={!part2Transcript.trim() || part2Submitting}
+                    className="mt-2.5 w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                  >
+                    {part2Submitting
+                      ? isEn
+                        ? "Scoring your speech..."
+                        : "AI 考官评分中..."
+                      : isEn
+                      ? "Submit Speech for Band Score & Feedback"
+                      : "提交陈述 · 获取三维评分与 Part 3 追问"}
+                  </button>
+                </div>
+              </div>
+
+              {/* Part 2 Score Report + Part 3 Follow-up */}
+              {part2Feedback && (
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-indigo-900">
+                        {isEn ? "AI Examiner Evaluation" : "AI 考官三维评估报告"}
+                      </h3>
+                      {part2Fluency && (
+                        <span className="rounded-full bg-white px-3 py-1 font-mono text-xs text-gray-700">
+                          {part2Fluency.wordCount} words · {part2Fluency.wpm} WPM · {part2Fluency.fillerCount} fillers
+                        </span>
+                      )}
+                    </div>
+
+                    {part2Feedback.scores && (
+                      <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        {[
+                          { label: isEn ? "Overall" : "综合参考", val: part2Feedback.scores.overall },
+                          { label: isEn ? "Fluency" : "流利度", val: part2Feedback.scores.fluency },
+                          { label: isEn ? "Lexical" : "词汇丰富度", val: part2Feedback.scores.lexical },
+                          { label: isEn ? "Grammar" : "语法准确度", val: part2Feedback.scores.grammar },
+                        ].map((s) => (
+                          <div key={s.label} className="rounded-xl border border-indigo-100 bg-white p-3 text-center">
+                            <div className="text-[11px] text-gray-500">{s.label}</div>
+                            <div className="mt-0.5 font-mono text-lg font-bold text-indigo-700">{s.val.toFixed(1)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <p className="text-sm leading-relaxed text-gray-800">{part2Feedback.tip}</p>
+                    <div className="mt-3 rounded-xl bg-white p-3 font-serif text-sm text-gray-900">
+                      <span className="font-sans text-xs font-semibold text-gray-400">
+                        {isEn ? "High-Score Model Sentence: " : "高分示范句："}
+                      </span>
+                      {part2Feedback.upgradedExpression}
+                    </div>
+                  </div>
+
+                  {/* Part 3 Deep Discussion */}
+                  <div className="rounded-2xl border border-violet-200 bg-white p-5 shadow-sm">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-semibold text-violet-700">
+                        {isEn
+                          ? `Part 3 Deep Follow-up (${part3Idx + 1}/${currentCue.part3Questions.length})`
+                          : `Part 3 深度追问（${part3Idx + 1}/${currentCue.part3Questions.length}）`}
+                      </span>
+                      <div className="flex gap-1.5">
+                        <button
+                          onClick={() => speak(currentCue.part3Questions[part3Idx])}
+                          className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50"
+                        >
+                          <Volume2 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setPart3Idx((i) => (i + 1) % currentCue.part3Questions.length);
+                            setPart3Input("");
+                            setPart3Reply(null);
+                            setPart3Error(null);
+                          }}
+                          className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                        >
+                          {isEn ? "Next Q" : "换一题"}
+                        </button>
+                      </div>
+                    </div>
+                    <p className="mb-3 font-serif text-base font-semibold text-gray-900">
+                      {currentCue.part3Questions[part3Idx]}
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => void startRecording("part3")}
+                        className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${
+                          recording && recordingTarget === "part3"
+                            ? "border-rose-500 bg-rose-600 text-white"
+                            : "border-gray-200 bg-white text-gray-700"
+                        }`}
+                      >
+                        <Mic className="h-4 w-4" />
+                      </button>
+                      <input
+                        type="text"
+                        value={part3Input}
+                        onChange={(e) => setPart3Input(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && void submitPart3Answer()}
+                        placeholder={isEn ? "Answer the Part 3 question..." : "尝试用正反对比或因果论证回答追问..."}
+                        className="h-10 min-w-0 flex-1 rounded-xl border border-gray-200 px-3 text-sm outline-none focus:border-violet-500"
+                      />
+                      <button
+                        onClick={() => void submitPart3Answer()}
+                        disabled={!part3Input.trim() || part3Sending}
+                        className="h-10 rounded-xl bg-violet-600 px-4 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-40"
+                      >
+                        {part3Sending ? "..." : isEn ? "Reply" : "提交"}
+                      </button>
+                    </div>
+                    {part3Error && (
+                      <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                        {part3Error}
+                      </p>
+                    )}
+                    {part3Reply && (
+                      <div className="mt-3 rounded-xl border border-violet-100 bg-violet-50/50 p-3 text-xs text-gray-800">
+                        <p className="font-serif text-sm text-gray-900">{part3Reply.reply}</p>
+                        {part3Reply.feedback && (
+                          <p className="mt-1.5 text-violet-800">{part3Reply.feedback.tip}</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1481,7 +1862,71 @@ export default function SpeakingPage() {
       {/* ================= TAB 3: SHADOWING STUDIO ================= */}
       {activeTab === "shadowing" && currentShadow && (
         <div className="space-y-4">
-          {handoff && (
+          {/* Kid-friendly Chinese Usage Guide for Shadowing */}
+          <div className="rounded-2xl border border-sky-200 bg-sky-50/60 px-4 py-3 text-xs text-sky-950">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-sky-800">
+                <BookOpen className="h-4 w-4 shrink-0" />
+                <span>
+                  {isEn
+                    ? "What is Shadowing & How to Practice (3 Steps)"
+                    : "什么是「影子跟读」？怎么练最有效？（3 步使用说明）"}
+                </span>
+              </div>
+              <button
+                onClick={() => setShowShadowGuide((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-medium text-sky-700 hover:bg-white"
+              >
+                {showShadowGuide ? (
+                  <>
+                    <span>{isEn ? "Hide" : "收起说明"}</span>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <span>{isEn ? "Show Guide" : "展开说明"}</span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+            {showShadowGuide && (
+              <div className="mt-2.5 space-y-2">
+                <p className="text-[11px] leading-relaxed text-sky-900/90">
+                  <strong>影子跟读（Shadowing）</strong>就是像“影子”一样紧跟原声模仿发音、重音、连读和升降调，是同时提升<strong>英语口音</strong>和<strong>听力反应速度</strong>的黄金训练法。
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-sky-700">① 听原声 + 看连读提示</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      先点「1. 听原声示范」（不熟可点右上角切 <code className="rounded bg-gray-100 px-1">0.8x</code> 慢速），对照黄色提示听清哪里重读、哪里连读。
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-sky-700">② 录音模仿 + 回放对比</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      点「2. 录音跟读」大声模仿一遍，录完点击下方播放器<strong>听自己的原声</strong>，对比和示范音哪里不一样。
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
+                    <div className="font-semibold text-sky-700">③ 检测过关（5 句打卡）</div>
+                    <p className="mt-0.5 text-[11px] text-gray-600">
+                      点「3. 检测匹配度」，系统会标出疑似漏读词，达到 <strong>70%</strong> 即过关；每天练完 <strong>5 句</strong>即可完成今日口语打卡。
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    <strong>今日最低打卡要求：</strong>
+                    累计完成 <strong>{TARGET_SHADOWING_LINES} 句</strong>不同句子的跟读检测（若导入的听力对话不足 {TARGET_SHADOWING_LINES} 句，则完成该组全部句子），每句匹配度达 <strong>70% 及以上</strong>（当前网络若无法自动转文字，录完原声后点检测也计为达标）。三项模式<strong>任选其一</strong>达标即完成今日口语打卡。
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {handoff ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900">
               <span>
                 {isEn
@@ -1491,15 +1936,50 @@ export default function SpeakingPage() {
               <button
                 onClick={() => {
                   setHandoff(null);
-                  setShadowIdx(0);
-                  setShadowResult(null);
-                  setShadowSpoken("");
-                  setShadowAudioUrl(null);
+                  jumpToShadowIdx(0);
                 }}
                 className="rounded-lg border border-sky-300 bg-white px-2.5 py-1 font-medium text-sky-800 hover:bg-sky-100"
               >
                 {isEn ? "Back to Built-in Pack" : "切回内置跟读句库"}
               </button>
+            </div>
+          ) : (
+            /* Grade Filter & Randomizer Bar for Built-in Shadowing Bank */
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {track === "pep9" ? (
+                  JUNIOR_GRADE_OPTIONS.map((g) => (
+                    <button
+                      key={g.id}
+                      onClick={() => setShadowGradeFilter(g.id)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                        shadowGradeFilter === g.id
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : "bg-white text-gray-600 hover:bg-gray-100"
+                      }`}
+                    >
+                      {isEn ? g.labelEn : g.labelZh}
+                    </button>
+                  ))
+                ) : (
+                  <span className="text-xs font-semibold text-violet-700">
+                    {isEn ? `IELTS Band 7+ Pack (${shadowingList.length} sentences)` : `雅思 Band 7+ 地道句库（共 ${shadowingList.length} 句）`}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-gray-500">
+                  {isEn ? `Total: ${shadowingList.length}` : `当前句库共 ${shadowingList.length} 句`}
+                </span>
+                <button
+                  onClick={pickRandomShadow}
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                >
+                  <Shuffle className="h-3.5 w-3.5" />
+                  {isEn ? "Random" : "随机换一句"}
+                </button>
+              </div>
             </div>
           )}
 
@@ -1512,6 +1992,12 @@ export default function SpeakingPage() {
                 <span className="text-xs font-medium text-gray-500">
                   {shadowIdx + 1} / {shadowingList.length}
                 </span>
+                {shadowPassedIds.includes(currentShadow.id) && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    <Check className="h-3 w-3" />
+                    {isEn ? "Passed" : "已达标"}
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
@@ -1620,34 +2106,44 @@ export default function SpeakingPage() {
                     : "border-amber-200 bg-amber-50 text-amber-900"
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-                  <span>
+                {shadowResult.audioOnlyFallback ? (
+                  <div className="font-semibold">
                     {isEn
-                      ? `Match Score: ${shadowResult.score}% · ${shadowResult.wpm} WPM`
-                      : `跟读匹配度：${shadowResult.score}% · 语速 ${shadowResult.wpm} WPM`}
-                  </span>
-                  <span>
-                    {shadowResult.score >= 70
-                      ? isEn
-                        ? "✓ Passed!"
-                        : "✓ 本句达标！"
-                      : isEn
-                      ? "Aim for 70%+ — try once more!"
-                      : "达到 70% 即算过关，再跟读一遍试试！"}
-                  </span>
-                </div>
-                {shadowResult.missedWords.length > 0 && (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span>{isEn ? "Missed / unclear words:" : "疑似漏读或模糊词："}</span>
-                    {shadowResult.missedWords.slice(0, 8).map((w) => (
-                      <span
-                        key={w}
-                        className="rounded-md bg-white px-2 py-0.5 font-mono text-rose-700 ring-1 ring-rose-200"
-                      >
-                        {w}
-                      </span>
-                    ))}
+                      ? "✓ Voice recording completed! Online speech-to-text is unavailable on this network — replay your audio above to compare with the native voice. This sentence is marked passed."
+                      : "✓ 已完成原声跟读录音！当前网络暂不支持自动语音转文字，请点击上方播放器回放对比原声，本句已记为达标。"}
                   </div>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                      <span>
+                        {isEn
+                          ? `Match Score: ${shadowResult.score}% · ${shadowResult.wpm} WPM`
+                          : `跟读匹配度：${shadowResult.score}% · 语速 ${shadowResult.wpm} WPM`}
+                      </span>
+                      <span>
+                        {shadowResult.score >= 70
+                          ? isEn
+                            ? "✓ Passed!"
+                            : "✓ 本句达标！"
+                          : isEn
+                          ? "Aim for 70%+ — try once more!"
+                          : "达到 70% 即算过关，再跟读一遍试试！"}
+                      </span>
+                    </div>
+                    {shadowResult.missedWords.length > 0 && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span>{isEn ? "Missed / unclear words:" : "疑似漏读或模糊词："}</span>
+                        {shadowResult.missedWords.slice(0, 8).map((w) => (
+                          <span
+                            key={w}
+                            className="rounded-md bg-white px-2 py-0.5 font-mono text-rose-700 ring-1 ring-rose-200"
+                          >
+                            {w}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -1655,12 +2151,7 @@ export default function SpeakingPage() {
             {/* Sentence Navigation */}
             <div className="mt-5 flex items-center justify-between border-t border-gray-100 pt-4">
               <button
-                onClick={() => {
-                  setShadowIdx((i) => Math.max(0, i - 1));
-                  setShadowSpoken("");
-                  setShadowAudioUrl(null);
-                  setShadowResult(null);
-                }}
+                onClick={() => jumpToShadowIdx(Math.max(0, shadowIdx - 1))}
                 disabled={shadowIdx === 0}
                 className="rounded-lg border border-gray-200 px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
               >
@@ -1670,7 +2161,10 @@ export default function SpeakingPage() {
               <button
                 onClick={() => {
                   setShadowSpoken("");
-                  setShadowAudioUrl(null);
+                  setShadowAudioUrl((prev) => {
+                    revokeBlobUrl(prev);
+                    return null;
+                  });
                   setShadowResult(null);
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50"
@@ -1680,12 +2174,7 @@ export default function SpeakingPage() {
               </button>
 
               <button
-                onClick={() => {
-                  setShadowIdx((i) => Math.min(shadowingList.length - 1, i + 1));
-                  setShadowSpoken("");
-                  setShadowAudioUrl(null);
-                  setShadowResult(null);
-                }}
+                onClick={() => jumpToShadowIdx(Math.min(shadowingList.length - 1, shadowIdx + 1))}
                 disabled={shadowIdx >= shadowingList.length - 1}
                 className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
               >
