@@ -125,6 +125,176 @@ export function subscribeSpeechLoading(listener: (loading: boolean) => void): ()
   };
 }
 
+const LOCAL_TTS_PREF_KEY = "lumina_prefer_local_tts";
+let preferLocalVoiceCache: boolean | null = null;
+const preferLocalListeners = new Set<(enabled: boolean) => void>();
+
+export function getPreferLocalVoice(): boolean {
+  if (preferLocalVoiceCache !== null) return preferLocalVoiceCache;
+  if (typeof window === "undefined") return false;
+  try {
+    preferLocalVoiceCache = window.localStorage.getItem(LOCAL_TTS_PREF_KEY) === "1";
+  } catch {
+    preferLocalVoiceCache = false;
+  }
+  return preferLocalVoiceCache;
+}
+
+export function setPreferLocalVoice(enabled: boolean): void {
+  preferLocalVoiceCache = enabled;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(LOCAL_TTS_PREF_KEY, enabled ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  }
+  preferLocalListeners.forEach((listener) => {
+    try {
+      listener(enabled);
+    } catch {
+      // ignore
+    }
+  });
+}
+
+export function subscribePreferLocalVoice(listener: (enabled: boolean) => void): () => void {
+  preferLocalListeners.add(listener);
+  listener(getPreferLocalVoice());
+  return () => {
+    preferLocalListeners.delete(listener);
+  };
+}
+
+// IndexedDB 持久化音频缓存：听过或预取过的音频刷新页面不丢失，二次播放 0 流量秒开
+const IDB_NAME = "lumina_tts_cache_v1";
+const IDB_STORE = "audio";
+const IDB_MAX_ENTRIES = 320;
+const IDB_TTL_STUDIO_MS = 30 * 24 * 60 * 60 * 1000;
+const IDB_TTL_FALLBACK_MS = 6 * 60 * 60 * 1000;
+let idbOpenPromise: Promise<IDBDatabase | null> | null = null;
+
+interface PersistedAudioRecord {
+  key: string;
+  blob: Blob;
+  provider: string;
+  updatedAt: number;
+  expiresAt: number;
+}
+
+function openTtsDb(): Promise<IDBDatabase | null> {
+  if (typeof window === "undefined" || typeof indexedDB === "undefined") {
+    return Promise.resolve(null);
+  }
+  if (idbOpenPromise) return idbOpenPromise;
+  idbOpenPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          const store = db.createObjectStore(IDB_STORE, { keyPath: "key" });
+          store.createIndex("updatedAt", "updatedAt", { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return idbOpenPromise;
+}
+
+async function idbGetAudio(key: string): Promise<{ blob: Blob; provider: string } | null> {
+  const db = await openTtsDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(key);
+      req.onsuccess = () => {
+        const rec = req.result as PersistedAudioRecord | undefined;
+        if (!rec || !rec.blob || rec.blob.size < 400) {
+          resolve(null);
+          return;
+        }
+        if (rec.expiresAt && Date.now() > rec.expiresAt) {
+          try {
+            const delTx = db.transaction(IDB_STORE, "readwrite");
+            delTx.objectStore(IDB_STORE).delete(key);
+          } catch {
+            // ignore
+          }
+          resolve(null);
+          return;
+        }
+        resolve({ blob: rec.blob, provider: rec.provider || "" });
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbSetAudio(key: string, blob: Blob, provider: string): Promise<void> {
+  if (blob.size < 400) return;
+  const db = await openTtsDb();
+  if (!db) return;
+  const isStudio = STUDIO_TTS_PROVIDERS.has(provider) || provider === "tencent-tts";
+  const now = Date.now();
+  const record: PersistedAudioRecord = {
+    key,
+    blob,
+    provider,
+    updatedAt: now,
+    expiresAt: now + (isStudio ? IDB_TTL_STUDIO_MS : IDB_TTL_FALLBACK_MS),
+  };
+  try {
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    const store = tx.objectStore(IDB_STORE);
+    store.put(record);
+    const countReq = store.count();
+    countReq.onsuccess = () => {
+      const total = countReq.result || 0;
+      if (total <= IDB_MAX_ENTRIES) return;
+      const toDelete = total - IDB_MAX_ENTRIES;
+      let deleted = 0;
+      const idx = store.index("updatedAt");
+      const cursorReq = idx.openCursor();
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (cursor && deleted < toDelete) {
+          cursor.delete();
+          deleted += 1;
+          cursor.continue();
+        }
+      };
+    };
+  } catch {
+    // ignore quota / private-mode errors
+  }
+}
+
+function putMemoryAudioCache(cacheKey: string, blob: Blob, provider: string): string {
+  const existing = ttsBlobCache.get(cacheKey);
+  if (existing) return existing;
+  if (ttsBlobCache.size > 180) {
+    const firstKey = ttsBlobCache.keys().next().value;
+    if (firstKey) {
+      const oldUrl = ttsBlobCache.get(firstKey);
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      ttsBlobCache.delete(firstKey);
+      ttsProviderCache.delete(firstKey);
+    }
+  }
+  const blobUrl = URL.createObjectURL(blob);
+  ttsBlobCache.set(cacheKey, blobUrl);
+  if (provider) ttsProviderCache.set(cacheKey, provider);
+  return blobUrl;
+}
+
 function isIOSLike(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent || "";
@@ -534,6 +704,7 @@ export function prefetchEnglish(
   options?: { sentenceMode?: boolean; dialogueMode?: boolean; voice?: SpeechVoiceRole }
 ) {
   if (typeof window === "undefined") return;
+  if (getPreferLocalVoice()) return;
   const clean = text.trim();
   if (!clean) return;
   const firstChunk = splitIntoTtsChunks(clean, 260)[0];
@@ -542,27 +713,24 @@ export function prefetchEnglish(
   const { url, cacheKey } = buildTtsUrl(firstChunk, accent, options);
   if (ttsBlobCache.has(cacheKey)) return;
 
-  fetch(url)
-    .then(async (res) => {
-      if (!res.ok) return;
-      const provider = res.headers.get("X-TTS-Provider") || "";
-      const blob = await res.blob();
-      if (blob.size < 400 || ttsBlobCache.has(cacheKey)) return;
-      if (ttsBlobCache.size > 180) {
-        const firstKey = ttsBlobCache.keys().next().value;
-        if (firstKey) {
-          const oldUrl = ttsBlobCache.get(firstKey);
-          if (oldUrl) URL.revokeObjectURL(oldUrl);
-          ttsBlobCache.delete(firstKey);
-          ttsProviderCache.delete(firstKey);
-        }
-      }
-      ttsBlobCache.set(cacheKey, URL.createObjectURL(blob));
-      if (provider) ttsProviderCache.set(cacheKey, provider);
-    })
-    .catch(() => {
-      // ignore prefetch errors
-    });
+  void idbGetAudio(cacheKey).then((persisted) => {
+    if (persisted) {
+      putMemoryAudioCache(cacheKey, persisted.blob, persisted.provider);
+      return;
+    }
+    fetch(url)
+      .then(async (res) => {
+        if (!res.ok) return;
+        const provider = res.headers.get("X-TTS-Provider") || "";
+        const blob = await res.blob();
+        if (blob.size < 400) return;
+        putMemoryAudioCache(cacheKey, blob, provider);
+        void idbSetAudio(cacheKey, blob, provider);
+      })
+      .catch(() => {
+        // ignore prefetch errors
+      });
+  });
 }
 
 export function speakEnglish(
@@ -593,7 +761,7 @@ export function speakEnglish(
     }
   }
 
-  if (options?.preferBrowser && pickBestVoice(accent, false, options.voice)) {
+  if (getPreferLocalVoice() || (options?.preferBrowser && pickBestVoice(accent, false, options.voice))) {
     speakWithBrowserTTS(clean, accent, gen, options);
     return;
   }
@@ -663,68 +831,72 @@ export function speakEnglish(
       });
     };
 
-    const cached = ttsBlobCache.get(cacheKey);
-    if (cached) {
-      const cachedProvider = ttsProviderCache.get(cacheKey) || "";
+    const playWithFallbackCheck = (blobUrl: string, provider: string) => {
+      if (gen !== playbackGeneration) return;
       if (
         options?.dialogueMode &&
-        cachedProvider === "fallback-dict" &&
+        provider === "fallback-dict" &&
         hasHighQualityBrowserDialogueVoice(accent, options.voice)
       ) {
+        setSpeechLoading(false);
         speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
         return;
       }
-      playBlobUrl(cached, cachedProvider);
+      playBlobUrl(blobUrl, provider);
+    };
+
+    const cached = ttsBlobCache.get(cacheKey);
+    if (cached) {
+      playWithFallbackCheck(cached, ttsProviderCache.get(cacheKey) || "");
       return;
     }
 
-    setSpeechLoading(true);
-    const controller = new AbortController();
-    activeAbort = controller;
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    void idbGetAudio(cacheKey).then((persisted) => {
+      if (gen !== playbackGeneration) return;
+      if (persisted) {
+        const blobUrl = putMemoryAudioCache(cacheKey, persisted.blob, persisted.provider);
+        playWithFallbackCheck(blobUrl, persisted.provider);
+        return;
+      }
 
-    fetch(url, {
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        clearTimeout(timeout);
-        if (!res.ok) throw new Error("TTS HTTP error");
-        const provider = res.headers.get("X-TTS-Provider") || "";
-        // 对话模式下，若服务端回落到低码率词典单音色且设备具备高质量男女对话语音，则优先启用高质量本地双角色人声
-        if (
-          options?.dialogueMode &&
-          provider === "fallback-dict" &&
-          hasHighQualityBrowserDialogueVoice(accent, options.voice)
-        ) {
+      setSpeechLoading(true);
+      const controller = new AbortController();
+      activeAbort = controller;
+      const timeout = setTimeout(() => controller.abort(), 8000);
+
+      fetch(url, {
+        signal: controller.signal,
+      })
+        .then(async (res) => {
+          clearTimeout(timeout);
+          if (!res.ok) throw new Error("TTS HTTP error");
+          const provider = res.headers.get("X-TTS-Provider") || "";
+          // 对话模式下，若服务端回落到低码率词典单音色且设备具备高质量男女对话语音，则优先启用高质量本地双角色人声
+          if (
+            options?.dialogueMode &&
+            provider === "fallback-dict" &&
+            hasHighQualityBrowserDialogueVoice(accent, options.voice)
+          ) {
+            if (gen === playbackGeneration) {
+              setSpeechLoading(false);
+              speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
+            }
+            return;
+          }
+          const blob = await res.blob();
+          if (blob.size < 400) throw new Error("TTS empty audio");
+          const blobUrl = putMemoryAudioCache(cacheKey, blob, provider);
+          void idbSetAudio(cacheKey, blob, provider);
+          playBlobUrl(blobUrl, provider);
+        })
+        .catch(() => {
+          clearTimeout(timeout);
           if (gen === playbackGeneration) {
             setSpeechLoading(false);
             speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
           }
-          return;
-        }
-        const blob = await res.blob();
-        if (blob.size < 400) throw new Error("TTS empty audio");
-        const blobUrl = URL.createObjectURL(blob);
-        if (ttsBlobCache.size > 180) {
-          const firstKey = ttsBlobCache.keys().next().value;
-          if (firstKey) {
-            const oldUrl = ttsBlobCache.get(firstKey);
-            if (oldUrl) URL.revokeObjectURL(oldUrl);
-            ttsBlobCache.delete(firstKey);
-            ttsProviderCache.delete(firstKey);
-          }
-        }
-        ttsBlobCache.set(cacheKey, blobUrl);
-        if (provider) ttsProviderCache.set(cacheKey, provider);
-        playBlobUrl(blobUrl, provider);
-      })
-      .catch(() => {
-        clearTimeout(timeout);
-        if (gen === playbackGeneration) {
-          setSpeechLoading(false);
-          speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
-        }
-      });
+        });
+    });
   };
 
   playChunkAt(0);

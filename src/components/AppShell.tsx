@@ -22,10 +22,18 @@ import {
   Search,
   Loader2,
   Sparkles,
+  Smartphone,
+  Cloud,
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
 import { getStageMeta, hasChinese, stripChineseAnnotations } from "@/lib/i18n";
-import { speakEnglish, stopSpeaking, subscribeSpeechLoading } from "@/lib/speech";
+import {
+  setPreferLocalVoice,
+  speakEnglish,
+  stopSpeaking,
+  subscribePreferLocalVoice,
+  subscribeSpeechLoading,
+} from "@/lib/speech";
 import { isAdminUser } from "@/lib/username-auth";
 import { AccountSecurityModal } from "@/components/AccountSecurityModal";
 import { StageOnboardingGate } from "@/components/StageOnboardingGate";
@@ -101,13 +109,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [signingOut, setSigningOut] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [speechLoading, setSpeechLoading] = useState(false);
+  const [preferLocalVoice, setPreferLocalVoiceState] = useState(false);
+  const [voiceModeToast, setVoiceModeToast] = useState<string | null>(null);
 
   const isEn = uiLang === "en";
   const isAdmin = isAdminUser(user?.username);
 
   useEffect(() => {
-    return subscribeSpeechLoading(setSpeechLoading);
+    const unsubLoad = subscribeSpeechLoading(setSpeechLoading);
+    const unsubLocal = subscribePreferLocalVoice(setPreferLocalVoiceState);
+    return () => {
+      unsubLoad();
+      unsubLocal();
+    };
   }, []);
+
+  useEffect(() => {
+    if (!voiceModeToast) return;
+    const timer = window.setTimeout(() => setVoiceModeToast(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [voiceModeToast]);
 
   useEffect(() => {
     if (!authLoading && !user && pathname !== "/login") {
@@ -239,6 +260,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const toggleUiLang = () => {
     setUiLang(isEn ? "zh" : "en");
+  };
+
+  const handleToggleLocalVoice = () => {
+    const next = !preferLocalVoice;
+    stopSpeaking();
+    setPreferLocalVoice(next);
+    setVoiceModeToast(
+      next
+        ? isEn
+          ? "Local HD Voice enabled (0-latency offline; on iPad, download Enhanced English voices in Settings → Accessibility → Spoken Content)"
+          : "已开启「本机高清语音」（0 延迟离线可用；iPad 可在 设置→辅助功能→朗读内容 下载增强版英语人声）"
+        : isEn
+        ? "Switched to Cloud Voice (with offline IndexedDB cache)"
+        : "已切换为「云端语音」（听过的音频会自动持久化缓存，刷新秒播）"
+    );
   };
 
   const handleStartSavedVocabQuiz = () => {
@@ -423,6 +459,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={handleToggleLocalVoice}
+              title={
+                preferLocalVoice
+                  ? isEn
+                    ? "Local HD Voice ON (iPad Recommended) — click to switch to Cloud Voice"
+                    : "当前：本机高清语音（iPad 推荐，0 延迟）— 点击切回云端语音"
+                  : isEn
+                  ? "Cloud Voice (with IndexedDB cache) — click to enable Local HD Voice (iPad Recommended)"
+                  : "当前：云端语音（含本地持久缓存）— 点击开启本机高清语音（iPad 推荐）"
+              }
+              className={`inline-flex touch-manipulation items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium shadow-xs transition sm:px-2.5 sm:text-xs ${
+                preferLocalVoice
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+              }`}
+            >
+              {preferLocalVoice ? (
+                <Smartphone className="h-3.5 w-3.5 text-emerald-600" />
+              ) : (
+                <Cloud className="h-3.5 w-3.5 text-indigo-500" />
+              )}
+              <span className="hidden sm:inline">
+                {preferLocalVoice
+                  ? isEn
+                    ? "Local HD"
+                    : "本机语音"
+                  : isEn
+                  ? "Cloud TTS"
+                  : "云端语音"}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -687,6 +757,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onClose={() => setSecurityOpen(false)}
         onPasswordChanged={clearMustChangePassword}
       />
+
+      {voiceModeToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-4 z-50 mx-auto max-w-md rounded-2xl border border-emerald-200 bg-white/95 px-4 py-2.5 text-center text-xs font-medium text-slate-800 shadow-lg backdrop-blur-md md:right-6 md:bottom-16 md:left-auto"
+        >
+          {voiceModeToast}
+        </div>
+      )}
 
       {speechLoading && (
         <div

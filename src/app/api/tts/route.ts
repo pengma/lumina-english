@@ -13,6 +13,24 @@ type VoiceRole = "female" | "male";
 const MAX_AUDIO_CACHE = 240;
 const audioCache = new Map<string, { buf: ArrayBuffer; provider: string }>();
 
+// Edge TTS 自动熔断：连续失败或超时达到阈值后暂停尝试 10 分钟，避免受限网络环境每次白等 5.5 秒
+const EDGE_TTS_FAILURE_THRESHOLD = 2;
+const EDGE_TTS_COOLDOWN_MS = 10 * 60 * 1000;
+let edgeConsecutiveFailures = 0;
+let edgeCircuitOpenUntil = 0;
+
+function recordEdgeSuccess() {
+  edgeConsecutiveFailures = 0;
+  edgeCircuitOpenUntil = 0;
+}
+
+function recordEdgeFailure() {
+  edgeConsecutiveFailures += 1;
+  if (edgeConsecutiveFailures >= EDGE_TTS_FAILURE_THRESHOLD) {
+    edgeCircuitOpenUntil = Date.now() + EDGE_TTS_COOLDOWN_MS;
+  }
+}
+
 function getCachedAudio(key: string): { buf: ArrayBuffer; provider: string } | null {
   const hit = audioCache.get(key);
   if (!hit) return null;
@@ -73,6 +91,10 @@ async function fetchEdgeNeuralTTS(
   voice: VoiceRole,
   dialogueMode: boolean
 ): Promise<ArrayBuffer | null> {
+  if (Date.now() < edgeCircuitOpenUntil) {
+    return null;
+  }
+
   const voiceName =
     accent === "en-GB"
       ? voice === "male"
@@ -106,8 +128,15 @@ async function fetchEdgeNeuralTTS(
       timer = setTimeout(() => resolve(null), 5500);
     });
 
-    return await Promise.race([synthPromise, timeoutPromise]);
+    const result = await Promise.race([synthPromise, timeoutPromise]);
+    if (result) {
+      recordEdgeSuccess();
+      return result;
+    }
+    recordEdgeFailure();
+    return null;
   } catch {
+    recordEdgeFailure();
     return null;
   } finally {
     if (timer) clearTimeout(timer);
