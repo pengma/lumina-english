@@ -120,7 +120,7 @@ const JUNIOR_GRADE_OPTIONS: { id: JuniorFilter; labelZh: string; labelEn: string
   { id: "all", labelZh: "全部初中", labelEn: "All Junior" },
   { id: "g7", labelZh: "七年级", labelEn: "Grade 7" },
   { id: "g8", labelZh: "八年级", labelEn: "Grade 8" },
-  { id: "g9", labelZh: "九年级/中考", labelEn: "Grade 9" },
+  { id: "g9", labelZh: "九年级", labelEn: "Grade 9" },
 ];
 
 export default function SpeakingPage() {
@@ -129,6 +129,8 @@ export default function SpeakingPage() {
     stage,
     uiLang,
     activeXiaoxueGrade,
+    speakingJuniorGrade,
+    setSpeakingJuniorGrade,
     savedWords,
     addSavedWord,
     setSpeakingDone,
@@ -261,7 +263,8 @@ export default function SpeakingPage() {
   const [activeModel, setActiveModel] = useState<string | null>(null);
 
   // --- Tab 2: Part 2 & 3 Cue Cards ---
-  const [cueGradeFilter, setCueGradeFilter] = useState<JuniorFilter>("all");
+  const cueGradeFilter: JuniorFilter = speakingJuniorGrade;
+  const setCueGradeFilter = setSpeakingJuniorGrade;
   const trackCueCards = useMemo(() => {
     return SPEAKING_CUE_CARDS.filter((c) => {
       if (c.track !== track) return false;
@@ -296,7 +299,8 @@ export default function SpeakingPage() {
   const [part3Error, setPart3Error] = useState<string | null>(null);
 
   // --- Tab 3: Shadowing ---
-  const [shadowGradeFilter, setShadowGradeFilter] = useState<JuniorFilter>("all");
+  const shadowGradeFilter: JuniorFilter = speakingJuniorGrade;
+  const setShadowGradeFilter = setSpeakingJuniorGrade;
   const [handoff, setHandoff] = useState<ShadowingHandoffPayload | null>(null);
   const shadowingList: ShadowingSentence[] = useMemo(() => {
     if (handoff && handoff.lines.length > 0) {
@@ -379,7 +383,6 @@ export default function SpeakingPage() {
       setMessages([{ role: "ai", text: firstTopic.opening }]);
       setIdeaKeywords(firstTopic.ideaKeywords);
     }
-    setCueGradeFilter("all");
     const firstCue = SPEAKING_CUE_CARDS.find((c) => c.track === track);
     if (firstCue) {
       setCueCardId(firstCue.id);
@@ -397,7 +400,6 @@ export default function SpeakingPage() {
       setPart3Reply(null);
       setPart3Error(null);
     }
-    setShadowGradeFilter("all");
     if (!handoffRef.current) {
       setShadowIdx(0);
       setShadowSpoken("");
@@ -1225,31 +1227,22 @@ export default function SpeakingPage() {
             {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
 
-          {/* Track Switcher: Junior High (G7-G9) vs IELTS */}
-          <div className="inline-flex rounded-xl border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-            <button
-              onClick={() => {
-                setTrack("pep9");
-                setAccent("en-US");
-              }}
-              className={`rounded-lg px-3 py-1.5 font-semibold transition ${
-                track === "pep9" ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-800"
-              }`}
-            >
-              {isEn ? "Junior High (G7–G9)" : "初中全阶段（七–九年级）"}
-            </button>
-            <button
-              onClick={() => {
-                setTrack("ielts");
-                setAccent("en-GB");
-              }}
-              className={`rounded-lg px-3 py-1.5 font-semibold transition ${
-                track === "ielts" ? "bg-white text-violet-700 shadow-sm" : "text-gray-500 hover:text-gray-800"
-              }`}
-            >
-              {isEn ? "IELTS Track" : "雅思 IELTS 进阶"}
-            </button>
-          </div>
+          {/* Stage-locked Track Indicator */}
+          <span
+            className={`inline-flex items-center rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+              stage === "ielts"
+                ? "border-violet-200 bg-violet-50 text-violet-700"
+                : "border-indigo-200 bg-indigo-50 text-indigo-700"
+            }`}
+          >
+            {stage === "ielts"
+              ? isEn
+                ? "IELTS Track"
+                : "雅思 IELTS 进阶"
+              : isEn
+              ? "Junior High (G7–G9)"
+              : "初中全阶段（七–九年级）"}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1289,7 +1282,7 @@ export default function SpeakingPage() {
         {[
           {
             id: "part1" as const,
-            label: isEn ? "Part 1 / Roleplay" : "情景问答 · Part 1",
+            label: isEn ? "Part 1 - Scenario Q&A" : "Part 1 - 情景问答",
             sub: isEn ? "AI Coach + Idea Bank" : "教材话题 · 灵感关键词",
             done: part1DoneToday,
             progress: isEn
@@ -1298,14 +1291,14 @@ export default function SpeakingPage() {
           },
           {
             id: "part2" as const,
-            label: isEn ? "Part 2 & 3 Cue Card" : "题卡陈述 · Part 2 & 3",
+            label: isEn ? "Part 2 - Cue Card" : "Part 2 - 题卡陈述",
             sub: isEn ? "60s Prep + Timed Speech" : "60秒构思 · 计时独白",
             done: part2DoneToday,
             progress: isEn ? "0/1 card" : "0/1 题",
           },
           {
             id: "shadowing" as const,
-            label: isEn ? "Shadowing Studio" : "影子跟读 · Shadowing",
+            label: isEn ? "Part 3 - Shadowing" : "Part 3 - 影子跟读",
             sub: isEn ? "Record & Compare Audio" : "原声录音对比 · 精听联动",
             done: shadowDoneToday,
             progress: isEn
@@ -1393,9 +1386,13 @@ export default function SpeakingPage() {
                       {isEn ? "1. Pick or Customize a Topic" : "① 选话题或自定义"}
                     </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      {isEn
-                        ? "Choose a curriculum/IELTS topic on the left, or enter any custom subject at the top to start a free English chat."
-                        : "在左侧选教材/雅思话题，或在顶部输入任何想聊的主题开始自由英文对话。"}
+                      {stage === "ielts"
+                        ? isEn
+                          ? "Choose an IELTS topic on the left, or enter any custom subject at the top to start a free English chat."
+                          : "在左侧选雅思话题，或在顶部输入任何想聊的主题开始自由英文对话。"
+                        : isEn
+                        ? "Choose a curriculum topic on the left, or enter any custom subject at the top to start a free English chat."
+                        : "在左侧选教材话题，或在顶部输入任何想聊的主题开始自由英文对话。"}
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
@@ -1805,7 +1802,9 @@ export default function SpeakingPage() {
                   <p className="mt-0.5 text-[11px] text-gray-600">
                     {isEn
                       ? "Click Start Recording and speak continuously in English for 45–90 seconds using your notes. You can also type or edit if speech-to-text misses words."
-                      : "点「开始录音陈述」，看着关键词连续用英文说 45–90 秒（像中考短文陈述/雅思 Part 2）。若未自动转字，也可手动补充。"}
+                      : stage === "ielts"
+                      ? "点「开始录音陈述」，看着关键词连续用英文说 45–90 秒（像雅思 Part 2 独白陈述）。若未自动转字，也可手动补充。"
+                      : "点「开始录音陈述」，看着关键词连续用英文说 45–90 秒（像中考/课堂短文陈述）。若未自动转字，也可手动补充。"}
                   </p>
                 </div>
                 <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
@@ -1899,40 +1898,47 @@ export default function SpeakingPage() {
             {/* Cue Card Selector */}
             <aside className="rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
               <div className="mb-2.5 flex items-center justify-between gap-2">
-                <h2 className="text-xs font-semibold text-gray-700">
-                  {track === "pep9"
-                    ? isEn
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <h2 className="truncate text-xs font-semibold text-gray-800">
+                    {track === "pep9"
+                      ? isEn
+                        ? onlyUnmasteredCue
+                          ? "Pending Cards"
+                          : "Junior Cards"
+                        : onlyUnmasteredCue
+                        ? "初中待练题卡"
+                        : "初中题卡库"
+                      : isEn
                       ? onlyUnmasteredCue
-                        ? `Pending Cue Cards (${visibleCueCards.length}/${trackCueCards.length})`
-                        : `Junior Cue Cards (${visibleCueCards.length})`
+                        ? "Pending IELTS"
+                        : "IELTS Cards"
                       : onlyUnmasteredCue
-                      ? `初中待练题卡（剩余 ${visibleCueCards.length} / ${trackCueCards.length} 题）`
-                      : `初中题卡库（共 ${visibleCueCards.length} 题）`
-                    : isEn
-                    ? onlyUnmasteredCue
-                      ? `Pending IELTS Cards (${visibleCueCards.length}/${trackCueCards.length})`
-                      : `IELTS Cue Cards (${visibleCueCards.length})`
-                    : onlyUnmasteredCue
-                    ? `雅思待练题卡（剩余 ${visibleCueCards.length} / ${trackCueCards.length} 题）`
-                    : `雅思 Part 2 题卡（共 ${visibleCueCards.length} 题）`}
-                </h2>
+                      ? "雅思待练题卡"
+                      : "雅思题卡库"}
+                  </h2>
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-gray-200/80 px-2 py-0.5 font-mono text-[11px] font-medium text-gray-600">
+                    {onlyUnmasteredCue
+                      ? `${visibleCueCards.length}/${trackCueCards.length}`
+                      : `${visibleCueCards.length}`}
+                  </span>
+                </div>
                 <button
                   onClick={pickRandomCueCard}
-                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-50"
                 >
-                  <Shuffle className="h-3 w-3" />
-                  {isEn ? "Random" : "随机抽一题"}
+                  <Shuffle className="h-3 w-3 shrink-0" />
+                  <span>{isEn ? "Random" : "随机抽题"}</span>
                 </button>
               </div>
 
               {/* Grade Filter Pills for Junior High */}
               {track === "pep9" && (
-                <div className="mb-3 flex flex-wrap gap-1">
+                <div className="mb-3 flex flex-wrap items-center gap-1.5">
                   {JUNIOR_GRADE_OPTIONS.map((g) => (
                     <button
                       key={g.id}
                       onClick={() => setCueGradeFilter(g.id)}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                      className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                         cueGradeFilter === g.id
                           ? "bg-indigo-600 text-white shadow-sm"
                           : "bg-white text-gray-600 hover:bg-gray-100"
@@ -2193,7 +2199,9 @@ export default function SpeakingPage() {
                         ? "Scoring your speech..."
                         : "AI 考官评分中..."
                       : isEn
-                      ? "Submit Speech for Band Score & Feedback"
+                      ? stage === "ielts"
+                        ? "Submit Speech for Band Score & Feedback"
+                        : "Submit Speech for Score & Feedback"
                       : "提交陈述 · 获取三维评分与 Part 3 追问"}
                   </button>
                 </div>
@@ -2517,7 +2525,7 @@ export default function SpeakingPage() {
                       <button
                         key={g.id}
                         onClick={() => setShadowGradeFilter(g.id)}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                        className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                           shadowGradeFilter === g.id
                             ? "bg-indigo-600 text-white shadow-sm"
                             : "bg-white text-gray-600 hover:bg-gray-100"

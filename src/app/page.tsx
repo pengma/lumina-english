@@ -124,9 +124,14 @@ export default function DashboardPage() {
       meta: isEn
         ? `${summary.vocabCount} words · FSRS`
         : `当前阶段 ${summary.vocabCount} 词 · FSRS 记忆`,
-      desc: isEn
-        ? "Covers Primary, Middle, High School & IELTS word banks with custom targets, random draw, textbook units, and US/UK audio."
-        : "覆盖小学、初中、高中与雅思全阶段词库，支持自定义词量、随机抽词、教材单元溯源与英美音朗读。",
+      desc:
+        stage === "ielts"
+          ? isEn
+            ? "IELTS academic word bank with custom targets, random draw, collocations, and US/UK audio."
+            : "覆盖雅思核心学术词库，支持自定义词量、随机抽词、同义替换与英美音朗读。"
+          : isEn
+          ? `${meta.label} word bank with custom targets, random draw, textbook units, and US/UK audio.`
+          : `覆盖${meta.label}核心词库，支持自定义词量、随机抽词、教材单元溯源与英美音朗读。`,
       cta: isEn ? "Study Words →" : "去背词 →",
       done: vocabDone,
       started: vocabStarted,
@@ -138,9 +143,14 @@ export default function DashboardPage() {
       href: "/grammar",
       title: isEn ? "Grammar: Clauses & Tenses" : "语法专项：从句与时态精练",
       meta: isEn ? "Highlighted · ~5 min" : "结构高亮 · 约 5 分钟",
-      desc: isEn
-        ? "Practice by grammar topic with key rule explanations, IELTS upgrades, and AI sentence breakdown."
-        : "按语法专项分类刷题，覆盖高频考点，附核心规则解析、雅思句型进阶与 AI 拆解入口。",
+      desc:
+        stage === "ielts"
+          ? isEn
+            ? "Practice by grammar topic with key rule explanations, IELTS upgrades, and AI sentence breakdown."
+            : "按语法专项分类刷题，覆盖高频考点，附核心规则解析、雅思句型进阶与 AI 拆解入口。"
+          : isEn
+          ? "Practice by grammar topic with key rule explanations, high-score sentence upgrades, and AI sentence breakdown."
+          : "按语法专项分类刷题，覆盖高频考点，附核心规则解析、高分句型拓展与 AI 拆解入口。",
       cta: isEn ? "Practice Grammar →" : "去练语法 →",
       done: grammarDone,
       started: grammarStarted,
@@ -166,11 +176,30 @@ export default function DashboardPage() {
     },
     {
       href: "/listening",
-      title: isEn ? "Listening: 3-Step & Section 1" : "听力精听：三步盲听与信息捕捉",
-      meta: isEn ? "Exam Mode · S1 Form" : "盲听三步 · 雅思考试模式",
-      desc: isEn
-        ? "3-step blind-to-dictation flow, PEP Grade 9 & IELTS Section 1 distractor forms, exam mode, and one-click shadowing handoff."
-        : "支持盲听三步法、人教九年级与雅思 Section 1 干扰项填表、1.0x 考试模式，以及一键带入影子跟读。",
+      title:
+        stage === "ielts"
+          ? isEn
+            ? "Listening: 3-Step & IELTS Section 1"
+            : "听力精听：三步盲听与信息捕捉"
+          : isEn
+          ? "Listening: 3-Step & Info Capture"
+          : "听力精听：三步盲听与信息捕捉",
+      meta:
+        stage === "ielts"
+          ? isEn
+            ? "IELTS Exam Mode · S1 Form"
+            : "盲听三步 · 雅思考试模式"
+          : isEn
+          ? "Exam Mode · Info Capture"
+          : "盲听三步 · 考试模式",
+      desc:
+        stage === "ielts"
+          ? isEn
+            ? "3-step blind-to-dictation flow, IELTS Section 1 distractor forms, exam mode, and one-click shadowing handoff."
+            : "支持盲听三步法、雅思 Section 1 干扰项填表、1.0x 雅思考试模式，以及一键带入影子跟读。"
+          : isEn
+          ? "3-step blind-to-dictation flow, distractor info-capture forms, exam mode, and one-click shadowing handoff."
+          : "支持盲听三步法、信息捕捉干扰项填表、1.0x 考试模式，以及一键带入影子跟读。",
       cta: isEn ? "Listen Now →" : "去精听 →",
       done: listeningDone,
       started: listeningStarted,
@@ -181,10 +210,22 @@ export default function DashboardPage() {
     {
       href: "/speaking",
       title: isEn ? "Speaking Lab: Part 1-3 & Shadowing" : "口语实验室：情景 / 题卡 / 跟读",
-      meta: isEn ? "Record & Replay · Band Score" : "录音回放 · 人教九年级+雅思",
-      desc: isEn
-        ? "PEP Grade 9 & IELTS Part 1-3 cue cards, real voice recording & playback, Idea Bank keywords, and Shadowing Studio."
-        : "覆盖人教九年级与雅思 Part 1-3 题卡陈述、真实录音回放、灵感词库与影子跟读对比打分。",
+      meta:
+        stage === "ielts"
+          ? isEn
+            ? "Record & Replay · Band Score"
+            : "录音回放 · 雅思口语实战"
+          : isEn
+          ? "Record & Replay · AI Coach"
+          : "录音回放 · AI 口语教练",
+      desc:
+        stage === "ielts"
+          ? isEn
+            ? "IELTS Part 1-3 cue cards, real voice recording & playback, Idea Bank keywords, and Shadowing Studio."
+            : "覆盖雅思 Part 1-3 题卡陈述、真实录音回放、灵感词库与影子跟读对比打分。"
+          : isEn
+          ? "Part 1-3 scenario Q&A, cue card speeches, real voice recording & playback, Idea Bank keywords, and Shadowing Studio."
+          : "覆盖 Part 1-3 情景问答、题卡陈述、真实录音回放、灵感词库与影子跟读对比打分。",
       cta: isEn ? "Open Lab →" : "进入口语室 →",
       done: speakingDone,
       started: speakingStarted,
@@ -690,7 +731,9 @@ export default function DashboardPage() {
             </div>
             <div className="mb-3 grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl bg-slate-50 px-2 py-2">
-                <div className="text-[10px] text-slate-500">{isEn ? "Avg Band" : "口语均分"}</div>
+                <div className="text-[10px] text-slate-500">
+                  {isEn ? (stage === "ielts" ? "Avg Band" : "Avg Score") : "口语均分"}
+                </div>
                 <div className="mt-0.5 font-mono text-sm font-bold text-indigo-700">
                   {oralGrowth?.avgSpeakingScore != null ? oralGrowth.avgSpeakingScore.toFixed(1) : "--"}
                 </div>

@@ -40,6 +40,12 @@ import {
   type StudyModuleKey,
 } from "@/lib/repository";
 
+export type SpeakingJuniorGrade = "all" | "g7" | "g8" | "g9";
+
+function normalizeSpeakingJuniorGrade(raw: unknown): SpeakingJuniorGrade {
+  return raw === "g7" || raw === "g8" || raw === "g9" || raw === "all" ? raw : "all";
+}
+
 export interface AuthUser {
   id: string;
   username: string;
@@ -64,6 +70,8 @@ interface LearningContextValue {
   xiaoxueScopeGrade: XiaoxueScopeGrade;
   setXiaoxueScopeGrade: (scope: XiaoxueScopeGrade) => void;
   activeXiaoxueGrade: XiaoxueGrade | undefined;
+  speakingJuniorGrade: SpeakingJuniorGrade;
+  setSpeakingJuniorGrade: (grade: SpeakingJuniorGrade) => void;
   getGrammarCategory: (targetStage?: LearningStage) => string;
   setGrammarCategory: (category: string, targetStage?: LearningStage) => void;
   savedWords: SavedWord[];
@@ -114,6 +122,7 @@ const LOCAL_STARTED_KEY = "lumina_daily_started_v1";
 const LOCAL_STAGE_KEY = "lumina_stage_v1";
 const LOCAL_STAGE_CONFIRMED_KEY = "lumina_stage_confirmed_v1";
 const LOCAL_GRAMMAR_CAT_KEY = "lumina_grammar_cat_v1";
+const LOCAL_SPEAKING_GRADE_KEY = "lumina_speaking_junior_grade_v1";
 const LOCAL_UI_LANG_KEY = "lumina_ui_lang_v1";
 const LOCAL_MOTIVATION_KEY = "lumina_motivation_v1";
 const LearningContext = createContext<LearningContextValue | null>(null);
@@ -190,12 +199,16 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const manualGradeChangeUserRef = useRef<string | null>(null);
   const manualScopeChangeUserRef = useRef<string | null>(null);
   const manualGrammarCatChangeUserRef = useRef<string | null>(null);
+  const manualSpeakingGradeChangeUserRef = useRef<string | null>(null);
   const [xiaoxueGrade, setXiaoxueGradeState] = useState<XiaoxueGrade>(3);
   const xiaoxueGradeRef = useRef<XiaoxueGrade>(3);
   xiaoxueGradeRef.current = xiaoxueGrade;
   const [xiaoxueScopeGrade, setXiaoxueScopeGradeState] = useState<XiaoxueScopeGrade>("all");
   const xiaoxueScopeGradeRef = useRef<XiaoxueScopeGrade>("all");
   xiaoxueScopeGradeRef.current = xiaoxueScopeGrade;
+  const [speakingJuniorGrade, setSpeakingJuniorGradeState] = useState<SpeakingJuniorGrade>("all");
+  const speakingJuniorGradeRef = useRef<SpeakingJuniorGrade>("all");
+  speakingJuniorGradeRef.current = speakingJuniorGrade;
   const [grammarCategoryByStage, setGrammarCategoryByStage] = useState<Record<string, string>>({});
   const grammarCategoryByStageRef = useRef<Record<string, string>>({});
   const [savedWords, setSavedWords] = useState<SavedWord[]>(INITIAL_SAVED_WORDS);
@@ -288,6 +301,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           ui_lang?: unknown;
           xiaoxue_grade?: unknown;
           xiaoxue_scope_grade?: unknown;
+          speaking_junior_grade?: unknown;
           grammar_category_by_stage?: unknown;
           daily_started_state?: unknown;
           lumina_motivation?: unknown;
@@ -415,6 +429,18 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
             setXiaoxueScopeGradeState(sc);
             try {
               localStorage.setItem(`lumina_xiaoxue_scope_${u.id}`, String(sc));
+            } catch {
+              // ignore
+            }
+          }
+          if (
+            meta.speaking_junior_grade !== undefined &&
+            manualSpeakingGradeChangeUserRef.current !== u.id
+          ) {
+            const sg = normalizeSpeakingJuniorGrade(meta.speaking_junior_grade);
+            setSpeakingJuniorGradeState(sg);
+            try {
+              localStorage.setItem(`${LOCAL_SPEAKING_GRADE_KEY}_${u.id}`, sg);
             } catch {
               // ignore
             }
@@ -721,6 +747,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           ui_lang: uiLangRef.current,
           xiaoxue_grade: xiaoxueGradeRef.current,
           xiaoxue_scope_grade: xiaoxueScopeGradeRef.current,
+          speaking_junior_grade: speakingJuniorGradeRef.current,
           grammar_category_by_stage: grammarCategoryByStageRef.current,
           daily_started_state: {
             date: getTodayKey(),
@@ -767,10 +794,12 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     manualGradeChangeUserRef.current = null;
     manualScopeChangeUserRef.current = null;
     manualGrammarCatChangeUserRef.current = null;
+    manualSpeakingGradeChangeUserRef.current = null;
     grammarCategoryByStageRef.current = {};
     setGrammarCategoryByStage({});
     setXiaoxueGradeState(3);
     setXiaoxueScopeGradeState("all");
+    setSpeakingJuniorGradeState("all");
     todayStartedRef.current = EMPTY_TODAY;
     todayStartedOwnerRef.current = "";
     setTodayStarted(EMPTY_TODAY);
@@ -798,6 +827,12 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         setXiaoxueScopeGradeState(normalizeXiaoxueScopeGrade(rawScope, "all"));
       } else if (!rawScope && manualScopeChangeUserRef.current !== uid) {
         setXiaoxueScopeGradeState("all");
+      }
+      const rawSpeakingGrade = localStorage.getItem(`${LOCAL_SPEAKING_GRADE_KEY}_${uid}`);
+      if (rawSpeakingGrade && manualSpeakingGradeChangeUserRef.current !== uid) {
+        setSpeakingJuniorGradeState(normalizeSpeakingJuniorGrade(rawSpeakingGrade));
+      } else if (!rawSpeakingGrade && manualSpeakingGradeChangeUserRef.current !== uid) {
+        setSpeakingJuniorGradeState("all");
       }
       const rawCats = localStorage.getItem(`${LOCAL_GRAMMAR_CAT_KEY}_${uid}`);
       if (rawCats && manualGrammarCatChangeUserRef.current !== uid) {
@@ -835,6 +870,20 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       localStorage.setItem(`lumina_xiaoxue_scope_${uid}`, String(scope));
+    } catch {
+      // ignore
+    }
+  };
+
+  const setSpeakingJuniorGrade = (grade: SpeakingJuniorGrade) => {
+    const uid = user?.id || "guest";
+    setSpeakingJuniorGradeState(grade);
+    if (user) {
+      manualSpeakingGradeChangeUserRef.current = user.id;
+      void updateUserAuthPreferences({ speaking_junior_grade: grade });
+    }
+    try {
+      localStorage.setItem(`${LOCAL_SPEAKING_GRADE_KEY}_${uid}`, grade);
     } catch {
       // ignore
     }
@@ -976,6 +1025,8 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         xiaoxueScopeGrade,
         setXiaoxueScopeGrade,
         activeXiaoxueGrade,
+        speakingJuniorGrade,
+        setSpeakingJuniorGrade,
         getGrammarCategory,
         setGrammarCategory,
         savedWords,

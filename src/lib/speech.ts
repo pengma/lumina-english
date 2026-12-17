@@ -130,25 +130,17 @@ export interface ActiveSpeechProvider {
   fromCache: boolean;
 }
 
-const SPEECH_PROVIDER_SESSION_KEY = "lumina_last_tts_provider";
 let activeSpeechProvider: ActiveSpeechProvider | null = null;
 const speechProviderListeners = new Set<(info: ActiveSpeechProvider | null) => void>();
 
-function loadInitialSpeechProvider(): ActiveSpeechProvider | null {
-  if (activeSpeechProvider) return activeSpeechProvider;
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(SPEECH_PROVIDER_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as ActiveSpeechProvider;
-    if (parsed && typeof parsed.provider === "string" && parsed.provider) {
-      activeSpeechProvider = { provider: parsed.provider, fromCache: Boolean(parsed.fromCache) };
-      return activeSpeechProvider;
+function notifySpeechProviderListeners(): void {
+  speechProviderListeners.forEach((listener) => {
+    try {
+      listener(activeSpeechProvider);
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
-  }
-  return null;
+  });
 }
 
 function setActiveSpeechProvider(provider: string, fromCache: boolean): void {
@@ -161,31 +153,24 @@ function setActiveSpeechProvider(provider: string, fromCache: boolean): void {
     return;
   }
   activeSpeechProvider = { provider, fromCache };
-  if (typeof window !== "undefined") {
-    try {
-      window.sessionStorage.setItem(SPEECH_PROVIDER_SESSION_KEY, JSON.stringify(activeSpeechProvider));
-    } catch {
-      // ignore
-    }
-  }
-  speechProviderListeners.forEach((listener) => {
-    try {
-      listener(activeSpeechProvider);
-    } catch {
-      // ignore
-    }
-  });
+  notifySpeechProviderListeners();
+}
+
+function clearActiveSpeechProvider(): void {
+  if (activeSpeechProvider === null) return;
+  activeSpeechProvider = null;
+  notifySpeechProviderListeners();
 }
 
 export function getActiveSpeechProvider(): ActiveSpeechProvider | null {
-  return loadInitialSpeechProvider();
+  return activeSpeechProvider;
 }
 
 export function subscribeSpeechProvider(
   listener: (info: ActiveSpeechProvider | null) => void
 ): () => void {
   speechProviderListeners.add(listener);
-  listener(loadInitialSpeechProvider());
+  listener(activeSpeechProvider);
   return () => {
     speechProviderListeners.delete(listener);
   };
@@ -196,51 +181,34 @@ export function formatSpeechProvider(
   isEn?: boolean
 ): string | null {
   if (!info || !info.provider) return null;
-  let label: string;
   switch (info.provider) {
     case "volcengine-v3":
-      label = isEn ? "Doubao TTS 3.0" : "豆包语音 3.0";
-      break;
+      return isEn ? "Doubao Voice 3.0" : "豆包语音 3.0";
     case "volcengine-v2":
-      label = isEn ? "Doubao TTS 2.0" : "豆包语音 2.0";
-      break;
+      return isEn ? "Doubao Voice 2.0" : "豆包语音 2.0";
     case "volcengine":
-      label = isEn ? "Doubao TTS" : "豆包语音";
-      break;
+      return isEn ? "Doubao Voice" : "豆包语音";
     case "edge-neural":
-      label = isEn ? "Microsoft Edge TTS" : "微软 Edge 语音";
-      break;
+      return isEn ? "Microsoft Edge" : "微软 Edge 语音";
     case "azure-neural":
-      label = isEn ? "Microsoft Azure TTS" : "微软 Azure 语音";
-      break;
+      return isEn ? "Microsoft Azure" : "微软 Azure 语音";
     case "openai-tts":
-      label = isEn ? "OpenAI TTS" : "OpenAI 语音";
-      break;
+      return isEn ? "OpenAI Voice" : "OpenAI 语音";
     case "elevenlabs":
-      label = isEn ? "ElevenLabs TTS" : "ElevenLabs 语音";
-      break;
+      return isEn ? "ElevenLabs" : "ElevenLabs 语音";
     case "tencent-tts":
-      label = isEn ? "Tencent TTS" : "腾讯语音";
-      break;
+      return isEn ? "Tencent Voice" : "腾讯语音";
     case "fallback-youdao":
-      label = isEn ? "Youdao Dict" : "有道词典";
-      break;
+      return isEn ? "Youdao Dictionary" : "有道词典语音";
     case "fallback-baidu":
-      label = isEn ? "Baidu Dict" : "百度词典";
-      break;
+      return isEn ? "Baidu Dictionary" : "百度词典语音";
     case "fallback-dict":
-      label = isEn ? "Dictionary Audio" : "词典音色";
-      break;
+      return isEn ? "Dictionary Voice" : "词典语音";
     case "browser-local":
-      label = isEn ? "Local Voice" : "本机语音";
-      break;
+      return isEn ? "Local Voice" : "本机语音";
     default:
-      label = info.provider;
+      return info.provider;
   }
-  if (info.fromCache && info.provider !== "browser-local") {
-    return isEn ? `${label} · Cached` : `${label} · 缓存`;
-  }
-  return label;
 }
 
 const LOCAL_TTS_PREF_KEY = "lumina_prefer_local_tts";
@@ -260,9 +228,6 @@ export function getPreferLocalVoice(): boolean {
 
 export function setPreferLocalVoice(enabled: boolean): void {
   preferLocalVoiceCache = enabled;
-  if (enabled) {
-    setActiveSpeechProvider("browser-local", false);
-  }
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(LOCAL_TTS_PREF_KEY, enabled ? "1" : "0");
@@ -439,6 +404,7 @@ function getSharedAudio(): HTMLAudioElement | null {
 export function stopSpeaking() {
   playbackGeneration += 1;
   setSpeechLoading(false);
+  clearActiveSpeechProvider();
   activeUtterance = null;
   if (activeAbort) {
     try {
@@ -692,6 +658,7 @@ function speakWithBrowserTTS(
           speakWithVoice(voice, allowFallback, chunkIndex + 1);
         } else {
           activeUtterance = null;
+          clearActiveSpeechProvider();
           options?.onEnd?.();
         }
       }
@@ -704,6 +671,7 @@ function speakWithBrowserTTS(
       } else if (!settled && gen === playbackGeneration) {
         settled = true;
         activeUtterance = null;
+        clearActiveSpeechProvider();
         options?.onEnd?.();
       }
     };
@@ -897,6 +865,7 @@ export function speakEnglish(
     if (gen !== playbackGeneration) return;
     const chunkText = chunks[chunkIndex];
     if (!chunkText) {
+      clearActiveSpeechProvider();
       options?.onEnd?.();
       return;
     }
@@ -911,6 +880,7 @@ export function speakEnglish(
       if (chunkIndex + 1 < chunks.length) {
         playChunkAt(chunkIndex + 1);
       } else {
+        clearActiveSpeechProvider();
         options?.onEnd?.();
       }
     };

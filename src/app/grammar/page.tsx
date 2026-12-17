@@ -1509,13 +1509,17 @@ export default function GrammarPage() {
                       }`}
                     >
                       <strong>
-                        {stage === "xiaoxue"
+                        {stage === "ielts"
+                          ? isEn
+                            ? "IELTS Upgrade: "
+                            : "雅思句型进阶："
+                          : stage === "xiaoxue"
                           ? isEn
                             ? "Extended Example: "
                             : "拓展例句参考："
                           : isEn
-                          ? "IELTS Upgrade: "
-                          : "雅思句型进阶："}
+                          ? "High-Score Upgrade: "
+                          : "高分句型拓展："}
                       </strong>
                       {q.ieltsUpgrade}
                     </div>

@@ -2168,13 +2168,13 @@ export default function VocabPage() {
                       }`}
                     >
                       <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-400">
-                        {stage === "xiaoxue"
+                        {stage === "ielts"
                           ? isEn
-                            ? "Related Words"
-                            : "关联拓展词"
+                            ? "IELTS Synonyms"
+                            : "雅思同义替换"
                           : isEn
-                          ? "IELTS Synonyms"
-                          : "雅思同义替换"}
+                          ? "Related Words"
+                          : "关联拓展词"}
                       </div>
                       {current.ieltsSynonyms.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">

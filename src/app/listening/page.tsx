@@ -885,12 +885,20 @@ export default function ListeningPage() {
           >
             <ShieldAlert className="h-3.5 w-3.5" />
             {examMode
+              ? stage === "ielts"
+                ? isEn
+                  ? "IELTS Exam Mode (1x · No Rewind)"
+                  : "雅思考试模式（1.0x · 仅播 1 遍）"
+                : isEn
+                ? "Exam Mode (1x · Single Play)"
+                : "考试模式（1.0x · 仅播 1 遍）"
+              : stage === "ielts"
               ? isEn
-                ? "IELTS Exam Mode (1x · No Rewind)"
-                : "雅思考试模式（1.0x · 仅播 1 遍）"
+                ? "Practice Mode (Switch to IELTS Exam)"
+                : "训练模式（点击切雅思考试模式）"
               : isEn
               ? "Practice Mode (Switch to Exam)"
-              : "训练模式（点击切雅思考试模式）"}
+              : "训练模式（点击切考试模式）"}
           </button>
         </div>
 
@@ -970,7 +978,15 @@ export default function ListeningPage() {
           }`}
         >
           <ClipboardList className="h-4 w-4 text-violet-600" />
-          <span>{isEn ? "Info Capture · Section 1 Form" : "信息捕捉填表 · 中考 / IELTS S1"}</span>
+          <span>
+            {stage === "ielts"
+              ? isEn
+                ? "Info Capture · IELTS Section 1"
+                : "信息捕捉填表 · IELTS S1"
+              : isEn
+              ? "Info Capture · Listening Form"
+              : "信息捕捉填表 · 听力实战"}
+          </span>
         </button>
       </div>
 
@@ -1318,7 +1334,9 @@ export default function ListeningPage() {
                   <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-gray-500">
                     {isEn
                       ? "Hide the script first! Focus on who is speaking, what they want, and any numbers or key words. Then jump into dictation."
-                      : "先不看原文，专注听清说话人身份、核心事件和关键数字/动词，模拟中考与雅思真实听力环境。"}
+                      : stage === "ielts"
+                      ? "先不看原文，专注听清说话人身份、核心事件和关键数字/动词，模拟雅思真实听力环境。"
+                      : "先不看原文，专注听清说话人身份、核心事件和关键数字/动词，模拟真实考试听力环境。"}
                   </p>
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                     <button
@@ -1641,9 +1659,13 @@ export default function ListeningPage() {
                       {isEn ? "1. Preview Form Fields" : "① 先看表单预测信息"}
                     </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      {isEn
-                        ? "Pick a Grade 9 or IELTS Section 1 task and scan the fields (dates, times, numbers, names) before pressing play."
-                        : "选好「人教九年级」或「雅思 Section 1」题卡后，先快速浏览要填的栏位（时间、地点、数字、人名等）。"}
+                      {stage === "ielts"
+                        ? isEn
+                          ? "Pick an IELTS Section 1 task and scan the fields (dates, times, numbers, names) before pressing play."
+                          : "选好「雅思 Section 1」题卡后，先快速浏览要填的栏位（时间、地点、数字、人名等）。"
+                        : isEn
+                        ? "Pick a listening form task and scan the fields (dates, times, numbers, names) before pressing play."
+                        : "选好信息捕捉题卡后，先快速浏览要填的栏位（时间、地点、数字、人名等）。"}
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
@@ -1657,7 +1679,7 @@ export default function ListeningPage() {
                         </>
                       ) : (
                         <>
-                          点「播放听力原文」边听边填，重点留意说话人先说错后更正的<strong>干扰信息</strong>（可切顶部「雅思考试模式」练仅播 1 遍）。
+                          点「播放听力原文」边听边填，重点留意说话人先说错后更正的<strong>干扰信息</strong>（可切顶部「{stage === "ielts" ? "雅思考试模式" : "考试模式"}」练仅播 1 遍）。
                         </>
                       )}
                     </p>
@@ -1695,30 +1717,21 @@ export default function ListeningPage() {
 
           {/* Track & Task Selector */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5">
-            <div className="inline-flex rounded-xl border border-gray-200 bg-white p-0.5 text-xs">
-              <button
-                onClick={() => {
-                  stopAudio();
-                  setS1Track("pep9");
-                }}
-                className={`rounded-lg px-3 py-1.5 font-semibold transition ${
-                  s1Track === "pep9" ? "bg-indigo-600 text-white" : "text-gray-600"
-                }`}
-              >
-                {isEn ? "PEP Grade 9 (Zhongkao)" : "人教九年级（中考信息捕捉）"}
-              </button>
-              <button
-                onClick={() => {
-                  stopAudio();
-                  setS1Track("ielts");
-                }}
-                className={`rounded-lg px-3 py-1.5 font-semibold transition ${
-                  s1Track === "ielts" ? "bg-violet-600 text-white" : "text-gray-600"
-                }`}
-              >
-                {isEn ? "IELTS Section 1" : "雅思 IELTS Section 1"}
-              </button>
-            </div>
+            <span
+              className={`inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                stage === "ielts"
+                  ? "bg-violet-600 text-white"
+                  : "bg-indigo-600 text-white"
+              }`}
+            >
+              {stage === "ielts"
+                ? isEn
+                  ? "IELTS Section 1"
+                  : "雅思 IELTS Section 1"
+                : isEn
+                ? "PEP Grade 9 (Zhongkao)"
+                : "人教九年级（中考信息捕捉）"}
+            </span>
 
             <div className="flex flex-wrap gap-1.5">
               {s1Tasks.map((task) => (
