@@ -204,7 +204,10 @@ export default function MistakesPage() {
                 {showAnswer && (
                   <div className="mt-3 rounded-lg border-l-2 border-indigo-500 bg-[#f7f7f8] p-3 text-xs text-gray-600">
                     <strong>{isEn ? "Explanation: " : "解析："}</strong>
-                    {rec.explanation}
+                    {isEn && hasChinese(rec.explanation)
+                      ? stripChineseAnnotations(rec.explanation) ||
+                        "Review the correct option above and compare it with the context."
+                      : rec.explanation}
                   </div>
                 )}
 

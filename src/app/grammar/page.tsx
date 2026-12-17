@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Languages, Loader2, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
+import { Check, Languages, Loader2, Lock, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
 import type { GrammarQuestion } from "@/data/modules";
-import { formatGrammarCategory } from "@/lib/i18n";
+import { formatGrammarCategory, hasChinese, localizeApiError, stripChineseAnnotations } from "@/lib/i18n";
 import type { LearningStage } from "@/types/learning";
 import {
   clearCloudMasteredIds,
@@ -715,7 +715,7 @@ export default function GrammarPage() {
       });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.questions) || data.questions.length === 0) {
-        setAiGenError(data.error || (isEn ? "AI generation failed, please retry" : "AI 出题失败，请重试"));
+        setAiGenError(localizeApiError(data.error, uiLang, "AI generation failed, please retry", "AI 出题失败，请重试"));
         return;
       }
       loadSeqRef.current += 1;
@@ -807,7 +807,7 @@ export default function GrammarPage() {
       const noteText = typeof data.explanation === "string" ? data.explanation.trim() : "";
       if (!res.ok || !noteText) {
         setAiExplainError(
-          data.error || (isEn ? "AI breakdown unavailable right now, please retry" : "AI 深度拆解暂时不可用，请重试")
+          localizeApiError(data.error, uiLang, "AI breakdown unavailable right now, please retry", "AI 深度拆解暂时不可用，请重试")
         );
         return;
       }
@@ -852,11 +852,17 @@ export default function GrammarPage() {
     setTranslations(readCachedGrammarBlankTrans(stage));
   }, [stage]);
 
-  const translationKey = q ? `${q.id}-blank` : "";
-  const currentTranslation = translationKey ? translations[translationKey] || "" : "";
+  const isCurrentCorrect = Boolean(checked && q && selected === q.answer);
+  const canUseTranslation = stage === "xiaoxue" || isCurrentCorrect;
+  const translationKey = q ? `${q.id}-${checked ? "full" : "blank"}` : "";
+  const currentTranslation = q
+    ? checked
+      ? translations[`${q.id}-full`] || translations[`${q.id}-blank`] || ""
+      : translations[`${q.id}-blank`] || ""
+    : "";
 
   const handleToggleTranslate = async () => {
-    if (!q || !translationKey) return;
+    if (!q || !translationKey || !canUseTranslation) return;
     if (showTranslation) {
       setShowTranslation(false);
       return;
@@ -872,10 +878,10 @@ export default function GrammarPage() {
       }
       return;
     }
-    // 仅翻译保留空格的题干句，绝不填入或翻译正确答案
+    // 检查答案前（仅小学模式）保留空格不泄题；检查答案后代入正确答案翻译完整句子便于复盘
     const targetKey = translationKey;
     const sentence = displaySentenceParts
-      .map((p) => (p.role === "blank" ? "______" : p.text))
+      .map((p) => (p.role === "blank" ? (checked ? stripOptionPrefix(q.options[q.answer] || "") : "______") : p.text))
       .join("")
       .replace(/\s+/g, " ")
       .trim();
@@ -1178,45 +1184,67 @@ export default function GrammarPage() {
                 )}
               </p>
 
+              {!isEn && (
               <div className="mb-5 space-y-2 sm:mb-6">
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleToggleTranslate}
-                    disabled={translating}
-                    className={`inline-flex touch-manipulation items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                      showTranslation
-                        ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
-                        : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
-                    } disabled:opacity-50`}
-                  >
-                    {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-                    {translating
-                      ? isEn
-                        ? "Translating..."
-                        : "正在翻译..."
-                      : showTranslation
-                      ? isEn
-                        ? "Hide Chinese"
-                        : "隐藏中文翻译"
-                      : isEn
-                      ? "Translate"
-                      : "一键中文翻译"}
-                  </button>
-                  {translateProviderHint && (
-                    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
-                      {isEn ? `Source: ${translateProviderHint}` : `翻译来源：${translateProviderHint}`}
+                  {canUseTranslation ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleToggleTranslate}
+                        disabled={translating}
+                        className={`inline-flex touch-manipulation items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                          showTranslation
+                            ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
+                            : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
+                        } disabled:opacity-50`}
+                      >
+                        {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+                        {translating
+                          ? isEn
+                            ? "Translating..."
+                            : "正在翻译..."
+                          : showTranslation
+                          ? isEn
+                            ? "Hide Chinese"
+                            : "隐藏中文翻译"
+                          : isEn
+                          ? "Translate"
+                          : "一键中文翻译"}
+                      </button>
+                      {translateProviderHint && (
+                        <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                          {isEn ? `Source: ${translateProviderHint}` : `翻译来源：${translateProviderHint}`}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span
+                      title={isEn ? "Answer correctly to unlock Chinese translation" : "为培养纯英文语感，本题答对后解锁中文翻译"}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-[#f7f7f8] px-3 py-1.5 text-xs font-medium text-gray-400"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>
+                        {checked
+                          ? isEn
+                            ? "Get it right to unlock Chinese"
+                            : "未答对 · 重做答对后解锁中文翻译"
+                          : isEn
+                          ? "Answer correctly to unlock Chinese"
+                          : "答对后解锁中文翻译"}
+                      </span>
                     </span>
                   )}
                 </div>
-                {translateError && <p className="text-xs font-medium text-rose-600">{translateError}</p>}
-                {showTranslation && currentTranslation && (
+                {canUseTranslation && translateError && <p className="text-xs font-medium text-rose-600">{translateError}</p>}
+                {canUseTranslation && showTranslation && currentTranslation && (
                   <div className="break-words rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold leading-relaxed text-gray-900">
                     <span className="mr-1 text-indigo-600">{isEn ? "Chinese: " : "中文参考："}</span>
                     {currentTranslation}
                   </div>
                 )}
               </div>
+              )}
 
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {q.options.map((opt, idx) => {
@@ -1298,9 +1326,16 @@ export default function GrammarPage() {
                   </div>
                   <p className="text-gray-700">
                     <strong>{isEn ? "Key Rule: " : "核心规则："}</strong>
-                    {q.rule}
+                    {isEn && hasChinese(q.rule)
+                      ? stripChineseAnnotations(q.rule) || formatGrammarCategory(q.category, uiLang)
+                      : q.rule}
                   </p>
-                  <p className="text-gray-600">{q.explanation}</p>
+                  <p className="text-gray-600">
+                    {isEn && hasChinese(q.explanation)
+                      ? stripChineseAnnotations(q.explanation) ||
+                        `Correct answer: ${letters[q.answer]}. ${q.options[q.answer]}. Click "Ask AI Explain" below for an English breakdown.`
+                      : q.explanation}
+                  </p>
                   {q.ieltsUpgrade && (
                     <div
                       className={`rounded-lg border p-2.5 ${

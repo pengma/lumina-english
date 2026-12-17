@@ -21,7 +21,7 @@ import {
   Languages,
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
-import { getStageMeta } from "@/lib/i18n";
+import { getStageMeta, hasChinese, stripChineseAnnotations } from "@/lib/i18n";
 import { speakEnglish } from "@/lib/speech";
 import { isAdminUser } from "@/lib/username-auth";
 import { AccountSecurityModal } from "@/components/AccountSecurityModal";
@@ -495,7 +495,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         {w.word}{" "}
                         <span className="font-mono text-xs font-normal text-gray-400">{w.ipa}</span>
                       </div>
-                      <p className="mt-1 text-xs text-gray-600">{w.meaning}</p>
+                      <p className="mt-1 text-xs text-gray-600">
+                        {isEn && hasChinese(w.meaning)
+                          ? stripChineseAnnotations(w.meaning) || "Saved vocabulary item"
+                          : w.meaning}
+                      </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <button

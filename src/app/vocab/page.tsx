@@ -1579,7 +1579,8 @@ export default function VocabPage() {
                       ? enDefinitions[current.word.toLowerCase()] ||
                         (hasChinese(current.meaning)
                           ? current.ieltsSynonyms.map((s) => stripChineseAnnotations(s)).filter(Boolean).join(", ") ||
-                            current.meaning
+                            stripChineseAnnotations(current.meaning) ||
+                            "Loading English definition..."
                           : current.meaning)
                       : current.meaning}
                   </p>

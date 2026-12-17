@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Languages, Loader2, Shuffle, RotateCcw, Award, Sparkles, Volume2, Square } from "lucide-react";
+import { Check, Languages, Loader2, Lock, Shuffle, RotateCcw, Award, Sparkles, Volume2, Square } from "lucide-react";
 import { prefetchEnglish, speakEnglish, stopSpeaking, type EnglishAccent } from "@/lib/speech";
 import { SEED_READING_PASSAGE } from "@/data/seed";
 import {
@@ -19,7 +19,7 @@ import {
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
-import { formatReadingKicker, formatReadingQuestionType, hasChinese } from "@/lib/i18n";
+import { formatReadingKicker, formatReadingQuestionType, hasChinese, localizeApiError, stripChineseAnnotations } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, LearningStage, ReadingParagraph, ReadingPassage, SavedWord } from "@/types/learning";
 
@@ -562,7 +562,7 @@ export default function ReadingPage() {
         ? [data.passage]
         : [];
       if (!res.ok || generated.length === 0) {
-        setAiGenError(data.error || (isEn ? "AI generation failed, please retry" : "AI 出题失败，请重试"));
+        setAiGenError(localizeApiError(data.error, uiLang, "AI generation failed, please retry", "AI 出题失败，请重试"));
         return;
       }
       stopArticleReading();
@@ -615,19 +615,27 @@ export default function ReadingPage() {
         }),
       });
       const data = await res.json();
+      const fallbackExp = isEn && hasChinese(q.explanation)
+        ? stripChineseAnnotations(q.explanation) || "AI explanation is temporarily unavailable. Please try again."
+        : q.explanation;
       setAiExplanations((prev) => ({
         ...prev,
-        [key]: data.explanation || data.error || q.explanation,
+        [key]: data.explanation || localizeApiError(data.error, uiLang, fallbackExp, q.explanation),
       }));
     } catch {
-      setAiExplanations((prev) => ({ ...prev, [key]: q.explanation }));
+      const fallbackExp = isEn && hasChinese(q.explanation)
+        ? stripChineseAnnotations(q.explanation) || "AI explanation is temporarily unavailable. Please try again."
+        : q.explanation;
+      setAiExplanations((prev) => ({ ...prev, [key]: fallbackExp }));
     } finally {
       setLoadingAiQ((prev) => ({ ...prev, [key]: false }));
     }
   };
 
+  const canUseTranslation = stage === "xiaoxue" || (submitted && isCurrentAllCorrect);
+
   const handleToggleTranslate = async () => {
-    if (!passage) return;
+    if (!passage || !canUseTranslation) return;
     if (showTranslation) {
       setShowTranslation(false);
       return;
@@ -907,7 +915,7 @@ export default function ReadingPage() {
               )}
             </button>
 
-            {stage === "xiaoxue" && (
+            {!isEn && (canUseTranslation ? (
               <>
                 <button
                   onClick={handleToggleTranslate}
@@ -939,7 +947,23 @@ export default function ReadingPage() {
                   </span>
                 )}
               </>
-            )}
+            ) : (
+              <span
+                title={isEn ? "Score 100% on this passage to unlock Chinese translation" : "为培养纯英文阅读思维，本篇提交全对后解锁中文译文"}
+                className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-[#f7f7f8] px-3 py-1 text-xs font-medium text-gray-400"
+              >
+                <Lock className="h-3 w-3" />
+                <span>
+                  {submitted
+                    ? isEn
+                      ? "Get 100% to unlock Chinese"
+                      : "未全对 · 全对后解锁中文译文"
+                    : isEn
+                    ? "Pass 100% to unlock Chinese"
+                    : "交卷全对后解锁中文译文"}
+                </span>
+              </span>
+            ))}
 
             <button
               onClick={() => setShowGrammar((v) => !v)}
@@ -1102,7 +1126,7 @@ export default function ReadingPage() {
         >
           {passage.title}
         </h1>
-        {stage === "xiaoxue" && showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
+        {!isEn && canUseTranslation && showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
           <p className="mt-1 text-base font-bold text-gray-900">
             {passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh}
           </p>
@@ -1130,7 +1154,11 @@ export default function ReadingPage() {
                   <Volume2 className="h-3.5 w-3.5" />
                 </button>
                 <span className="font-mono text-gray-500">{activeWord.ipa}</span>
-                <span className="ml-1 text-gray-700">{activeWord.meaning}</span>
+                <span className="ml-1 text-gray-700">
+                  {isEn && hasChinese(activeWord.meaning)
+                    ? stripChineseAnnotations(activeWord.meaning) || "Vocabulary item from this passage"
+                    : activeWord.meaning}
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -1178,7 +1206,7 @@ export default function ReadingPage() {
                 }`}
               >
                 <p>{renderAnnotatedText(para.text, para, passage)}</p>
-                {stage === "xiaoxue" && showTranslation && paraZh && (
+                {!isEn && canUseTranslation && showTranslation && paraZh && (
                   <p className="mt-1.5 font-sans text-[15px] font-bold leading-relaxed text-gray-900">{paraZh}</p>
                 )}
               </div>
@@ -1283,7 +1311,10 @@ export default function ReadingPage() {
                   <div className="mt-3 space-y-2 rounded-lg border-l-2 border-indigo-500 bg-[#f7f7f8] p-3 text-xs text-gray-600">
                     <p>
                       <strong>{isEn ? "Explanation: " : "解析："}</strong>
-                      {q.explanation}
+                      {isEn && hasChinese(q.explanation)
+                        ? stripChineseAnnotations(q.explanation) ||
+                          "Click \"Ask AI Explain\" below for a detailed English explanation."
+                        : q.explanation}
                     </p>
                     <div className="flex flex-wrap items-center gap-3">
                       {q.evidenceId && (
@@ -1392,6 +1423,38 @@ export default function ReadingPage() {
               className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-40"
             >
               {isEn ? "Submit Answers" : "提交批改"}
+            </button>
+          </div>
+        )}
+
+        {!submitted && passage.questions.length === 0 && (
+          <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+            <span>
+              {isEn
+                ? "This passage has no comprehension questions attached. You can mark it completed directly."
+                : "本篇暂无附带阅读理解题，阅读完毕后可直接标记为已完成。"}
+            </span>
+            <button
+              onClick={() => {
+                setSubmitted(true);
+                const nextCompleted = completedSessionIds.includes(passage.id)
+                  ? completedSessionIds
+                  : [...completedSessionIds, passage.id];
+                setCompletedSessionIds(nextCompleted);
+                if (sessionPassages.every((p) => nextCompleted.includes(p.id))) {
+                  setReadingDone(true);
+                }
+                if (!isAiMode) {
+                  const updated = addMasteredIds("reading", [passage.id], user?.id, stage);
+                  setMasteredIds(updated);
+                  if (user?.id) {
+                    void upsertCloudMasteredIds(user.id, "reading", stage, [passage.id]);
+                  }
+                }
+              }}
+              className="shrink-0 rounded-lg bg-indigo-600 px-3.5 py-2 font-medium text-white hover:bg-indigo-700"
+            >
+              {isEn ? "Mark Completed" : "标记本篇已完成"}
             </button>
           </div>
         )}

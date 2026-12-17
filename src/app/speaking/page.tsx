@@ -42,6 +42,7 @@ import {
 import { addMasteredIds, getMasteredIds } from "@/lib/mastery";
 import { fetchCloudMasteredIds, upsertCloudMasteredIds } from "@/lib/repository";
 import { speakEnglish, stopSpeaking, type EnglishAccent } from "@/lib/speech";
+import { formatOralUnitBadge, localizeApiError } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import type { LearningStage } from "@/types/learning";
 
@@ -771,9 +772,14 @@ export default function SpeakingPage() {
           stage,
           track,
           mode: "conversation",
-          scenarioTitle: isFreeMode ? activeFreeTopic || "自由英文对话" : currentTopic.title,
+          scenarioTitle: isFreeMode
+            ? activeFreeTopic || (isEn ? "Free English Conversation" : "自由英文对话")
+            : isEn
+            ? currentTopic.titleEn
+            : currentTopic.title,
           isFreeMode,
           maxGrade: stage === "xiaoxue" ? activeXiaoxueGrade : undefined,
+          lang: uiLang,
         }),
       });
       const data = await res.json();
@@ -783,7 +789,7 @@ export default function SpeakingPage() {
           {
             role: "ai",
             text: isEn
-              ? `AI connection failed: ${data.error || "Check API key"}`
+              ? `AI connection failed: ${localizeApiError(data.error, uiLang, "Check API key")}`
               : `连接 AI 失败：${data.error || "请检查密钥配置"}`,
           },
         ]);
@@ -898,17 +904,20 @@ export default function SpeakingPage() {
           stage,
           track,
           mode: "part2",
-          scenarioTitle: currentCue.title,
+          scenarioTitle: isEn ? currentCue.titleEn : currentCue.title,
           cuePrompt: currentCue.prompt,
+          lang: uiLang,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.feedback) {
         setPart2Error(
-          data.error ||
-            (isEn
-              ? "Scoring failed. Please check your network or AI key and try again."
-              : "AI 评分暂时失败，请检查网络或密钥后重试。")
+          localizeApiError(
+            data.error,
+            uiLang,
+            "Scoring failed. Please check your network or AI key and try again.",
+            "AI 评分暂时失败，请检查网络或密钥后重试。"
+          )
         );
         return;
       }
@@ -971,13 +980,14 @@ export default function SpeakingPage() {
           stage,
           track,
           mode: "part3",
-          scenarioTitle: currentCue.title,
+          scenarioTitle: isEn ? currentCue.titleEn : currentCue.title,
+          lang: uiLang,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setPart3Error(
-          data.error || (isEn ? "Failed to submit follow-up answer." : "提交追问回答失败，请重试。")
+          localizeApiError(data.error, uiLang, "Failed to submit follow-up answer.", "提交追问回答失败，请重试。")
         );
         return;
       }
@@ -1362,30 +1372,52 @@ export default function SpeakingPage() {
               <div className="mt-2.5 space-y-2">
                 <div className="grid gap-2 sm:grid-cols-3">
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-emerald-700">① 选话题或自定义</div>
+                    <div className="font-semibold text-emerald-700">
+                      {isEn ? "1. Pick or Customize a Topic" : "① 选话题或自定义"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      在左侧选教材/雅思话题，或在顶部输入任何想聊的主题开始自由英文对话。
+                      {isEn
+                        ? "Choose a curriculum/IELTS topic on the left, or enter any custom subject at the top to start a free English chat."
+                        : "在左侧选教材/雅思话题，或在顶部输入任何想聊的主题开始自由英文对话。"}
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-emerald-700">② 开口录音或借灵感词</div>
+                    <div className="font-semibold text-emerald-700">
+                      {isEn ? "2. Speak or Use Idea Phrases" : "② 开口录音或借灵感词"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      点左下角麦克风开口说（桌面可按空格键），卡壳时可点黄色「灵感词库」拼出完整英文句子再发送。
+                      {isEn
+                        ? "Tap the mic button to speak (or press Space on desktop). Click the yellow Idea Bank if you need phrase starters."
+                        : "点左下角麦克风开口说（桌面可按空格键），卡壳时可点黄色「灵感词库」拼出完整英文句子再发送。"}
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-emerald-700">③ 看润色 + 存好词</div>
+                    <div className="font-semibold text-emerald-700">
+                      {isEn ? "3. Review Upgrades & Save" : "③ 看润色 + 存好词"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      每轮发送后，AI 会即时纠错、给地道升阶表达并追问，好短语可一键存入「我的生词本」。
+                      {isEn
+                        ? "After each turn, AI gives instant corrections, idiomatic upgrades, and follow-up questions. Save useful phrases with one click."
+                        : "每轮发送后，AI 会即时纠错、给地道升阶表达并追问，好短语可一键存入「我的生词本」。"}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                   <span>
-                    <strong>今日最低打卡要求：</strong>
-                    完成 <strong>{TARGET_CONVERSATION_TURNS} 轮有效对话</strong>（每轮英文回答不少于 <strong>5 个单词</strong>），即可点亮本项「已达标」。
-                    <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
+                    {isEn ? (
+                      <>
+                        <strong>Daily Check-in Rule: </strong>
+                        Complete <strong>{TARGET_CONVERSATION_TURNS} valid turns</strong> (at least <strong>5 English words</strong> per turn) to pass this part.{" "}
+                        <strong>All 3 tabs (Conversation, Cue Card, Shadowing)</strong> must pass to mark today&apos;s Speaking check-in complete.
+                      </>
+                    ) : (
+                      <>
+                        <strong>今日最低打卡要求：</strong>
+                        完成 <strong>{TARGET_CONVERSATION_TURNS} 轮有效对话</strong>（每轮英文回答不少于 <strong>5 个单词</strong>），即可点亮本项「已达标」。
+                        <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
+                      </>
+                    )}
                   </span>
                 </div>
               </div>
@@ -1437,7 +1469,7 @@ export default function SpeakingPage() {
                   }`}
                 >
                   <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
-                    {tp.unitBadge}
+                    {formatOralUnitBadge(tp.unitBadge, uiLang)}
                   </span>
                   <div className="mt-1.5 text-xs font-semibold text-gray-900">
                     {isEn ? tp.titleEn : tp.title}
@@ -1726,27 +1758,55 @@ export default function SpeakingPage() {
             {showPart2Guide && (
               <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                  <div className="font-semibold text-indigo-700">① 选一张题卡</div>
+                  <div className="font-semibold text-indigo-700">
+                    {isEn ? "1. Pick a Cue Card" : "① 选一张题卡"}
+                  </div>
                   <p className="mt-0.5 text-[11px] text-gray-600">
-                    在左侧按年级选题目（或点「随机抽一题」），看懂英文题干和 4 个要讲的小要点。
+                    {isEn
+                      ? "Choose a topic from the left list (or click Random Card) and read the prompt and its 4 bullet points."
+                      : "在左侧按年级选题目（或点「随机抽一题」），看懂英文题干和 4 个要讲的小要点。"}
                   </p>
                 </div>
                 <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                  <div className="font-semibold text-indigo-700">② 60 秒列关键词</div>
+                  <div className="font-semibold text-indigo-700">
+                    {isEn ? "2. 60s Keyword Notes" : "② 60 秒列关键词"}
+                  </div>
                   <p className="mt-0.5 text-[11px] text-gray-600">
-                    点「开始 60 秒构思」，在左侧草稿纸上<strong>只记 3–5 个关键词</strong>（也可点黄色短语一键加入），不用写整篇文章。
+                    {isEn ? (
+                      <>
+                        Click Start 60s Prep and jot down <strong>3–5 keywords</strong> on the scratchpad (or tap suggested phrases) instead of full sentences.
+                      </>
+                    ) : (
+                      <>
+                        点「开始 60 秒构思」，在左侧草稿纸上<strong>只记 3–5 个关键词</strong>（也可点黄色短语一键加入），不用写整篇文章。
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                  <div className="font-semibold text-indigo-700">③ 开口录音独白</div>
+                  <div className="font-semibold text-indigo-700">
+                    {isEn ? "3. Record Your Speech" : "③ 开口录音独白"}
+                  </div>
                   <p className="mt-0.5 text-[11px] text-gray-600">
-                    点「开始录音陈述」，看着关键词连续用英文说 45–90 秒（像中考短文陈述/雅思 Part 2）。若未自动转字，也可手动补充。
+                    {isEn
+                      ? "Click Start Recording and speak continuously in English for 45–90 seconds using your notes. You can also type or edit if speech-to-text misses words."
+                      : "点「开始录音陈述」，看着关键词连续用英文说 45–90 秒（像中考短文陈述/雅思 Part 2）。若未自动转字，也可手动补充。"}
                   </p>
                 </div>
                 <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                  <div className="font-semibold text-indigo-700">④ AI 评分 + 追问</div>
+                  <div className="font-semibold text-indigo-700">
+                    {isEn ? "4. AI Score & Follow-up" : "④ AI 评分 + 追问"}
+                  </div>
                   <p className="mt-0.5 text-[11px] text-gray-600">
-                    点「提交陈述」，AI 会给出<strong>流利度/词汇/语法</strong>三维打分与高分示范句，并解锁 3 道深度追问继续练。
+                    {isEn ? (
+                      <>
+                        Submit for instant AI scoring on <strong>Fluency, Lexical, and Grammar</strong>, a high-score model sentence, and Part 3 follow-up questions.
+                      </>
+                    ) : (
+                      <>
+                        点「提交陈述」，AI 会给出<strong>流利度/词汇/语法</strong>三维打分与高分示范句，并解锁 3 道深度追问继续练。
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -1755,9 +1815,19 @@ export default function SpeakingPage() {
               <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                 <span>
-                  <strong>今日最低打卡要求：</strong>
-                  提交 <strong>1 次题卡陈述</strong>并获得 AI 评分，陈述内容不少于 <strong>18 个英文单词</strong>，即可点亮本项「已达标」。
-                  <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
+                  {isEn ? (
+                    <>
+                      <strong>Daily Check-in Rule: </strong>
+                      Submit <strong>1 cue card speech</strong> (at least <strong>18 English words</strong>) and receive AI feedback to pass this part.{" "}
+                      <strong>All 3 tabs (Conversation, Cue Card, Shadowing)</strong> must pass to mark today&apos;s Speaking check-in complete.
+                    </>
+                  ) : (
+                    <>
+                      <strong>今日最低打卡要求：</strong>
+                      提交 <strong>1 次题卡陈述</strong>并获得 AI 评分，陈述内容不少于 <strong>18 个英文单词</strong>，即可点亮本项「已达标」。
+                      <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
+                    </>
+                  )}
                 </span>
               </div>
             )}
@@ -1889,7 +1959,7 @@ export default function SpeakingPage() {
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
-                            {card.unitBadge}
+                            {formatOralUnitBadge(card.unitBadge, uiLang)}
                           </span>
                           <div className="flex items-center gap-1">
                             {isDone && (
@@ -1922,7 +1992,7 @@ export default function SpeakingPage() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
-                      {currentCue.unitBadge}
+                      {formatOralUnitBadge(currentCue.unitBadge, uiLang)}
                     </span>
                     {cueMasteredSet.has(currentCue.id) && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
@@ -1989,7 +2059,7 @@ export default function SpeakingPage() {
                 </div>
 
                 <h2 className="font-serif text-lg font-bold text-gray-900">{currentCue.prompt}</h2>
-                {currentCue.promptZh && (
+                {!isEn && currentCue.promptZh && (
                   <p className="mt-1 text-xs font-medium text-indigo-700/90">{currentCue.promptZh}</p>
                 )}
                 <p className="mt-2.5 text-xs text-gray-500">
@@ -2152,9 +2222,17 @@ export default function SpeakingPage() {
                       </span>
                       {part2Feedback.upgradedExpression}
                     </div>
+                    {part2Fluency && part2Fluency.wordCount < 18 && !part2DoneToday && (
+                      <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        {isEn
+                          ? `Your speech has ${part2Fluency.wordCount} words. Speak at least 18 English words and resubmit to count toward today's check-in.`
+                          : `本次陈述共 ${part2Fluency.wordCount} 词（未满 18 词最低打卡要求），请补充展开后再提交即可点亮「题卡陈述已达标」。`}
+                      </div>
+                    )}
                   </div>
 
                   {/* Part 3 Deep Discussion */}
+                  {currentCue.part3Questions.length > 0 && (
                   <div className="rounded-2xl border border-violet-200 bg-white p-5 shadow-sm">
                     <div className="mb-2 flex items-center justify-between">
                       <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-semibold text-violet-700">
@@ -2226,6 +2304,7 @@ export default function SpeakingPage() {
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2273,34 +2352,82 @@ export default function SpeakingPage() {
             {showShadowGuide && (
               <div className="mt-2.5 space-y-2">
                 <p className="text-[11px] leading-relaxed text-sky-900/90">
-                  <strong>影子跟读（Shadowing）</strong>就是像“影子”一样紧跟原声模仿发音、重音、连读和升降调，是同时提升<strong>英语口音</strong>和<strong>听力反应速度</strong>的黄金训练法。
+                  {isEn ? (
+                    <>
+                      <strong>Shadowing</strong> means closely imitating native pronunciation, word stress, linking, and intonation to build both <strong>spoken fluency</strong> and <strong>listening speed</strong>.
+                    </>
+                  ) : (
+                    <>
+                      <strong>影子跟读（Shadowing）</strong>就是像“影子”一样紧跟原声模仿发音、重音、连读和升降调，是同时提升<strong>英语口音</strong>和<strong>听力反应速度</strong>的黄金训练法。
+                    </>
+                  )}
                 </p>
                 <div className="grid gap-2 sm:grid-cols-3">
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-sky-700">① 听原声 + 看连读提示</div>
+                    <div className="font-semibold text-sky-700">
+                      {isEn ? "1. Listen & Read Tip" : "① 听原声 + 看连读提示"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      先点「1. 听原声示范」（不熟可点右上角切 <code className="rounded bg-gray-100 px-1">0.8x</code> 慢速），对照黄色提示听清哪里重读、哪里连读。
+                      {isEn ? (
+                        <>
+                          Click Listen Native first (switch to <code className="rounded bg-gray-100 px-1">0.8x</code> if needed) and check the yellow stress & linking tip.
+                        </>
+                      ) : (
+                        <>
+                          先点「1. 听原声示范」（不熟可点右上角切 <code className="rounded bg-gray-100 px-1">0.8x</code> 慢速），对照黄色提示听清哪里重读、哪里连读。
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-sky-700">② 录音模仿 + 回放对比</div>
+                    <div className="font-semibold text-sky-700">
+                      {isEn ? "2. Record & Compare" : "② 录音模仿 + 回放对比"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      点「2. 录音跟读」大声模仿一遍，录完点击下方播放器<strong>听自己的原声</strong>，对比和示范音哪里不一样。
+                      {isEn ? (
+                        <>
+                          Click Record Shadowing and speak aloud, then play back <strong>your own recording</strong> to compare with the native voice.
+                        </>
+                      ) : (
+                        <>
+                          点「2. 录音跟读」大声模仿一遍，录完点击下方播放器<strong>听自己的原声</strong>，对比和示范音哪里不一样。
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-sky-700">③ 检测过关（5 句达标）</div>
+                    <div className="font-semibold text-sky-700">
+                      {isEn ? "3. Score Match (5 Lines)" : "③ 检测过关（5 句达标）"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      点「3. 检测匹配度」，系统会标出疑似漏读词，达到 <strong>70%</strong> 即过关；当天练完 <strong>5 句</strong>即可点亮本项「已达标」。
+                      {isEn ? (
+                        <>
+                          Click Check Match to highlight missed words. Reach <strong>70%</strong> to pass a line; finish <strong>5 lines</strong> to pass today&apos;s shadowing.
+                        </>
+                      ) : (
+                        <>
+                          点「3. 检测匹配度」，系统会标出疑似漏读词，达到 <strong>70%</strong> 即过关；当天练完 <strong>5 句</strong>即可点亮本项「已达标」。
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                   <span>
-                    <strong>今日最低打卡要求：</strong>
-                    累计完成 <strong>{TARGET_SHADOWING_LINES} 句</strong>不同句子的跟读检测（若导入的听力对话不足 {TARGET_SHADOWING_LINES} 句，则完成该组全部句子），每句匹配度达 <strong>70% 及以上</strong>（当前网络若无法自动转文字，录完原声后点检测也计为达标），即可点亮本项「已达标」。
-                    <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
+                    {isEn ? (
+                      <>
+                        <strong>Daily Check-in Rule: </strong>
+                        Pass <strong>{TARGET_SHADOWING_LINES} distinct sentences</strong> at <strong>70%+ match</strong> (or all lines if an imported listening set has fewer; if speech-to-text is unavailable on your network, checking after recording audio also counts).{" "}
+                        <strong>All 3 tabs (Conversation, Cue Card, Shadowing)</strong> must pass to mark today&apos;s Speaking check-in complete.
+                      </>
+                    ) : (
+                      <>
+                        <strong>今日最低打卡要求：</strong>
+                        累计完成 <strong>{TARGET_SHADOWING_LINES} 句</strong>不同句子的跟读检测（若导入的听力对话不足 {TARGET_SHADOWING_LINES} 句，则完成该组全部句子），每句匹配度达 <strong>70% 及以上</strong>（当前网络若无法自动转文字，录完原声后点检测也计为达标），即可点亮本项「已达标」。
+                        <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
+                      </>
+                    )}
                   </span>
                 </div>
               </div>
@@ -2411,7 +2538,7 @@ export default function SpeakingPage() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
-                  {currentShadow.unitBadge}
+                  {formatOralUnitBadge(currentShadow.unitBadge, uiLang)}
                 </span>
                 <span className="text-xs font-medium text-gray-500">
                   {shadowIdx + 1} / {shadowingList.length}
@@ -2448,7 +2575,7 @@ export default function SpeakingPage() {
             <p className="font-serif text-xl leading-relaxed font-semibold text-gray-900 sm:text-2xl">
               {currentShadow.sentence}
             </p>
-            {currentShadow.zh && (
+            {!isEn && currentShadow.zh && (
               <p className="mt-2 text-sm text-gray-600">{currentShadow.zh}</p>
             )}
             <div className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-xs text-amber-900">

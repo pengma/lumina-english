@@ -263,7 +263,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           setStageHydrated(false);
         }
         const displayUsername =
-          u.user_metadata?.username || (u.email ? u.email.split("@")[0] : "同学");
+          u.user_metadata?.username || (u.email ? u.email.split("@")[0] : uiLangRef.current === "en" ? "Student" : "同学");
         setUser({
           id: u.id,
           username: displayUsername,
@@ -609,6 +609,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof document !== "undefined") {
       document.documentElement.lang = uiLang === "en" ? "en" : "zh-CN";
+      document.title =
+        uiLang === "en"
+          ? "Lumina English · Academic English Learning Platform"
+          : "Lumina English · 极简学术英语学习平台";
     }
   }, [uiLang]);
 
@@ -636,7 +640,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     if (currentUser?.id) {
       const uid = currentUser.id;
       const allStages: LearningStage[] = ["xiaoxue", "zhongkao", "gaokao", "ielts"];
-      const cloudMods: CloudMasteryModule[] = ["grammar", "reading", "listening"];
+      const cloudMods: CloudMasteryModule[] = ["grammar", "reading", "listening", "speaking_cue", "speaking_shadow"];
       const syncTasks: Promise<unknown>[] = [
         upsertModuleCompletion(uid, todayProgressRef.current),
         upsertUserStage(uid, stageRef.current),

@@ -13,6 +13,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
+import { formatAdminModuleName, localizeApiError } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
 import { isAdminUser } from "@/lib/username-auth";
 
@@ -69,7 +70,7 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
 
   const [hasSecurity, setHasSecurity] = useState<boolean | null>(null);
-  const [secQuestion, setSecQuestion] = useState("你的出生城市是哪里？");
+  const [secQuestion, setSecQuestion] = useState("");
   const [secAnswer, setSecAnswer] = useState("");
   const [secSaving, setSecSaving] = useState(false);
   const [secMsg, setSecMsg] = useState("");
@@ -98,7 +99,7 @@ export default function AdminPage() {
       ]);
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json.error || (isEn ? "Failed to load admin data" : "加载管理员数据失败"));
+        throw new Error(localizeApiError(json.error, uiLang, "Failed to load admin data", "加载管理员数据失败"));
       }
       setData(json as AdminOverviewData);
       if (secRes.ok) {
@@ -140,7 +141,7 @@ export default function AdminPage() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || (isEn ? "Save failed" : "保存失败"));
+      if (!res.ok) throw new Error(localizeApiError(json.error, uiLang, "Save failed", "保存失败"));
       setHasSecurity(true);
       setSecAnswer("");
       setSecMsg(
@@ -174,7 +175,7 @@ export default function AdminPage() {
         body: JSON.stringify({ userId: targetUser.id }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || (isEn ? "Password reset failed" : "重置密码失败"));
+      if (!res.ok) throw new Error(localizeApiError(json.error, uiLang, "Password reset failed", "重置密码失败"));
       setResetNotice(
         isEn
           ? `Password for "${targetUser.username}" has been reset to 888888`
@@ -431,9 +432,9 @@ export default function AdminPage() {
                         {row.users.map((u) => (
                           <span
                             key={u.userId}
-                            title={`${isEn ? "Completed" : "已完成"}（${u.completedCount}/5）：${u.modules.join(
-                              isEn ? ", " : "、"
-                            )}`}
+                            title={`${isEn ? "Completed" : "已完成"} (${u.completedCount}/5): ${u.modules
+                              .map((m) => formatAdminModuleName(m, uiLang))
+                              .join(isEn ? ", " : "、")}`}
                             className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                               u.isFull
                                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"

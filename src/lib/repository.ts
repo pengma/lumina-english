@@ -883,8 +883,9 @@ export async function fetchReadingPoolForPractice(params: {
     }
 
     const ordered = pickedIds.map((id) => byId.get(id)).filter((p): p is ReadingPassage => Boolean(p));
+    const validOrdered = ordered.filter((p) => p.questions.length > 0);
     return {
-      passages: ordered,
+      passages: validOrdered.length > 0 ? validOrdered : ordered,
       totalCount: allIds.length,
       masteredIds,
       source: "supabase",
@@ -1452,16 +1453,20 @@ export async function upsertCloudMasteredIds(
   const supabase = createClient();
   if (!supabase || itemIds.length === 0) return;
   try {
-    const rows = itemIds.map((id) => ({
-      user_id: userId,
-      module,
-      stage,
-      item_id: String(id),
-      mastered_at: new Date().toISOString(),
-    }));
-    await supabase
-      .from("user_item_mastery")
-      .upsert(rows, { onConflict: "user_id,module,stage,item_id" });
+    const uniqueIds = Array.from(new Set(itemIds.map((id) => String(id))));
+    const nowIso = new Date().toISOString();
+    for (let i = 0; i < uniqueIds.length; i += 200) {
+      const rows = uniqueIds.slice(i, i + 200).map((id) => ({
+        user_id: userId,
+        module,
+        stage,
+        item_id: id,
+        mastered_at: nowIso,
+      }));
+      await supabase
+        .from("user_item_mastery")
+        .upsert(rows, { onConflict: "user_id,module,stage,item_id" });
+    }
   } catch {
     // ignore if table not created yet
   }

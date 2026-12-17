@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { KeyRound, Lock, ShieldAlert, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { localizeApiError } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 
 const PRESET_QUESTIONS = [
@@ -89,8 +90,13 @@ export function AccountSecurityModal({
 
   if (!open) return null;
 
+  const matchedPreset = PRESET_QUESTIONS.find((q) => q.zh === questionPreset);
   const activeSecurityQuestion =
-    questionPreset === "自定义密保问题..." ? customQuestion.trim() : questionPreset;
+    questionPreset === "自定义密保问题..."
+      ? customQuestion.trim()
+      : isEn && matchedPreset
+      ? matchedPreset.en
+      : questionPreset;
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,7 +143,7 @@ export function AccountSecurityModal({
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || (isEn ? "Failed to change password" : "修改密码失败"));
+      if (!res.ok) throw new Error(localizeApiError(json.error, uiLang, "Failed to change password", "修改密码失败"));
 
       if (supabase) {
         await supabase.auth.refreshSession();
@@ -189,7 +195,7 @@ export function AccountSecurityModal({
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || (isEn ? "Failed to save" : "保存密保失败"));
+      if (!res.ok) throw new Error(localizeApiError(json.error, uiLang, "Failed to save", "保存密保失败"));
 
       setHasSecurity(true);
       setSecAnswer("");

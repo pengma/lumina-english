@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Languages } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { usernameToInternalEmail } from "@/lib/username-auth";
+import { localizeApiError } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 
 const PRESET_QUESTIONS_ZH = [
@@ -88,7 +89,7 @@ export default function LoginPage() {
             body: JSON.stringify({ step: "question", username: cleanName }),
           });
           const data = await res.json();
-          if (!res.ok) throw new Error(data.error || (isEn ? "Failed to fetch security question" : "查询密保问题失败"));
+          if (!res.ok) throw new Error(localizeApiError(data.error, uiLang, "Failed to fetch security question", "查询密保问题失败"));
           setResetQuestion(data.securityQuestion);
           return;
         }
@@ -119,7 +120,7 @@ export default function LoginPage() {
           }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || (isEn ? "Password reset failed" : "重置密码失败"));
+        if (!res.ok) throw new Error(localizeApiError(data.error, uiLang, "Password reset failed", "重置密码失败"));
 
         setMode("login");
         setPassword("");
@@ -196,7 +197,7 @@ export default function LoginPage() {
         });
         const result = await res.json();
         if (!res.ok) {
-          throw new Error(result.error || (isEn ? "Registration failed" : "注册失败"));
+          throw new Error(localizeApiError(result.error, uiLang, "Registration failed", "注册失败"));
         }
       }
 
@@ -361,7 +362,7 @@ export default function LoginPage() {
                 disabled={mode === "reset" && Boolean(resetQuestion)}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={isEn ? "e.g. alex, mark, or 小明" : "例如：小明、xiaoming 或 mark"}
+                placeholder={isEn ? "e.g. alex, mark, or student01" : "例如：小明、xiaoming 或 mark"}
                 className="h-10 w-full rounded-lg border border-gray-200 px-3 text-sm outline-none focus:border-indigo-500 disabled:bg-gray-50 disabled:text-gray-500"
               />
             </div>

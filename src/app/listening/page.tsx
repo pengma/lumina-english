@@ -46,7 +46,7 @@ import {
   saveModulePrefs,
 } from "@/lib/mastery";
 import { prefetchEnglish, speakEnglish, stopSpeaking, type SpeechVoiceRole } from "@/lib/speech";
-import { formatListeningTopic, hasChinese } from "@/lib/i18n";
+import { formatListeningTopic, formatOralUnitBadge, hasChinese } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, LearningStage } from "@/types/learning";
 
@@ -1004,29 +1004,56 @@ export default function ListeningPage() {
               <div className="mt-2.5 space-y-2">
                 <div className="grid gap-2 sm:grid-cols-3">
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-sky-700">① 纯盲听抓大意</div>
+                    <div className="font-semibold text-sky-700">
+                      {isEn ? "1. Blind Listen for Gist" : "① 纯盲听抓大意"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      先不看英文，点「开始整段盲听」听懂大意和人物关系（桌面按空格键可播放/暂停），听完自动进入第二步。
+                      {isEn
+                        ? "Listen without text first to catch the main idea and speaker roles (press Space on desktop to play/pause), then move automatically to Step 2."
+                        : "先不看英文，点「开始整段盲听」听懂大意和人物关系（桌面按空格键可播放/暂停），听完自动进入第二步。"}
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-sky-700">② 逐句精听填空</div>
+                    <div className="font-semibold text-sky-700">
+                      {isEn ? "2. Line-by-Line Dictation" : "② 逐句精听填空"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      听不清可点每句右侧「单句/循环」或调 <code className="rounded bg-gray-100 px-1">0.8x</code> 慢速（桌面按 <code className="rounded bg-gray-100 px-1">R</code> 重听当前句），填完所有空后点「核对听写答案」。
+                      {isEn ? (
+                        <>
+                          Replay or loop individual lines, or slow down to <code className="rounded bg-gray-100 px-1">0.8x</code> (press <code className="rounded bg-gray-100 px-1">R</code> on desktop to replay the current line), then check your dictation.
+                        </>
+                      ) : (
+                        <>
+                          听不清可点每句右侧「单句/循环」或调 <code className="rounded bg-gray-100 px-1">0.8x</code> 慢速（桌面按 <code className="rounded bg-gray-100 px-1">R</code> 重听当前句），填完所有空后点「核对听写答案」。
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-sky-700">③ 复盘存词 + 影子跟读</div>
+                    <div className="font-semibold text-sky-700">
+                      {isEn ? "3. Review & Shadow" : "③ 复盘存词 + 影子跟读"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      答错的词可一键存生词本，未全对篇目会放回本组末尾重听；核对后可点「一键中文翻译」或直接「带入影子跟读」。
+                      {isEn
+                        ? "Save missed words to your vocab notebook. Incomplete tracks loop back to the end of the set, and you can send any script straight into Shadowing."
+                        : "答错的词可一键存生词本，未全对篇目会放回本组末尾重听；核对后可点「一键中文翻译」或直接「带入影子跟读」。"}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                   <span>
-                    <strong>今日最低打卡要求：</strong>
-                    将本组全部 <strong>{sessionTotal || dailyTarget} 篇</strong>听力（右上角可选 5 / 7 / 9 篇）逐篇听写并达到<strong>一次性 100% 全对</strong>（或在「信息捕捉填表」中 100% 完成 1 篇填表），即可完成今日听力精听打卡。
+                    {isEn ? (
+                      <>
+                        <strong>Daily Check-in Rule: </strong>
+                        Complete all <strong>{sessionTotal || dailyTarget} tracks</strong> in this set (5 / 7 / 9 selectable at top-right) with <strong>100% accuracy in one pass</strong> — or finish 1 Info Capture form at 100% — to complete today&apos;s Listening check-in.
+                      </>
+                    ) : (
+                      <>
+                        <strong>今日最低打卡要求：</strong>
+                        将本组全部 <strong>{sessionTotal || dailyTarget} 篇</strong>听力（右上角可选 5 / 7 / 9 篇）逐篇听写并达到<strong>一次性 100% 全对</strong>（或在「信息捕捉填表」中 100% 完成 1 篇填表），即可完成今日听力精听打卡。
+                      </>
+                    )}
                   </span>
                 </div>
               </div>
@@ -1175,7 +1202,7 @@ export default function ListeningPage() {
                     <div className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
                       {formatListeningTopic(dialogue.topic, stage, uiLang)}
                     </div>
-                    {isEn && showZh && hasChinese(dialogue.topic) && (
+                    {!isEn && showZh && hasChinese(dialogue.topic) && (
                       <div className="mt-0.5 text-xs font-medium text-gray-500">{dialogue.topic}</div>
                     )}
                     <h1 className="mt-1 font-serif text-xl font-bold text-gray-900">{dialogue.title}</h1>
@@ -1225,7 +1252,7 @@ export default function ListeningPage() {
                         {showTranscript ? (isEn ? "Hide Text" : "遮盖文本") : isEn ? "Show Text" : "显示文本"}
                       </button>
                     )}
-                    {dictationStep >= 2 && (!examMode || verified) && (
+                    {!isEn && dictationStep >= 2 && (!examMode || verified) && (
                       <button
                         onClick={handleToggleZh}
                         disabled={translating}
@@ -1427,7 +1454,7 @@ export default function ListeningPage() {
                             </p>
                           )}
 
-                          {showZh && resolvedZh && (
+                          {!isEn && showZh && resolvedZh && (
                             <p className="mt-2 text-sm font-medium leading-relaxed text-gray-700">
                               {resolvedZh}
                             </p>
@@ -1591,29 +1618,56 @@ export default function ListeningPage() {
               <div className="mt-2.5 space-y-2">
                 <div className="grid gap-2 sm:grid-cols-3">
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-violet-700">① 先看表单预测信息</div>
+                    <div className="font-semibold text-violet-700">
+                      {isEn ? "1. Preview Form Fields" : "① 先看表单预测信息"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      选好「人教九年级」或「雅思 Section 1」题卡后，先快速浏览要填的栏位（时间、地点、数字、人名等）。
+                      {isEn
+                        ? "Pick a Grade 9 or IELTS Section 1 task and scan the fields (dates, times, numbers, names) before pressing play."
+                        : "选好「人教九年级」或「雅思 Section 1」题卡后，先快速浏览要填的栏位（时间、地点、数字、人名等）。"}
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-violet-700">② 边听边防“改口陷阱”</div>
+                    <div className="font-semibold text-violet-700">
+                      {isEn ? "2. Watch for Distractors" : "② 边听边防“改口陷阱”"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      点「播放听力原文」边听边填，重点留意说话人先说错后更正的<strong>干扰信息</strong>（可切顶部「雅思考试模式」练仅播 1 遍）。
+                      {isEn ? (
+                        <>
+                          Fill in details while listening and watch out for <strong>self-corrections and distractors</strong> (toggle Exam Mode at top for 1-play practice).
+                        </>
+                      ) : (
+                        <>
+                          点「播放听力原文」边听边填，重点留意说话人先说错后更正的<strong>干扰信息</strong>（可切顶部「雅思考试模式」练仅播 1 遍）。
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
-                    <div className="font-semibold text-violet-700">③ 看陷阱解析 + 联动跟读</div>
+                    <div className="font-semibold text-violet-700">
+                      {isEn ? "3. Review Traps & Shadow" : "③ 看陷阱解析 + 联动跟读"}
+                    </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      全部填完后提交，对照每题的「干扰陷阱解析」与中英原文复盘，还可一键「带入影子跟读」练发音。
+                      {isEn
+                        ? "Submit to inspect distractor explanations and the full transcript, then send the audio straight to Shadowing."
+                        : "全部填完后提交，对照每题的「干扰陷阱解析」与中英原文复盘，还可一键「带入影子跟读」练发音。"}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                   <span>
-                    <strong>今日最低打卡要求：</strong>
-                    完成 <strong>1 篇</strong>信息捕捉填表且<strong>全部栏位 100% 填写正确</strong>（或在「精听三步法」中一次性全对完成本组全部篇目），即可完成今日听力精听打卡。
+                    {isEn ? (
+                      <>
+                        <strong>Daily Check-in Rule: </strong>
+                        Complete <strong>1 Info Capture form</strong> with <strong>100% of fields correct</strong> — or pass all tracks in 3-Step Listening — to complete today&apos;s Listening check-in.
+                      </>
+                    ) : (
+                      <>
+                        <strong>今日最低打卡要求：</strong>
+                        完成 <strong>1 篇</strong>信息捕捉填表且<strong>全部栏位 100% 填写正确</strong>（或在「精听三步法」中一次性全对完成本组全部篇目），即可完成今日听力精听打卡。
+                      </>
+                    )}
                   </span>
                 </div>
               </div>
@@ -1676,7 +1730,7 @@ export default function ListeningPage() {
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-4">
               <div>
                 <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700">
-                  {currentS1.unitBadge} · {currentS1.accent === "en-GB" ? (isEn ? "UK Accent" : "英音") : isEn ? "US Accent" : "美音"}
+                  {formatOralUnitBadge(currentS1.unitBadge, uiLang)} · {currentS1.accent === "en-GB" ? (isEn ? "UK Accent" : "英音") : isEn ? "US Accent" : "美音"}
                 </span>
                 <h2 className="mt-1.5 font-serif text-xl font-bold text-gray-900">
                   {isEn ? currentS1.titleEn : currentS1.title}
@@ -1792,7 +1846,7 @@ export default function ListeningPage() {
                     </button>
                     <button
                       onClick={() =>
-                        handleHandoffToShadowing(currentS1.title, currentS1.lines, currentS1.accent)
+                        handleHandoffToShadowing(isEn ? currentS1.titleEn : currentS1.title, currentS1.lines, currentS1.accent)
                       }
                       className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                     >
@@ -1830,7 +1884,7 @@ export default function ListeningPage() {
                   <div key={idx} className="text-xs">
                     <span className="font-semibold text-indigo-700">{l.speaker}: </span>
                     <span className="font-serif text-sm text-gray-900">{l.text}</span>
-                    <p className="mt-0.5 text-gray-500">{l.zh}</p>
+                    {!isEn && l.zh && <p className="mt-0.5 text-gray-500">{l.zh}</p>}
                   </div>
                 ))}
               </div>

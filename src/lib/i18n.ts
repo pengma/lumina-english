@@ -434,3 +434,122 @@ export function formatGradeUnitLabel(raw: string, stage: LearningStage, lang: Ui
 
   return STAGE_META_EN[stage].vocabBadge;
 }
+
+const ORAL_BADGE_MAP: Array<[string, string]> = [
+  ["人教九年级全一册", "PEP Grade 9"],
+  ["人教九年级", "PEP Grade 9"],
+  ["人教九上", "PEP Grade 9 Vol. 1"],
+  ["人教九下", "PEP Grade 9 Vol. 2"],
+  ["人教八上", "PEP Grade 8 Vol. 1"],
+  ["人教八下", "PEP Grade 8 Vol. 2"],
+  ["人教七上", "PEP Grade 7 Vol. 1"],
+  ["人教七下", "PEP Grade 7 Vol. 2"],
+  ["人教版", "PEP Ed."],
+  ["中考高频", "Middle School Core"],
+  ["中考冲刺", "Middle School Exam"],
+  ["中考口语", "Middle School Speaking"],
+  ["中考", "Middle School"],
+  ["雅思高频", "IELTS Core"],
+  ["雅思口语", "IELTS Speaking"],
+  ["雅思听力", "IELTS Listening"],
+  ["雅思", "IELTS"],
+  ["人物介绍", "People"],
+  ["校园学科", "School Subjects"],
+  ["日常作息", "Daily Routine"],
+  ["动物与自然", "Animals & Nature"],
+  ["家庭周末", "Family & Weekend"],
+  ["美食文化", "Food & Culture"],
+  ["学习方法", "Study Methods"],
+  ["传统节日", "Festivals"],
+  ["问路礼貌", "Polite Directions"],
+  ["个人成长", "Personal Growth"],
+  ["中国制造", "Made in China"],
+  ["科技发明", "Inventions"],
+  ["家规与成长", "Rules & Growth"],
+  ["推理猜测", "Deduction"],
+  ["音乐与艺术", "Music & Arts"],
+  ["跨文化礼仪", "Cultural Customs"],
+  ["情绪与心态", "Emotions & Mindset"],
+  ["意外经历", "Unexpected Events"],
+  ["环境保护", "Environment"],
+  ["毕业回忆", "School Memories"],
+  ["校园生活", "Campus Life"],
+  ["志愿服务", "Volunteering"],
+  ["健康生活", "Healthy Living"],
+  ["运动与健康", "Sports & Health"],
+  ["旅行体验", "Travel"],
+  ["科技生活", "Technology"],
+  ["阅读与电影", "Books & Movies"],
+  ["梦想与未来", "Future & Dreams"],
+  ["社区活动", "Community"],
+  ["日常对话", "Daily Dialogue"],
+];
+
+export function formatOralUnitBadge(raw: string, lang: UiLanguage): string {
+  if (lang === "zh") return raw;
+  if (!hasChinese(raw)) return raw;
+  let text = raw;
+  for (const [zh, en] of ORAL_BADGE_MAP) {
+    if (text.includes(zh)) {
+      text = text.split(zh).join(en);
+    }
+  }
+  text = stripChineseAnnotations(text)
+    .replace(/\s*·\s*·\s*/g, " · ")
+    .replace(/^\s*·\s*|\s*·\s*$/g, "")
+    .trim();
+  if (text && !hasChinese(text)) return text;
+  return "Speaking & Listening";
+}
+
+const ADMIN_MODULE_EN: Record<string, string> = {
+  单词: "Vocab",
+  语法: "Grammar",
+  阅读: "Reading",
+  听力: "Listening",
+  口语: "Speaking",
+};
+
+export function formatAdminModuleName(name: string, lang: UiLanguage): string {
+  if (lang === "zh") return name;
+  return ADMIN_MODULE_EN[name] ?? (hasChinese(name) ? "Module" : name);
+}
+
+const API_ERROR_EN_MAP: Array<[RegExp, string]> = [
+  [/未登录/i, "Please sign in first."],
+  [/无权访问管理后台|无权执行管理员操作/i, "Admin permission is required."],
+  [/服务端.*Supabase.*配置|SUPABASE_SERVICE_ROLE_KEY/i, "Server authentication configuration is incomplete."],
+  [/用户名长度需在/i, "Username must be between 2 and 30 characters."],
+  [/用户名不能包含空格/i, "Username cannot contain spaces or '@' symbols."],
+  [/已被注册/i, "This username is already taken. Please choose another."],
+  [/未找到用户名/i, "Account not found. Please check your username."],
+  [/未找到目标用户/i, "Target user not found."],
+  [/两次输入的.*密码不一致/i, "Passwords do not match."],
+  [/仅允许纯数字或字母与数字组合/i, "Password must be at least 6 letters or numbers."],
+  [/不能仍为重置后的初始密码/i, "New password cannot be the default reset password (888888)."],
+  [/请输入当前密码/i, "Please enter your current password."],
+  [/当前密码不正确/i, "Current password is incorrect."],
+  [/密保问题长度|请选择或输入.*密保问题/i, "Security question must be between 2 and 60 characters."],
+  [/密保答案长度|请输入.*密保答案/i, "Security answer must be between 1 and 50 characters."],
+  [/尚未设置密保问题/i, "This account does not have a security question configured."],
+  [/密保答案不正确/i, "Security answer is incorrect. Please try again."],
+  [/未配置\s*AI_API_KEY/i, "AI_API_KEY is not configured on the server."],
+  [/AI 返回.*格式异常/i, "AI returned an unexpected format. Please try again."],
+  [/AI 生成.*失败/i, "AI generation failed. Please try again."],
+  [/当前翻译不可用|翻译.*失败/i, "Translation service is currently unavailable."],
+];
+
+export function localizeApiError(
+  raw: string | undefined | null,
+  lang: UiLanguage,
+  fallbackEn: string,
+  fallbackZh?: string
+): string {
+  const msg = (raw || "").trim();
+  if (lang === "zh") return msg || fallbackZh || fallbackEn;
+  if (!msg) return fallbackEn;
+  for (const [pattern, enText] of API_ERROR_EN_MAP) {
+    if (pattern.test(msg)) return enText;
+  }
+  return hasChinese(msg) ? fallbackEn : msg;
+}

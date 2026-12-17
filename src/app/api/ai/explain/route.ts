@@ -47,12 +47,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "sentence or question is required" }, { status: 400 });
   }
 
+  const isEn = lang === "en";
   const cfg = getLLMConfig();
   if (!cfg) {
     return NextResponse.json({
       stage,
       mode: "demo",
-      explanation: `[本地演示模式] 尚未在 .env.local 配置 AI_API_KEY。配置后将按「${STAGE_LABEL[stage]}」标准实时解析。`,
+      explanation: isEn
+        ? "Demo mode: configure AI_API_KEY in .env.local to enable live AI explanations."
+        : `[本地演示模式] 尚未在 .env.local 配置 AI_API_KEY。配置后将按「${STAGE_LABEL[stage]}」标准实时解析。`,
     });
   }
 
@@ -76,7 +79,6 @@ ${chosen ? `学生选择：${chosen}` : ""}
 请用中文简洁拆解：1）句子主干与考点；2）正确答案的语法依据；3）易错干扰项分析。`
       : `请解析句子：${sentence}`;
 
-  const isEn = lang === "en";
   const systemPrompt = isEn
     ? "You are an expert English tutor. Explain the sentence, grammar point, or reading question clearly and concisely in English (under 150 words). No Chinese characters."
     : STAGE_SYSTEM_PROMPTS[stage];

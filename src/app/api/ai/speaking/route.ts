@@ -15,6 +15,7 @@ interface SpeakingRequest {
   cuePrompt?: string;
   isFreeMode?: boolean;
   maxGrade?: number;
+  lang?: "zh" | "en";
 }
 
 interface SpeakingScores {
@@ -53,9 +54,54 @@ function buildSystemPrompt(params: {
   cuePrompt?: string;
   isFreeMode?: boolean;
   maxGrade?: number;
+  lang: "zh" | "en";
 }): string {
-  const { stage, track, mode, scenarioTitle, cuePrompt, isFreeMode, maxGrade } = params;
+  const { stage, track, mode, scenarioTitle, cuePrompt, isFreeMode, maxGrade, lang } = params;
   const isIeltsTrack = track === "ielts" || stage === "ielts";
+
+  if (lang === "en") {
+    const gradeHintEn =
+      stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 1 && maxGrade <= 6
+        ? ` (The student is in Primary Grade ${maxGrade}; keep vocabulary age-appropriate.)`
+        : "";
+    const stageGuidelineEn = isIeltsTrack
+      ? "You are a professional, friendly IELTS Speaking Examiner. Evaluate Fluency, Lexical Resource, and Grammar on a 4.5-8.5 scale (0.5 steps) and continue naturally."
+      : stage === "xiaoxue"
+      ? `You are a warm, encouraging primary school English teacher${gradeHintEn}. Reply in short, clear English and ask one simple follow-up question.`
+      : "You are a friendly Grade 9 English speaking examiner and IELTS foundation coach. Reply in natural, slightly elevated English and give concise, encouraging feedback in English (5.0-8.5 scale).";
+
+    const modeGuidelineEn =
+      mode === "part2"
+        ? `Current mode: Cue Card Part 2 monologue. Prompt: ${cuePrompt || scenarioTitle}. Praise one specific highlight, then ask one deeper Part 3 follow-up question.`
+        : mode === "part3"
+        ? `Current mode: Part 3 in-depth discussion on "${scenarioTitle}". Guide the student to explain causes, compare views, or consider broader impacts.`
+        : isFreeMode
+        ? `Current mode: Free English conversation (Topic: ${scenarioTitle}). Stay in character naturally and keep the dialogue flowing.`
+        : `Current mode: Part 1 / Q&A (Topic: ${scenarioTitle}).`;
+
+    return `${stageGuidelineEn}
+${modeGuidelineEn}
+Output STRICT valid JSON only (no Markdown fences, no extra text, and ZERO Chinese characters anywhere):
+{
+  "reply": "Natural English reply + 1 follow-up question (1-2 sentences)",
+  "ideaKeywords": ["3-4 English keyword/phrase hints for the student's next turn (not full sentences)"],
+  "feedback": {
+    "clarity": "Short English label, e.g., Fluent & Clear / Room to Upgrade / Well Structured",
+    "tip": "1-2 concise sentences in English with specific praise or a concrete grammar/connector tip",
+    "upgradedExpression": "One natural, higher-band English model sentence",
+    "keyPhrase": {
+      "phrase": "1 idiomatic phrase or keyword from the model sentence",
+      "meaning": "Brief English definition of this phrase (no Chinese)"
+    },
+    "scores": {
+      "fluency": 6.5,
+      "lexical": 6.0,
+      "grammar": 6.5,
+      "overall": 6.5
+    }
+  }
+}`;
+  }
 
   const gradeHint =
     stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 1 && maxGrade <= 6
@@ -108,16 +154,18 @@ export async function POST(req: Request) {
     stage = "zhongkao",
     track,
     mode = "conversation",
-    scenarioTitle = "日常对话",
+    scenarioTitle = "Daily Conversation",
     cuePrompt,
     isFreeMode = false,
     maxGrade,
+    lang = "zh",
   } = (await req.json()) as SpeakingRequest;
 
   if (!message?.trim()) {
     return NextResponse.json({ error: "message is required" }, { status: 400 });
   }
 
+  const isEn = lang === "en";
   const effectiveTrack: OralTrack = track ?? (stage === "ielts" ? "ielts" : "pep9");
   const isIelts = effectiveTrack === "ielts";
   const wordCount = message.trim().split(/\s+/).length;
@@ -144,16 +192,26 @@ export async function POST(req: Request) {
         ? ["for instance", "in the long run", "compared with the past", "broaden horizons"]
         : ["for example", "used to", "make steady progress", "in my opinion"],
       feedback: {
-        clarity: wordCount >= 12 ? "流畅清晰（演示模式）" : "可适当拉长句子（演示模式）",
-        tip: isIelts
+        clarity: isEn
+          ? wordCount >= 12
+            ? "Fluent & Clear (Demo)"
+            : "Try Longer Sentences (Demo)"
+          : wordCount >= 12
+          ? "流畅清晰（演示模式）"
+          : "可适当拉长句子（演示模式）",
+        tip: isEn
+          ? isIelts
+            ? "Local demo mode. Try adding an example with 'for instance' and contrasting ideas with 'although' or 'however'. Configure AI_API_KEY for live sentence-by-sentence feedback."
+            : "Local demo mode. Try expanding your answer with a reason clause ('because ...') or a past comparison ('used to ...')."
+          : isIelts
           ? "当前为本地演示模式。建议用 for instance 举例并用 although / however 增加逻辑层次；配置 AI_API_KEY 后可获得实时逐句批改。"
           : "当前为本地演示模式。九年级中考口语建议补一个原因从句（because ...）或过去对比（used to ...）让回答更饱满。",
         upgradedExpression: isIelts
           ? "Taking a brief stroll in a nearby park really helps me unwind after an intense study session."
           : "Practicing aloud for ten minutes every evening helps me build confidence and improve my pronunciation.",
         keyPhrase: isIelts
-          ? { phrase: "unwind after", meaning: "在……之后放松身心" }
-          : { phrase: "build confidence", meaning: "建立自信" },
+          ? { phrase: "unwind after", meaning: isEn ? "to relax after a stressful period" : "在……之后放松身心" }
+          : { phrase: "build confidence", meaning: isEn ? "to gradually become more self-assured" : "建立自信" },
         scores: fallbackScores,
       },
     });
@@ -170,6 +228,7 @@ export async function POST(req: Request) {
         cuePrompt,
         isFreeMode,
         maxGrade,
+        lang: isEn ? "en" : "zh",
       }),
       messages: [...recentHistory, { role: "user", content: message }],
       jsonMode: true,
@@ -177,7 +236,8 @@ export async function POST(req: Request) {
     });
 
     const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    const parsed = JSON.parse(cleaned) as {
+    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned) as {
       reply?: string;
       ideaKeywords?: string[];
       feedback?: {
@@ -219,8 +279,8 @@ export async function POST(req: Request) {
       reply: parsed.reply || "Good point! Could you tell me a little more about that?",
       ideaKeywords,
       feedback: {
-        clarity: parsed.feedback?.clarity || "表达清晰",
-        tip: parsed.feedback?.tip || "表达自然，继续保持！",
+        clarity: parsed.feedback?.clarity || (isEn ? "Clear Expression" : "表达清晰"),
+        tip: parsed.feedback?.tip || (isEn ? "Natural response—keep going!" : "表达自然，继续保持！"),
         upgradedExpression: parsed.feedback?.upgradedExpression || message,
         keyPhrase,
         scores,
