@@ -13,6 +13,10 @@ import {
   Lightbulb,
   Eye,
   ArrowRight,
+  Bookmark,
+  Sparkles,
+  Trash2,
+  X,
 } from "lucide-react";
 import { scheduleNextReview } from "@/lib/fsrs";
 import { buildCompletionSlots, type CompletionSlot } from "@/lib/vocabCompletion";
@@ -40,7 +44,7 @@ import {
 import { prefetchEnglish, speakEnglish, stopSpeaking } from "@/lib/speech";
 import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
 import { useLearning } from "@/context/LearningContext";
-import type { DataSource, FSRSRating, LearningStage, VocabWord } from "@/types/learning";
+import type { DataSource, FSRSRating, LearningStage, SavedWord, VocabWord } from "@/types/learning";
 
 const TARGET_OPTIONS = [20, 30, 50, 80, 100];
 type VocabStudyMode = "flashcard" | "completion";
@@ -185,8 +189,35 @@ function extractEnglishForSpeech(text: string): string {
     .trim();
 }
 
+function savedWordsToVocabWords(items: SavedWord[], stage: LearningStage): VocabWord[] {
+  const seen = new Set<string>();
+  const out: VocabWord[] = [];
+  for (const item of items) {
+    const cleanWord = (item.word || "").trim();
+    if (!cleanWord) continue;
+    const key = cleanWord.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const rawMeaning = (item.meaning || "").trim();
+    const posMatch = rawMeaning.match(/^((?:n|v|vt|vi|adj|adv|prep|conj|pron|num|art|int|phr|aux|modal)\.)\s+([\s\S]+)$/i);
+    out.push({
+      id: `saved_${key.replace(/\s+/g, "_")}`,
+      word: cleanWord,
+      ipa: (item.ipa || "").trim(),
+      pos: posMatch ? posMatch[1] : "",
+      meaning: posMatch ? posMatch[2].trim() : rawMeaning || cleanWord,
+      exampleEn: "",
+      exampleZh: "",
+      collocation: "",
+      ieltsSynonyms: [],
+      stage,
+    });
+  }
+  return out;
+}
+
 export default function VocabPage() {
-  const { user, stage, uiLang, activeXiaoxueGrade, savedWords, addSavedWord, setVocabDone, setVocabStarted } =
+  const { user, stage, uiLang, activeXiaoxueGrade, savedWords, addSavedWord, removeSavedWord, setVocabDone, setVocabStarted } =
     useLearning();
   const isEn = uiLang === "en";
   const stageMeta = getStageMeta(stage, uiLang);
@@ -219,6 +250,13 @@ export default function VocabPage() {
   const [hintsUsed, setHintsUsed] = useState(0);
   const [completionAttemptSeq, setCompletionAttemptSeq] = useState(0);
   const [showIpaHint, setShowIpaHint] = useState(false);
+  const [savedReviewMode, setSavedReviewMode] = useState(false);
+  const [savedBatchWords, setSavedBatchWords] = useState<VocabWord[]>([]);
+  const [savedFlashQueue, setSavedFlashQueue] = useState<VocabWord[]>([]);
+  const [savedCompQueue, setSavedCompQueue] = useState<VocabWord[]>([]);
+  const [savedFlashDoneIds, setSavedFlashDoneIds] = useState<string[]>([]);
+  const [savedCompDoneIds, setSavedCompDoneIds] = useState<string[]>([]);
+  const pendingSavedQueryRef = useRef(false);
   const blankInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const loadSeqRef = useRef(0);
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -239,6 +277,72 @@ export default function VocabPage() {
       stopSpeaking();
     };
   }, []);
+
+  const startSavedReview = useCallback(
+    (sourceItems?: SavedWord[]) => {
+      const list = sourceItems ?? savedWords;
+      const converted = savedWordsToVocabWords(list, stage);
+      if (converted.length === 0) {
+        setNotice(isEn ? "Your Vocabulary Book is empty." : "生词本暂时为空，先收藏几个单词再来抽测吧！");
+        return;
+      }
+      stopSpeaking();
+      const shuffledFlash = shuffleDifferentOrder(converted, []);
+      const shuffledComp = shuffleDifferentOrder(converted, shuffledFlash);
+      setSavedBatchWords(converted);
+      setSavedFlashQueue(shuffledFlash);
+      setSavedCompQueue(shuffledComp);
+      setSavedFlashDoneIds([]);
+      setSavedCompDoneIds([]);
+      setSavedReviewMode(true);
+      setRevealed(false);
+      setCompletionStatus("idle");
+      setWrongBlankCount(0);
+      setWrongAttempts(0);
+      setHintsUsed(0);
+      setShowIpaHint(false);
+      setNotice(
+        isEn
+          ? `Started Vocabulary Book quiz (${converted.length} words)`
+          : `已开启生词本专项抽测（共 ${converted.length} 词）`
+      );
+    },
+    [savedWords, stage, isEn]
+  );
+
+  const exitSavedReview = useCallback(() => {
+    stopSpeaking();
+    setSavedReviewMode(false);
+    setRevealed(false);
+    setCompletionStatus("idle");
+    setWrongBlankCount(0);
+    setWrongAttempts(0);
+    setHintsUsed(0);
+    setShowIpaHint(false);
+    setNotice("");
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("mode") === "saved") {
+      pendingSavedQueryRef.current = true;
+      window.history.replaceState({}, "", "/vocab");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (pendingSavedQueryRef.current && savedWords.length > 0) {
+      pendingSavedQueryRef.current = false;
+      startSavedReview(savedWords);
+    }
+  }, [savedWords, startSavedReview]);
+
+  useEffect(() => {
+    const onStartSaved = () => startSavedReview();
+    window.addEventListener("lumina:start-saved-vocab", onStartSaved);
+    return () => window.removeEventListener("lumina:start-saved-vocab", onStartSaved);
+  }, [startSavedReview]);
 
   const handleModeChange = (mode: VocabStudyMode) => {
     if (mode === studyMode) return;
@@ -654,7 +758,13 @@ export default function VocabPage() {
     });
   };
 
-  const activeQueue = studyMode === "flashcard" ? queue : completionQueue;
+  const activeQueue = savedReviewMode
+    ? studyMode === "flashcard"
+      ? savedFlashQueue
+      : savedCompQueue
+    : studyMode === "flashcard"
+    ? queue
+    : completionQueue;
   const current = activeQueue[0];
   const nextWord = activeQueue[1]?.word;
   const isWordSaved = current ? savedWords.some((w) => w.word === current.word) : false;
@@ -769,18 +879,27 @@ export default function VocabPage() {
     };
   }, [isEn, current?.word, current?.pos, enDefinitions]);
 
-  const effectiveBatchTarget =
-    batchWords.length > 0 ? Math.min(dailyTarget, batchWords.length) : dailyTarget;
+  const effectiveBatchTarget = savedReviewMode
+    ? savedBatchWords.length
+    : batchWords.length > 0
+    ? Math.min(dailyTarget, batchWords.length)
+    : dailyTarget;
   const isShortageBatch =
-    !includeMastered && batchWords.length > 0 && batchWords.length < dailyTarget;
-  const flashDoneDisplay = Math.min(todayStudiedIds.length, effectiveBatchTarget);
-  const compDoneDisplay = Math.min(todayCompletionIds.length, effectiveBatchTarget);
-  const flashGoalMet =
-    (todayStudiedIds.length >= effectiveBatchTarget || (queue.length === 0 && batchWords.length > 0)) &&
-    effectiveBatchTarget > 0;
-  const compGoalMet =
-    (todayCompletionIds.length >= effectiveBatchTarget || (completionQueue.length === 0 && batchWords.length > 0)) &&
-    effectiveBatchTarget > 0;
+    !savedReviewMode && !includeMastered && batchWords.length > 0 && batchWords.length < dailyTarget;
+  const flashDoneDisplay = savedReviewMode
+    ? Math.min(savedFlashDoneIds.length, effectiveBatchTarget)
+    : Math.min(todayStudiedIds.length, effectiveBatchTarget);
+  const compDoneDisplay = savedReviewMode
+    ? Math.min(savedCompDoneIds.length, effectiveBatchTarget)
+    : Math.min(todayCompletionIds.length, effectiveBatchTarget);
+  const flashGoalMet = savedReviewMode
+    ? savedBatchWords.length > 0 && savedFlashQueue.length === 0
+    : (todayStudiedIds.length >= effectiveBatchTarget || (queue.length === 0 && batchWords.length > 0)) &&
+      effectiveBatchTarget > 0;
+  const compGoalMet = savedReviewMode
+    ? savedBatchWords.length > 0 && savedCompQueue.length === 0
+    : (todayCompletionIds.length >= effectiveBatchTarget || (completionQueue.length === 0 && batchWords.length > 0)) &&
+      effectiveBatchTarget > 0;
   const bothGoalsMet = flashGoalMet && compGoalMet;
 
   const activeModeDone = studyMode === "flashcard" ? flashDoneDisplay : compDoneDisplay;
@@ -951,9 +1070,36 @@ export default function VocabPage() {
   const handleCompletionAdvance = (passed: boolean) => {
     if (!current || studyMode !== "completion") return;
     stopSpeaking();
-    setVocabStarted();
     const strictlyPassed =
       passed && completionStatus === "correct" && hintsUsed === 0 && wrongAttempts === 0;
+
+    if (savedReviewMode) {
+      const rest = savedCompQueue.slice(1);
+      if (strictlyPassed) {
+        setSavedCompQueue(rest);
+        const nextIds = savedCompDoneIds.includes(current.id)
+          ? savedCompDoneIds
+          : [...savedCompDoneIds, current.id];
+        setSavedCompDoneIds(nextIds);
+        setNotice(
+          isEn
+            ? `Saved Quiz · Spelling passed (${nextIds.length}/${savedBatchWords.length})`
+            : `生词本抽测 · 拼写通过「${current.word}」（${nextIds.length}/${savedBatchWords.length}）`
+        );
+      } else {
+        setSavedCompQueue([...rest, current]);
+        setNotice(
+          isEn
+            ? `"${current.word}" moved to the end of Saved Quiz for another try`
+            : `「${current.word}」已放回生词本抽测末尾，稍后重新独立拼写`
+        );
+      }
+      setRevealed(false);
+      setCompletionAttemptSeq((n) => n + 1);
+      return;
+    }
+
+    setVocabStarted();
     const rating: FSRSRating = strictlyPassed ? "good" : "again";
     const res = scheduleNextReview(rating);
 
@@ -1055,6 +1201,40 @@ export default function VocabPage() {
   const handleRate = (rating: FSRSRating) => {
     if (!current || studyMode !== "flashcard") return;
     stopSpeaking();
+
+    if (savedReviewMode) {
+      const rest = savedFlashQueue.slice(1);
+      if (rating === "again") {
+        setSavedFlashQueue([...rest, current]);
+        setNotice(
+          isEn
+            ? `"${current.word}" moved to the end of Saved Quiz`
+            : `「${current.word}」已放回生词本抽测末尾`
+        );
+      } else if (rating === "hard") {
+        const insertAt = Math.min(3, rest.length);
+        setSavedFlashQueue([...rest.slice(0, insertAt), current, ...rest.slice(insertAt)]);
+        setNotice(
+          isEn
+            ? `"${current.word}" scheduled for a quick retry`
+            : `「${current.word}」稍后将在生词本抽测中再次出现`
+        );
+      } else {
+        setSavedFlashQueue(rest);
+        const nextIds = savedFlashDoneIds.includes(current.id)
+          ? savedFlashDoneIds
+          : [...savedFlashDoneIds, current.id];
+        setSavedFlashDoneIds(nextIds);
+        setNotice(
+          isEn
+            ? `Saved Quiz · Mastered "${current.word}" (${nextIds.length}/${savedBatchWords.length})`
+            : `生词本抽测 · 已掌握「${current.word}」（${nextIds.length}/${savedBatchWords.length}）`
+        );
+      }
+      setRevealed(false);
+      return;
+    }
+
     setVocabStarted();
     const res = scheduleNextReview(rating);
     const isMasteredRating = rating === "good" || rating === "easy";
@@ -1284,20 +1464,33 @@ export default function VocabPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-start md:justify-end">
-          <div className="inline-flex max-w-full items-center overflow-x-auto rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
-            <span className="shrink-0 px-2 text-gray-400">{isEn ? "Batch" : "每次词量"}</span>
-            {TARGET_OPTIONS.map((num) => (
-              <button
-                key={num}
-                onClick={() => handleTargetChange(num)}
-                className={`min-h-[30px] shrink-0 touch-manipulation rounded-md px-2 py-1 font-mono font-medium transition ${
-                  dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
-                }`}
-              >
-                {num}
-              </button>
-            ))}
-          </div>
+          {!savedReviewMode && savedWords.length > 0 && (
+            <button
+              type="button"
+              onClick={() => startSavedReview()}
+              className="inline-flex min-h-[32px] shrink-0 touch-manipulation items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              <span>{isEn ? `Saved Quiz (${savedWords.length})` : `生词本抽测 (${savedWords.length})`}</span>
+            </button>
+          )}
+
+          {!savedReviewMode && (
+            <div className="inline-flex max-w-full items-center overflow-x-auto rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+              <span className="shrink-0 px-2 text-gray-400">{isEn ? "Batch" : "每次词量"}</span>
+              {TARGET_OPTIONS.map((num) => (
+                <button
+                  key={num}
+                  onClick={() => handleTargetChange(num)}
+                  className={`min-h-[30px] shrink-0 touch-manipulation rounded-md px-2 py-1 font-mono font-medium transition ${
+                    dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
+                  }`}
+                >
+                  {num}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="inline-flex shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
             {(["en-US", "en-GB"] as const).map((code) => (
@@ -1315,9 +1508,57 @@ export default function VocabPage() {
         </div>
       </div>
 
-      <XiaoxueGradeControl className="mb-3.5 sm:mb-4" />
+      {!savedReviewMode && <XiaoxueGradeControl className="mb-3.5 sm:mb-4" />}
 
-      {/* Total Remaining Progress (Countdown) + Today's Dual-Task Check-in Progress */}
+      {savedReviewMode ? (
+        <div className="mb-4 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 via-violet-50/60 to-white p-3.5 sm:mb-5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-semibold text-indigo-900">
+              <Sparkles className="h-4 w-4 text-indigo-600" />
+              <span>
+                {isEn
+                  ? `Vocabulary Book Quiz · ${savedBatchWords.length} saved words`
+                  : `生词本专项抽测复习 · 共 ${savedBatchWords.length} 词`}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => startSavedReview()}
+                className="inline-flex min-h-[28px] touch-manipulation items-center gap-1 rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-50"
+              >
+                <Shuffle className="h-3 w-3" />
+                {isEn ? "Reshuffle" : "重新洗牌"}
+              </button>
+              <button
+                type="button"
+                onClick={exitSavedReview}
+                className="inline-flex min-h-[28px] touch-manipulation items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
+              >
+                <X className="h-3 w-3" />
+                {isEn ? "Back to Stage Bank" : "返回阶段词库"}
+              </button>
+            </div>
+          </div>
+          <div className="mt-3">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] text-indigo-700">
+              <span className="font-medium">
+                {studyMode === "flashcard"
+                  ? isEn
+                    ? `Flashcards: ${flashDoneDisplay}/${effectiveBatchTarget}`
+                    : `记忆卡片抽测：${flashDoneDisplay}/${effectiveBatchTarget} 词`
+                  : isEn
+                  ? `Word Fill: ${compDoneDisplay}/${effectiveBatchTarget}`
+                  : `拼写补全抽测：${compDoneDisplay}/${effectiveBatchTarget} 词`}
+              </span>
+              <span className="font-mono font-semibold">{modeSessionPct}%</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-indigo-100">
+              <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${modeSessionPct}%` }} />
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="mb-4 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:mb-5 sm:p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-gray-900">
@@ -1393,12 +1634,13 @@ export default function VocabPage() {
           </div>
         </div>
       </div>
+      )}
 
-      {loading ? (
+      {loading && !savedReviewMode ? (
         <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 sm:min-h-[380px]">
           {isEn ? `Drawing words from ${stageMeta.vocabBadge}...` : `正在从${stageMeta.vocabBadge}中随机抽取...`}
         </div>
-      ) : allMastered && !includeMastered && queue.length === 0 && completionQueue.length === 0 ? (
+      ) : !savedReviewMode && allMastered && !includeMastered && queue.length === 0 && completionQueue.length === 0 ? (
         <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-sm sm:min-h-[380px] sm:p-10">
           <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
             <Award className="h-7 w-7" />
@@ -1475,6 +1717,38 @@ export default function VocabPage() {
           </div>
         </div>
       ) : !current ? (
+        savedReviewMode ? (
+          <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-sm sm:min-h-[380px] sm:p-10">
+            <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+              <Check className="h-6 w-6" />
+            </div>
+            <h2 className="text-lg font-semibold text-gray-900 sm:text-xl">
+              {isEn ? "Vocabulary Book Quiz Complete!" : "生词本双模式抽测全部通关！"}
+            </h2>
+            <p className="mt-2 max-w-md text-sm text-gray-500">
+              {isEn
+                ? `You've reviewed all ${savedBatchWords.length} saved words across Flashcards and Word Fill.`
+                : `你已完成生词本全部 ${savedBatchWords.length} 个单词的卡片记忆与独立拼写抽测！`}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => startSavedReview()}
+                className="inline-flex min-h-[44px] touch-manipulation items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
+              >
+                <Shuffle className="h-4 w-4" />
+                {isEn ? "Quiz Again" : "再抽测一遍"}
+              </button>
+              <button
+                type="button"
+                onClick={exitSavedReview}
+                className="inline-flex min-h-[44px] touch-manipulation items-center rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                {isEn ? "Back to Stage Bank" : "返回阶段词库"}
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-sm sm:min-h-[380px] sm:p-10">
           <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600">
             <Check className="h-6 w-6" />
@@ -1514,45 +1788,78 @@ export default function VocabPage() {
             </Link>
           </div>
         </div>
+        )
       ) : (
         <div className="flex min-h-[320px] flex-col rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:min-h-[360px] sm:p-6 md:p-8">
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600 sm:px-3">
-                {stageMeta.vocabBadge}
+                {savedReviewMode ? (isEn ? "Vocabulary Book" : "我的生词本") : stageMeta.vocabBadge}
               </span>
-              <span className="text-[11px] text-slate-400">
-                {source === "supabase" ? (isEn ? "Cloud Bank" : "云端词库") : isEn ? "Local Sample" : "本地示例"}
-              </span>
+              {!savedReviewMode && (
+                <span className="text-[11px] text-slate-400">
+                  {source === "supabase" ? (isEn ? "Cloud Bank" : "云端词库") : isEn ? "Local Sample" : "本地示例"}
+                </span>
+              )}
             </div>
 
-            <button
-              onClick={() => {
-                if (isWordSaved) return;
-                const added = addSavedWord({
-                  word: current.word,
-                  ipa: current.ipa,
-                  meaning: `${current.pos} ${current.meaning}`,
-                });
-                if (added) {
-                  setNotice(isEn ? `Added "${current.word}" to Vocabulary Book` : `已将「${current.word}」加入生词本`);
-                }
-              }}
-              className={`inline-flex min-h-[32px] touch-manipulation items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                isWordSaved
-                  ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                  : "border-slate-200 text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {isWordSaved ? (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  <span>{isEn ? "Saved" : "已收藏"}</span>
-                </>
-              ) : (
-                <span>{isEn ? "+ Save Word" : "+ 收藏生词"}</span>
-              )}
-            </button>
+            {savedReviewMode ? (
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeaking();
+                  removeSavedWord(current.word);
+                  const nextBatch = savedBatchWords.filter((w) => w.id !== current.id);
+                  setSavedBatchWords(nextBatch);
+                  setSavedFlashQueue((prev) => prev.filter((w) => w.id !== current.id));
+                  setSavedCompQueue((prev) => prev.filter((w) => w.id !== current.id));
+                  setSavedFlashDoneIds((prev) => prev.filter((id) => id !== current.id));
+                  setSavedCompDoneIds((prev) => prev.filter((id) => id !== current.id));
+                  setRevealed(false);
+                  setCompletionAttemptSeq((n) => n + 1);
+                  setNotice(
+                    isEn
+                      ? `Removed "${current.word}" from Vocabulary Book`
+                      : `已将「${current.word}」移出生词本`
+                  );
+                  if (nextBatch.length === 0) {
+                    setSavedReviewMode(false);
+                  }
+                }}
+                className="inline-flex min-h-[32px] touch-manipulation items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{isEn ? "Remove from Book" : "已掌握 · 移出生词本"}</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  if (isWordSaved) return;
+                  const added = addSavedWord({
+                    word: current.word,
+                    ipa: current.ipa,
+                    meaning: `${current.pos} ${current.meaning}`,
+                  });
+                  if (added) {
+                    setNotice(isEn ? `Added "${current.word}" to Vocabulary Book` : `已将「${current.word}」加入生词本`);
+                  }
+                }}
+                className={`inline-flex min-h-[32px] touch-manipulation items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                  isWordSaved
+                    ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                    : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {isWordSaved ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    <span>{isEn ? "Saved" : "已收藏"}</span>
+                  </>
+                ) : (
+                  <span>{isEn ? "+ Save Word" : "+ 收藏生词"}</span>
+                )}
+              </button>
+            )}
           </div>
 
           <div
@@ -1796,28 +2103,33 @@ export default function VocabPage() {
                     </p>
                   )}
 
-                  <div className="mb-3.5 flex justify-center">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/70 px-3 py-0.5 text-xs font-medium text-indigo-700">
-                      <BookOpen className="h-3 w-3 shrink-0" />
-                      <span>{getGradeUnitLabel(current.word, stage, uiLang, gradeUnits, xiaoxueUnits)}</span>
-                    </span>
-                  </div>
-
-                  <div className="mb-3 rounded-xl bg-slate-50 p-3 sm:p-3.5">
-                    <div className="flex items-start justify-between gap-3 font-serif text-sm text-slate-900 sm:text-[15px]">
-                      <span className="leading-relaxed">{current.exampleEn}</span>
-                      <button
-                        onClick={() => speak(current.exampleEn)}
-                        className="shrink-0 touch-manipulation rounded-full border border-slate-200 bg-white p-1.5 text-slate-600 hover:text-indigo-600"
-                      >
-                        <Volume2 className="h-3.5 w-3.5" />
-                      </button>
+                  {!savedReviewMode && (
+                    <div className="mb-3.5 flex justify-center">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/70 px-3 py-0.5 text-xs font-medium text-indigo-700">
+                        <BookOpen className="h-3 w-3 shrink-0" />
+                        <span>{getGradeUnitLabel(current.word, stage, uiLang, gradeUnits, xiaoxueUnits)}</span>
+                      </span>
                     </div>
-                    {!isEn && current.exampleZh && (
-                      <p className="mt-1.5 text-xs text-slate-500">{current.exampleZh}</p>
-                    )}
-                  </div>
+                  )}
 
+                  {current.exampleEn && (
+                    <div className="mb-3 rounded-xl bg-slate-50 p-3 sm:p-3.5">
+                      <div className="flex items-start justify-between gap-3 font-serif text-sm text-slate-900 sm:text-[15px]">
+                        <span className="leading-relaxed">{current.exampleEn}</span>
+                        <button
+                          onClick={() => speak(current.exampleEn)}
+                          className="shrink-0 touch-manipulation rounded-full border border-slate-200 bg-white p-1.5 text-slate-600 hover:text-indigo-600"
+                        >
+                          <Volume2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      {!isEn && current.exampleZh && (
+                        <p className="mt-1.5 text-xs text-slate-500">{current.exampleZh}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {!savedReviewMode && (
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     <div className="rounded-lg border border-slate-200/80 p-3 text-xs">
                       <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-400">
@@ -1890,6 +2202,7 @@ export default function VocabPage() {
                       )}
                     </div>
                   </div>
+                  )}
                 </div>
               )}
             </div>

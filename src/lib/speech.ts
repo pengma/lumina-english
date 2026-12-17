@@ -98,6 +98,32 @@ let playbackGeneration = 0;
 let clarityCtx: AudioContext | null = null;
 const ttsBlobCache = new Map<string, string>();
 const ttsProviderCache = new Map<string, string>();
+let speechLoading = false;
+const speechLoadingListeners = new Set<(loading: boolean) => void>();
+
+function setSpeechLoading(loading: boolean) {
+  if (speechLoading === loading) return;
+  speechLoading = loading;
+  speechLoadingListeners.forEach((listener) => {
+    try {
+      listener(loading);
+    } catch {
+      // ignore
+    }
+  });
+}
+
+export function getSpeechLoading(): boolean {
+  return speechLoading;
+}
+
+export function subscribeSpeechLoading(listener: (loading: boolean) => void): () => void {
+  speechLoadingListeners.add(listener);
+  listener(speechLoading);
+  return () => {
+    speechLoadingListeners.delete(listener);
+  };
+}
 
 function isIOSLike(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -121,6 +147,7 @@ function getSharedAudio(): HTMLAudioElement | null {
 
 export function stopSpeaking() {
   playbackGeneration += 1;
+  setSpeechLoading(false);
   activeUtterance = null;
   if (activeAbort) {
     try {
@@ -600,6 +627,7 @@ export function speakEnglish(
 
     const playBlobUrl = (blobUrl: string, provider: string) => {
       if (gen !== playbackGeneration) return;
+      setSpeechLoading(false);
       const useShared = isIOSLike();
       const audio = useShared ? getSharedAudio() || new Audio(blobUrl) : new Audio(blobUrl);
       if (useShared) {
@@ -650,6 +678,7 @@ export function speakEnglish(
       return;
     }
 
+    setSpeechLoading(true);
     const controller = new AbortController();
     activeAbort = controller;
     const timeout = setTimeout(() => controller.abort(), 8000);
@@ -668,6 +697,7 @@ export function speakEnglish(
           hasHighQualityBrowserDialogueVoice(accent, options.voice)
         ) {
           if (gen === playbackGeneration) {
+            setSpeechLoading(false);
             speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
           }
           return;
@@ -691,6 +721,7 @@ export function speakEnglish(
       .catch(() => {
         clearTimeout(timeout);
         if (gen === playbackGeneration) {
+          setSpeechLoading(false);
           speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
         }
       });

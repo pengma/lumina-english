@@ -18,12 +18,15 @@ import {
   X,
   Plus,
   Trash2,
+  Target,
+  ArrowRight,
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
 import { SEED_READING_PASSAGE, SEED_VOCAB } from "@/data/seed";
-import { getStageMeta } from "@/lib/i18n";
+import { formatGrammarCategory, getStageMeta } from "@/lib/i18n";
 import { getRewardProgress } from "@/lib/motivation";
-import { fetchDashboardSummary } from "@/lib/repository";
+import { fetchDashboardSummary, fetchWrongQuestions, type WrongQuestionRecord } from "@/lib/repository";
+import { analyzeWeakSpots } from "@/lib/weak-spots";
 import { getOralGrowthSnapshot, type OralGrowthSnapshot } from "@/lib/oral-metrics";
 import { StudyCalendar } from "@/components/StudyCalendar";
 import type { DataSource } from "@/types/learning";
@@ -86,6 +89,7 @@ export default function DashboardPage() {
   });
 
   const [oralGrowth, setOralGrowth] = useState<OralGrowthSnapshot | null>(null);
+  const [wrongRecords, setWrongRecords] = useState<WrongQuestionRecord[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -93,10 +97,23 @@ export default function DashboardPage() {
       if (active) setSummary(res);
     });
     setOralGrowth(getOralGrowthSnapshot(user?.id));
+    if (user?.id) {
+      fetchWrongQuestions(user.id)
+        .then((list) => {
+          if (active) setWrongRecords(list);
+        })
+        .catch(() => {
+          // ignore
+        });
+    } else {
+      setWrongRecords([]);
+    }
     return () => {
       active = false;
     };
   }, [stage, user?.id]);
+
+  const weakSpots = analyzeWeakSpots(wrongRecords, stage);
 
   const shortReadingTitle = summary.readingTitle.split(":")[0];
 
@@ -529,6 +546,52 @@ export default function DashboardPage() {
           </div>
         );
       })()}
+
+      {/* Weak-Spot Recommendation Card */}
+      {weakSpots.totalUnresolved > 0 && (
+        <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-amber-200/90 bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:mb-7 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
+            <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700 sm:mt-0">
+              <Target className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-amber-900">
+                {isEn ? "Recommended Focus · Weak Spots" : "弱项突破推荐"}
+              </div>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                {weakSpots.topGrammarWeakSpot
+                  ? isEn
+                    ? `Top grammar weak spot: ${formatGrammarCategory(weakSpots.topGrammarWeakSpot.label, uiLang)} (${weakSpots.topGrammarWeakSpot.totalWrongs} misses)${weakSpots.readingWeakSpot ? ` · ${weakSpots.readingWeakSpot.questionCount} reading mistake(s)` : ""}`
+                    : `语法高频薄弱考点：「${weakSpots.topGrammarWeakSpot.label}」（累计错 ${weakSpots.topGrammarWeakSpot.totalWrongs} 次）${weakSpots.readingWeakSpot ? ` · 阅读待清零 ${weakSpots.readingWeakSpot.questionCount} 题` : ""}`
+                  : isEn
+                  ? `You have ${weakSpots.totalUnresolved} unresolved reading/grammar mistake(s) ready to review.`
+                  : `错题本中有 ${weakSpots.totalUnresolved} 道阅读/语法错题待清零，优先复盘提分最快。`}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {weakSpots.topGrammarWeakSpot && (
+              <Link
+                href={`/grammar?focus=${encodeURIComponent(weakSpots.topGrammarWeakSpot.label)}`}
+                className="inline-flex min-h-[36px] touch-manipulation items-center gap-1 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700 active:scale-[0.98]"
+              >
+                <span>{isEn ? "Drill Weak Spot" : "优先练薄弱考点"}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
+            <Link
+              href="/mistakes"
+              className="inline-flex min-h-[36px] touch-manipulation items-center gap-1 rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-50"
+            >
+              <span>
+                {isEn
+                  ? `Mistakes (${weakSpots.totalUnresolved})`
+                  : `错题本清零 (${weakSpots.totalUnresolved})`}
+              </span>
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Tasks */}
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-1.5">

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Languages, Loader2, Lock, Sparkles, Shuffle, RotateCcw, Award, Volume2 } from "lucide-react";
+import { Check, Languages, Loader2, Lock, Sparkles, Shuffle, RotateCcw, Award, Volume2, Target, ArrowRight } from "lucide-react";
 import { speakEnglish, stopSpeaking } from "@/lib/speech";
 import type { GrammarQuestion } from "@/data/modules";
 import { formatGrammarCategory, hasChinese, localizeApiError, stripChineseAnnotations } from "@/lib/i18n";
@@ -11,9 +11,12 @@ import {
   clearCloudMasteredIds,
   fetchCloudMasteredIds,
   fetchGrammarPoolForPractice,
+  fetchWrongQuestions,
   recordWrongQuestion,
   upsertCloudMasteredIds,
+  type WrongQuestionRecord,
 } from "@/lib/repository";
+import { analyzeWeakSpots } from "@/lib/weak-spots";
 import {
   addMasteredIds,
   getMasteredIds,
@@ -246,6 +249,8 @@ export default function GrammarPage() {
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState<string | null>(null);
   const [translateProviderHint, setTranslateProviderHint] = useState<string | null>(null);
+  const [wrongRecords, setWrongRecords] = useState<WrongQuestionRecord[]>([]);
+  const pendingFocusRef = useRef<string | null>(null);
   const loadSeqRef = useRef(0);
 
   const showProviderHint = useCallback((provider?: string) => {
@@ -332,6 +337,66 @@ export default function GrammarPage() {
     },
     [user?.id, stage, activeMaxGrade]
   );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const focus = params.get("focus")?.trim();
+    if (focus) {
+      pendingFocusRef.current = focus;
+      window.history.replaceState({}, "", "/grammar");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setWrongRecords([]);
+      return;
+    }
+    let active = true;
+    fetchWrongQuestions(user.id)
+      .then((list) => {
+        if (active) setWrongRecords(list);
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, stage]);
+
+  const weakSpots = useMemo(
+    () => analyzeWeakSpots(wrongRecords, stage, categories),
+    [wrongRecords, stage, categories]
+  );
+
+  const handleFocusWeakSpot = useCallback(
+    (label: string, matchedCategory: string | null) => {
+      const targetCat =
+        matchedCategory ||
+        categories.find((c) => c !== "全部类型" && (c === label || c.includes(label) || label.includes(c))) ||
+        null;
+      if (targetCat) {
+        if (selectedCategory === targetCat) {
+          void loadSession(dailyTarget, targetCat, includeMastered);
+        } else {
+          setGrammarCategory(targetCat, stage);
+        }
+      } else {
+        setAiTopic(label);
+        setShowAiGen(true);
+      }
+    },
+    [categories, selectedCategory, loadSession, dailyTarget, includeMastered, setGrammarCategory, stage]
+  );
+
+  useEffect(() => {
+    const focus = pendingFocusRef.current;
+    if (!focus || loadingPool) return;
+    pendingFocusRef.current = null;
+    handleFocusWeakSpot(focus, null);
+  }, [loadingPool, handleFocusWeakSpot]);
 
   useEffect(() => {
     try {
@@ -994,6 +1059,47 @@ export default function GrammarPage() {
       </div>
 
       <XiaoxueGradeControl className="mb-4" />
+
+      {weakSpots.topGrammarWeakSpot && (
+        <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-amber-200/90 bg-gradient-to-r from-amber-50/90 via-orange-50/50 to-white px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
+            <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700 sm:mt-0">
+              <Target className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-amber-900">
+                {isEn ? "Weak-Spot Recommendation" : "薄弱考点智能推荐"}
+              </div>
+              <p className="mt-0.5 text-xs text-slate-600">
+                {isEn
+                  ? `Top mistake area: ${formatGrammarCategory(weakSpots.topGrammarWeakSpot.label, uiLang)} (${weakSpots.topGrammarWeakSpot.questionCount} unresolved · ${weakSpots.topGrammarWeakSpot.totalWrongs} misses)`
+                  : `错题本高频薄弱项：「${weakSpots.topGrammarWeakSpot.label}」（${weakSpots.topGrammarWeakSpot.questionCount} 道未清零 · 累计错 ${weakSpots.topGrammarWeakSpot.totalWrongs} 次）`}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                handleFocusWeakSpot(
+                  weakSpots.topGrammarWeakSpot!.label,
+                  weakSpots.topGrammarWeakSpot!.matchedCategory
+                )
+              }
+              className="inline-flex min-h-[34px] touch-manipulation items-center gap-1 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-700 active:scale-[0.98]"
+            >
+              <span>{isEn ? "Practice Weak Spot" : "优先练我的薄弱考点"}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <Link
+              href="/mistakes"
+              className="inline-flex min-h-[34px] touch-manipulation items-center rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-50"
+            >
+              {isEn ? "Mistakes" : "错题本"}
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Grammar Category Filter */}
       <div className="mb-4 flex flex-wrap items-center gap-1.5">
