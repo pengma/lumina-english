@@ -92,7 +92,7 @@ export default function AdminPage() {
   const [motivationSaving, setMotivationSaving] = useState(false);
   const [motivationFeedback, setMotivationFeedback] = useState("");
 
-  const allowed = isAdminUser(user?.username);
+  const allowed = Boolean(user?.isAdmin);
 
   const loadOverview = useCallback(async () => {
     if (!allowed) {
@@ -126,7 +126,7 @@ export default function AdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [allowed, isEn]);
+  }, [allowed, isEn, uiLang]);
 
   useEffect(() => {
     if (!authLoading) {
@@ -622,7 +622,7 @@ export default function AdminPage() {
                         </button>
                         <button
                           type="button"
-                          disabled={resettingId === u.id}
+                          disabled={resettingId === u.id || u.id === user?.id}
                           onClick={() => setConfirmTarget(u)}
                           className="min-h-[38px] rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 active:scale-[0.98] disabled:opacity-50"
                         >
@@ -697,7 +697,7 @@ export default function AdminPage() {
                             </button>
                             <button
                               type="button"
-                              disabled={resettingId === u.id}
+                              disabled={resettingId === u.id || u.id === user?.id}
                               onClick={() => setConfirmTarget(u)}
                               className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50"
                             >

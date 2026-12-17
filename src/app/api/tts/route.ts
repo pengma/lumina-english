@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
+import { checkRateLimit, getClientIp } from "@/lib/server-auth";
 
 export const runtime = "nodejs";
 
@@ -725,6 +726,12 @@ function audioResponse(buf: ArrayBuffer, provider: string) {
 }
 
 export async function GET(req: Request) {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`tts:${ip}`, 180, 5 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json({ error: "Too many TTS requests" }, { status: 429 });
+  }
+
   const { searchParams } = new URL(req.url);
   const rawText = (searchParams.get("text") || "").trim();
   const accent = searchParams.get("accent") === "en-GB" ? "en-GB" : "en-US";

@@ -64,9 +64,7 @@ export async function generateLLMText(params: {
   const timeoutMs = params.timeoutMs ?? 30000;
 
   if (cfg.provider === "gemini") {
-    const endpoint = `${cfg.baseUrl}/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(
-      cfg.apiKey
-    )}`;
+    const endpoint = `${cfg.baseUrl}/models/${encodeURIComponent(cfg.model)}:generateContent`;
 
     const contents = params.messages.map((m) => ({
       role: m.role === "assistant" ? "model" : "user",
@@ -84,7 +82,10 @@ export async function generateLLMText(params: {
 
     const res = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": cfg.apiKey,
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });

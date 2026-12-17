@@ -2,22 +2,35 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { usernameToInternalEmail } from "@/lib/username-auth";
 import { hashSecurityAnswer } from "@/lib/server-security";
+import { checkRateLimit, getClientIp, safeParseJson } from "@/lib/server-auth";
 
 export async function POST(req: Request) {
-  const { username, password, confirmPassword, securityQuestion, securityAnswer } =
-    (await req.json()) as {
-      username?: string;
-      password?: string;
-      confirmPassword?: string;
-      securityQuestion?: string;
-      securityAnswer?: string;
-    };
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`register:${ip}`, 10, 15 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `注册请求过于频繁，请 ${Math.ceil(rl.retryAfterSec / 60)} 分钟后再试` },
+      { status: 429 }
+    );
+  }
 
-  const cleanName = String(username || "").trim();
-  const pwd = String(password || "");
-  const confirmPwd = String(confirmPassword || "");
-  const cleanQuestion = String(securityQuestion || "").trim();
-  const cleanAnswer = String(securityAnswer || "").trim();
+  const body = await safeParseJson<{
+    username?: string;
+    password?: string;
+    confirmPassword?: string;
+    securityQuestion?: string;
+    securityAnswer?: string;
+  }>(req);
+
+  if (!body) {
+    return NextResponse.json({ error: "请求参数格式错误" }, { status: 400 });
+  }
+
+  const cleanName = String(body.username || "").trim();
+  const pwd = String(body.password || "");
+  const confirmPwd = String(body.confirmPassword || "");
+  const cleanQuestion = String(body.securityQuestion || "").trim();
+  const cleanAnswer = String(body.securityAnswer || "").trim();
 
   if (!cleanName || cleanName.length < 2 || cleanName.length > 30) {
     return NextResponse.json({ error: "用户名长度需在 2 到 30 个字符之间" }, { status: 400 });
@@ -84,10 +97,12 @@ export async function POST(req: Request) {
     email: internalEmail,
     password: pwd,
     email_confirm: true,
+    app_metadata: {
+      security_answer_hash: answerHash,
+    },
     user_metadata: {
       username: cleanName,
       security_question: cleanQuestion,
-      security_answer_hash: answerHash,
     },
   });
 

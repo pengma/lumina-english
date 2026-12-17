@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateLLMText, getLLMConfig, type ChatMessageInput } from "@/lib/llm";
+import { checkRateLimit, getClientIp, normalizeStage, safeParseJson } from "@/lib/server-auth";
 import type { LearningStage } from "@/types/learning";
 import type { OralTrack } from "@/data/speaking-ielts";
 
@@ -148,27 +149,42 @@ ${modeGuideline}
 }
 
 export async function POST(req: Request) {
-  const {
-    message,
-    history = [],
-    stage = "zhongkao",
-    track,
-    mode = "conversation",
-    scenarioTitle = "Daily Conversation",
-    cuePrompt,
-    isFreeMode = false,
-    maxGrade,
-    lang = "zh",
-  } = (await req.json()) as SpeakingRequest;
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`ai-speaking:${ip}`, 60, 5 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json({ error: "请求过于频繁，请稍后再试" }, { status: 429 });
+  }
 
-  if (!message?.trim()) {
+  const body = await safeParseJson<SpeakingRequest>(req);
+  if (!body) {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
+  const rawMessage = typeof body.message === "string" ? body.message.trim() : "";
+  if (!rawMessage) {
     return NextResponse.json({ error: "message is required" }, { status: 400 });
   }
+  const message = rawMessage.slice(0, 2000);
+  const stage = normalizeStage(body.stage, "zhongkao");
+  const track = body.track;
+  const mode: SpeakingMode =
+    body.mode === "part2" || body.mode === "part3" ? body.mode : "conversation";
+  const scenarioTitle = String(body.scenarioTitle || "Daily Conversation").slice(0, 120);
+  const cuePrompt = typeof body.cuePrompt === "string" ? body.cuePrompt.slice(0, 800) : undefined;
+  const isFreeMode = Boolean(body.isFreeMode);
+  const maxGrade = typeof body.maxGrade === "number" ? body.maxGrade : undefined;
+  const lang = body.lang === "en" ? "en" : "zh";
+  const history: ChatMessageInput[] = Array.isArray(body.history)
+    ? body.history
+        .slice(-8)
+        .filter((h): h is ChatMessageInput => Boolean(h && (h.role === "user" || h.role === "assistant")))
+        .map((h) => ({ role: h.role, content: String(h.content || "").slice(0, 1000) }))
+    : [];
 
   const isEn = lang === "en";
   const effectiveTrack: OralTrack = track ?? (stage === "ielts" ? "ielts" : "pep9");
   const isIelts = effectiveTrack === "ielts";
-  const wordCount = message.trim().split(/\s+/).length;
+  const wordCount = message.split(/\s+/).length;
   const fallbackScores = estimateLocalScores(message, isIelts);
 
   const cfg = getLLMConfig();
@@ -218,7 +234,6 @@ export async function POST(req: Request) {
   }
 
   try {
-    const recentHistory = history.slice(-8);
     const { text, provider, model } = await generateLLMText({
       systemPrompt: buildSystemPrompt({
         stage,
@@ -230,7 +245,7 @@ export async function POST(req: Request) {
         maxGrade,
         lang: isEn ? "en" : "zh",
       }),
-      messages: [...recentHistory, { role: "user", content: message }],
+      messages: [...history, { role: "user", content: message }],
       jsonMode: true,
       temperature: 0.65,
     });
@@ -287,7 +302,10 @@ export async function POST(req: Request) {
       },
     });
   } catch (err) {
-    const errMsg = err instanceof Error ? err.message : "AI speaking request failed";
-    return NextResponse.json({ error: errMsg }, { status: 502 });
+    console.error("[api/ai/speaking]", err);
+    return NextResponse.json(
+      { error: isEn ? "AI speaking service is temporarily unavailable." : "AI 口语服务暂时不可用，请稍后重试。" },
+      { status: 502 }
+    );
   }
 }

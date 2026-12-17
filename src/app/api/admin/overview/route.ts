@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
-import { ADMIN_USERNAME, isAdminUser, usernameToInternalEmail } from "@/lib/username-auth";
+import { getAuthenticatedUser, isAdminServerUser } from "@/lib/server-auth";
 import { sanitizeMotivationMetadata } from "@/lib/motivation";
 
 function getTodayDateString(): string {
@@ -19,43 +17,12 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "服务端 Supabase 配置不完整" }, { status: 500 });
   }
 
-  let currentUser: { id: string; email?: string; user_metadata?: { username?: string } } | null = null;
-
-  const authHeader = req.headers.get("authorization");
-  if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.slice(7);
-    const tokenClient = createClient(supabaseUrl, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data } = await tokenClient.auth.getUser(token);
-    currentUser = data.user ?? null;
-  }
-
-  if (!currentUser) {
-    const cookieStore = await cookies();
-    const ssrClient = createServerClient(supabaseUrl, anonKey, {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll() {
-          // read-only in GET handler
-        },
-      },
-    });
-    const { data } = await ssrClient.auth.getUser();
-    currentUser = data.user ?? null;
-  }
-
+  const currentUser = await getAuthenticatedUser(req);
   if (!currentUser) {
     return NextResponse.json({ error: "未登录，请先登录管理员账号" }, { status: 401 });
   }
 
-  const isAllowed =
-    isAdminUser(currentUser.user_metadata?.username) ||
-    currentUser.email === usernameToInternalEmail(ADMIN_USERNAME);
-
-  if (!isAllowed) {
+  if (!isAdminServerUser(currentUser)) {
     return NextResponse.json({ error: "无权访问管理后台" }, { status: 403 });
   }
 

@@ -1,38 +1,8 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
-import { ADMIN_USERNAME, isAdminUser, usernameToInternalEmail } from "@/lib/username-auth";
+import { getAuthenticatedUser, isAdminServerUser, safeParseJson } from "@/lib/server-auth";
 
-async function getAuthenticatedUser(req: Request) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) return null;
-
-  const authHeader = req.headers.get("authorization");
-  if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.slice(7);
-    const tokenClient = createClient(supabaseUrl, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data } = await tokenClient.auth.getUser(token);
-    if (data.user) return data.user;
-  }
-
-  const cookieStore = await cookies();
-  const ssrClient = createServerClient(supabaseUrl, anonKey, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
-      setAll() {
-        // read-only
-      },
-    },
-  });
-  const { data } = await ssrClient.auth.getUser();
-  return data.user ?? null;
-}
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(req: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -46,18 +16,22 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "未登录，请先登录管理员账号" }, { status: 401 });
   }
 
-  const isAllowed =
-    isAdminUser(currentUser.user_metadata?.username) ||
-    currentUser.email === usernameToInternalEmail(ADMIN_USERNAME);
-
-  if (!isAllowed) {
+  if (!isAdminServerUser(currentUser)) {
     return NextResponse.json({ error: "无权执行管理员操作" }, { status: 403 });
   }
 
-  const { userId } = (await req.json()) as { userId?: string };
-  const cleanUserId = String(userId || "").trim();
-  if (!cleanUserId) {
-    return NextResponse.json({ error: "缺少目标用户 ID" }, { status: 400 });
+  const body = await safeParseJson<{ userId?: string }>(req);
+  if (!body) {
+    return NextResponse.json({ error: "请求参数格式错误" }, { status: 400 });
+  }
+
+  const cleanUserId = String(body.userId || "").trim();
+  if (!cleanUserId || !UUID_REGEX.test(cleanUserId)) {
+    return NextResponse.json({ error: "无效的目标用户 ID" }, { status: 400 });
+  }
+
+  if (cleanUserId === currentUser.id) {
+    return NextResponse.json({ error: "不能重置当前管理员自身的密码，请通过账号安全设置修改" }, { status: 400 });
   }
 
   const admin = createClient(supabaseUrl, serviceKey, {
@@ -71,6 +45,10 @@ export async function POST(req: Request) {
 
   const { error } = await admin.auth.admin.updateUserById(cleanUserId, {
     password: "888888",
+    app_metadata: {
+      ...(targetData.user.app_metadata ?? {}),
+      must_change_password: true,
+    },
     user_metadata: {
       ...(targetData.user.user_metadata ?? {}),
       must_change_password: true,

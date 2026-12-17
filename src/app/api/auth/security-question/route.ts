@@ -1,38 +1,7 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { hashSecurityAnswer } from "@/lib/server-security";
-
-async function getAuthenticatedUser(req: Request) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) return null;
-
-  const authHeader = req.headers.get("authorization");
-  if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.slice(7);
-    const tokenClient = createClient(supabaseUrl, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data } = await tokenClient.auth.getUser(token);
-    if (data.user) return data.user;
-  }
-
-  const cookieStore = await cookies();
-  const ssrClient = createServerClient(supabaseUrl, anonKey, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
-      setAll() {
-        // read-only
-      },
-    },
-  });
-  const { data } = await ssrClient.auth.getUser();
-  return data.user ?? null;
-}
+import { getAuthenticatedUser, safeParseJson } from "@/lib/server-auth";
 
 export async function GET(req: Request) {
   const user = await getAuthenticatedUser(req);
@@ -43,8 +12,13 @@ export async function GET(req: Request) {
     security_question?: string;
     security_answer_hash?: string;
   };
+  const appMeta = (user.app_metadata ?? {}) as {
+    security_answer_hash?: string;
+  };
   return NextResponse.json({
-    hasSecurityQuestion: Boolean(meta.security_question && meta.security_answer_hash),
+    hasSecurityQuestion: Boolean(
+      meta.security_question && (appMeta.security_answer_hash || meta.security_answer_hash)
+    ),
     securityQuestion: meta.security_question ?? null,
   });
 }
@@ -55,13 +29,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
-  const { securityQuestion, securityAnswer } = (await req.json()) as {
+  const body = await safeParseJson<{
     securityQuestion?: string;
     securityAnswer?: string;
-  };
+  }>(req);
+  if (!body) {
+    return NextResponse.json({ error: "请求参数格式错误" }, { status: 400 });
+  }
 
-  const cleanQuestion = String(securityQuestion || "").trim();
-  const cleanAnswer = String(securityAnswer || "").trim();
+  const cleanQuestion = String(body.securityQuestion || "").trim();
+  const cleanAnswer = String(body.securityAnswer || "").trim();
 
   if (cleanQuestion.length < 2 || cleanQuestion.length > 60) {
     return NextResponse.json({ error: "密保问题长度需在 2 到 60 个字之间" }, { status: 400 });
@@ -82,12 +59,16 @@ export async function POST(req: Request) {
   });
 
   const answerHash = hashSecurityAnswer(cleanAnswer);
+  const nextUserMeta = { ...(user.user_metadata ?? {}) } as Record<string, unknown>;
+  nextUserMeta.security_question = cleanQuestion;
+  delete nextUserMeta.security_answer_hash;
+
   const { error } = await admin.auth.admin.updateUserById(user.id, {
-    user_metadata: {
-      ...(user.user_metadata ?? {}),
-      security_question: cleanQuestion,
+    app_metadata: {
+      ...(user.app_metadata ?? {}),
       security_answer_hash: answerHash,
     },
+    user_metadata: nextUserMeta,
   });
 
   if (error) {

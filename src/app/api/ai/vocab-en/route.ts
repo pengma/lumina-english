@@ -1,7 +1,25 @@
 import { NextResponse } from "next/server";
 import { generateLLMText, getLLMConfig } from "@/lib/llm";
+import { checkRateLimit, getClientIp } from "@/lib/server-auth";
 
+const MAX_VOCAB_CACHE = 500;
 const memoryCache = new Map<string, { definition: string; pos?: string }>();
+
+function getCachedDef(key: string): { definition: string; pos?: string } | null {
+  const hit = memoryCache.get(key);
+  if (!hit) return null;
+  memoryCache.delete(key);
+  memoryCache.set(key, hit);
+  return hit;
+}
+
+function setCachedDef(key: string, val: { definition: string; pos?: string }): void {
+  if (memoryCache.size >= MAX_VOCAB_CACHE) {
+    const oldest = memoryCache.keys().next().value;
+    if (oldest) memoryCache.delete(oldest);
+  }
+  memoryCache.set(key, val);
+}
 
 async function fetchFromFreeDictionary(word: string): Promise<{ definition: string; pos?: string } | null> {
   try {
@@ -30,23 +48,29 @@ async function fetchFromFreeDictionary(word: string): Promise<{ definition: stri
 }
 
 export async function GET(req: Request) {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`ai-vocab-en:${ip}`, 120, 5 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
   const { searchParams } = new URL(req.url);
-  const word = (searchParams.get("word") || "").trim();
-  const pos = (searchParams.get("pos") || "").trim();
+  const word = (searchParams.get("word") || "").trim().slice(0, 80);
+  const pos = (searchParams.get("pos") || "").trim().slice(0, 30);
 
   if (!word) {
     return NextResponse.json({ error: "word is required" }, { status: 400 });
   }
 
   const cacheKey = `${word.toLowerCase()}::${pos}`;
-  const cached = memoryCache.get(cacheKey);
+  const cached = getCachedDef(cacheKey);
   if (cached) {
     return NextResponse.json(cached);
   }
 
   const dictHit = await fetchFromFreeDictionary(word);
   if (dictHit) {
-    memoryCache.set(cacheKey, dictHit);
+    setCachedDef(cacheKey, dictHit);
     return NextResponse.json(dictHit);
   }
 
@@ -62,7 +86,7 @@ export async function GET(req: Request) {
       const cleaned = text.replace(/[\u4e00-\u9fff]+/g, "").trim();
       if (cleaned) {
         const result = { definition: cleaned, pos };
-        memoryCache.set(cacheKey, result);
+        setCachedDef(cacheKey, result);
         return NextResponse.json(result);
       }
     } catch {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateLLMText, getLLMConfig } from "@/lib/llm";
+import { checkRateLimit, getClientIp, normalizeStage, safeParseJson } from "@/lib/server-auth";
 import type { GrammarQuestion } from "@/data/modules";
 import type { LearningStage } from "@/types/learning";
 
@@ -24,19 +25,28 @@ interface RawGrammarItem {
 }
 
 export async function POST(req: Request) {
-  const {
-    stage = "zhongkao",
-    category = "全部类型",
-    count = 5,
-    topic = "",
-    maxGrade,
-  } = (await req.json()) as {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`ai-grammar:${ip}`, 30, 5 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json({ error: "请求过于频繁，请稍后再试" }, { status: 429 });
+  }
+
+  const body = await safeParseJson<{
     stage?: LearningStage;
     category?: string;
     count?: number;
     topic?: string;
     maxGrade?: number;
-  };
+  }>(req);
+  if (!body) {
+    return NextResponse.json({ error: "请求参数格式错误" }, { status: 400 });
+  }
+
+  const stage = normalizeStage(body.stage, "zhongkao");
+  const category = typeof body.category === "string" ? body.category.trim().slice(0, 60) || "全部类型" : "全部类型";
+  const count = body.count ?? 5;
+  const topic = typeof body.topic === "string" ? body.topic.trim().slice(0, 120) : "";
+  const maxGrade = typeof body.maxGrade === "number" ? body.maxGrade : undefined;
 
   const cfg = getLLMConfig();
   if (!cfg) {
@@ -51,8 +61,8 @@ export async function POST(req: Request) {
     stage === "xiaoxue" && typeof maxGrade === "number" && maxGrade >= 1 && maxGrade <= 6
       ? `（当前限定小学 ${maxGrade} 年级范围，请严格控制词汇与语法难度贴合 ${maxGrade} 年级）`
       : "";
-  const focusHint = topic.trim()
-    ? `请围绕用户指定考点/主题「${topic.trim()}」出题。`
+  const focusHint = topic
+    ? `请围绕用户指定考点/主题「${topic}」出题。`
     : category && category !== "全部类型"
     ? `请全部围绕语法分类「${category}」出题。`
     : "请覆盖该学段常见核心语法类型。";
@@ -124,7 +134,7 @@ ${focusHint}
 
     return NextResponse.json({ questions, provider, model });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "AI 生成语法题失败";
-    return NextResponse.json({ error: message }, { status: 502 });
+    console.error("[api/ai/generate-grammar]", err);
+    return NextResponse.json({ error: "AI 生成语法题暂时失败，请稍后重试。" }, { status: 502 });
   }
 }

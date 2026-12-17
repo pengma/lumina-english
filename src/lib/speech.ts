@@ -753,14 +753,16 @@ function speakWithBrowserTTS(
 
   if (synth.getVoices().length === 0) {
     let started = false;
+    let voicesTimer: ReturnType<typeof setTimeout> | null = null;
     const onVoices = () => {
       if (started) return;
       started = true;
+      if (voicesTimer) clearTimeout(voicesTimer);
       synth.removeEventListener("voiceschanged", onVoices);
       runSpeak();
     };
     synth.addEventListener("voiceschanged", onVoices);
-    setTimeout(() => {
+    voicesTimer = setTimeout(() => {
       if (started) return;
       started = true;
       synth.removeEventListener("voiceschanged", onVoices);
@@ -1001,6 +1003,8 @@ export function speakEnglish(
 
     const cached = ttsBlobCache.get(cacheKey);
     if (cached) {
+      ttsBlobCache.delete(cacheKey);
+      ttsBlobCache.set(cacheKey, cached);
       playWithFallbackCheck(cached, ttsProviderCache.get(cacheKey) || "", true);
       return;
     }
@@ -1023,6 +1027,7 @@ export function speakEnglish(
       })
         .then(async (res) => {
           clearTimeout(timeout);
+          if (activeAbort === controller) activeAbort = null;
           if (!res.ok) throw new Error("TTS HTTP error");
           const provider = res.headers.get("X-TTS-Provider") || "";
           // 对话模式下，若服务端回落到低码率词典单音色且设备具备高质量男女对话语音，则优先启用高质量本地双角色人声
@@ -1045,6 +1050,7 @@ export function speakEnglish(
         })
         .catch(() => {
           clearTimeout(timeout);
+          if (activeAbort === controller) activeAbort = null;
           if (gen === playbackGeneration) {
             setSpeechLoading(false);
             speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });

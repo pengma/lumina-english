@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { LearningStage, SavedWord } from "@/types/learning";
 import { INITIAL_SAVED_WORDS } from "@/data/seed";
 import { createClient } from "@/lib/supabase/client";
+import { ADMIN_USERNAME, usernameToInternalEmail } from "@/lib/username-auth";
 import {
   normalizeXiaoxueGrade,
   normalizeXiaoxueScopeGrade,
@@ -49,6 +50,7 @@ function normalizeSpeakingJuniorGrade(raw: unknown): SpeakingJuniorGrade {
 export interface AuthUser {
   id: string;
   username: string;
+  isAdmin?: boolean;
   mustChangePassword?: boolean;
 }
 
@@ -295,6 +297,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       u: {
         id: string;
         email?: string;
+        app_metadata?: Record<string, unknown>;
         user_metadata?: {
           username?: string;
           must_change_password?: boolean;
@@ -315,10 +318,14 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         }
         const displayUsername =
           u.user_metadata?.username || (u.email ? u.email.split("@")[0] : uiLangRef.current === "en" ? "Student" : "同学");
+        const isAdmin =
+          Boolean(u.email) &&
+          u.email!.toLowerCase() === usernameToInternalEmail(ADMIN_USERNAME).toLowerCase();
         setUser({
           id: u.id,
           username: displayUsername,
-          mustChangePassword: Boolean(u.user_metadata?.must_change_password),
+          isAdmin,
+          mustChangePassword: Boolean(u.app_metadata?.must_change_password),
         });
 
         const todayStr = getTodayKey();
@@ -643,14 +650,17 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const setListeningStarted = useCallback(() => markModuleStarted("listening"), [markModuleStarted]);
   const setSpeakingStarted = useCallback(() => markModuleStarted("speaking"), [markModuleStarted]);
 
-  const addSavedWord = (item: SavedWord) => {
+  const addSavedWord = useCallback((item: SavedWord) => {
     const targetKey = item.word.trim().toLowerCase();
-    if (!targetKey || savedWords.some((w) => w.word.trim().toLowerCase() === targetKey)) return false;
-    const next = [item, ...savedWords];
+    const currentList = savedWordsRef.current;
+    if (!targetKey || currentList.some((w) => w.word.trim().toLowerCase() === targetKey)) return false;
+    const next = [item, ...currentList];
+    savedWordsRef.current = next;
     setSavedWords(next);
 
-    if (user) {
-      upsertUserSavedWord(user.id, item);
+    const currentUser = userRef.current;
+    if (currentUser) {
+      void upsertUserSavedWord(currentUser.id, item);
     } else {
       try {
         localStorage.setItem(LOCAL_SAVED_KEY, JSON.stringify(next));
@@ -659,13 +669,15 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       }
     }
     return true;
-  };
+  }, []);
 
-  const removeSavedWord = (word: string) => {
-    const next = savedWords.filter((w) => w.word !== word);
+  const removeSavedWord = useCallback((word: string) => {
+    const next = savedWordsRef.current.filter((w) => w.word !== word);
+    savedWordsRef.current = next;
     setSavedWords(next);
-    if (user) {
-      deleteUserSavedWord(user.id, word);
+    const currentUser = userRef.current;
+    if (currentUser) {
+      void deleteUserSavedWord(currentUser.id, word);
     } else {
       try {
         localStorage.setItem(LOCAL_SAVED_KEY, JSON.stringify(next));
@@ -673,7 +685,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         // ignore
       }
     }
-  };
+  }, []);
 
   const clearMustChangePassword = () => {
     setUser((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));

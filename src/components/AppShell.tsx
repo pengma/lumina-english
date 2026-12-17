@@ -32,7 +32,6 @@ import {
   subscribeSpeechLoading,
   subscribeSpeechUnavailable,
 } from "@/lib/speech";
-import { isAdminUser } from "@/lib/username-auth";
 import { AccountSecurityModal } from "@/components/AccountSecurityModal";
 import { StageOnboardingGate } from "@/components/StageOnboardingGate";
 import { VictoryReportModal } from "@/components/VictoryReportModal";
@@ -110,7 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [speechUnavailable, setSpeechUnavailable] = useState(false);
 
   const isEn = uiLang === "en";
-  const isAdmin = isAdminUser(user?.username);
+  const isAdmin = Boolean(user?.isAdmin);
 
   useEffect(() => {
     const unsubLoad = subscribeSpeechLoading(setSpeechLoading);

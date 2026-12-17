@@ -1,37 +1,6 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
-
-async function getAuthenticatedUser(req: Request) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !anonKey) return null;
-
-  const authHeader = req.headers.get("authorization");
-  if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.slice(7);
-    const tokenClient = createClient(supabaseUrl, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data } = await tokenClient.auth.getUser(token);
-    if (data.user) return data.user;
-  }
-
-  const cookieStore = await cookies();
-  const ssrClient = createServerClient(supabaseUrl, anonKey, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
-      setAll() {
-        // read-only
-      },
-    },
-  });
-  const { data } = await ssrClient.auth.getUser();
-  return data.user ?? null;
-}
+import { getAuthenticatedUser, safeParseJson } from "@/lib/server-auth";
 
 export async function POST(req: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -47,15 +16,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "未登录" }, { status: 401 });
   }
 
-  const { currentPassword, newPassword, confirmNewPassword } = (await req.json()) as {
+  const body = await safeParseJson<{
     currentPassword?: string;
     newPassword?: string;
     confirmNewPassword?: string;
-  };
+  }>(req);
+  if (!body) {
+    return NextResponse.json({ error: "请求参数格式错误" }, { status: 400 });
+  }
 
-  const newPwd = String(newPassword || "");
-  const confirmPwd = String(confirmNewPassword || "");
-  const isForced = Boolean(user.user_metadata?.must_change_password);
+  const newPwd = String(body.newPassword || "");
+  const confirmPwd = String(body.confirmNewPassword || "");
+  // 仅信任服务端专属 app_metadata 中的强制改密标记，防止普通用户篡改 user_metadata 绕过旧密码验证
+  const isForced = Boolean(user.app_metadata?.must_change_password);
 
   if (newPwd !== confirmPwd) {
     return NextResponse.json({ error: "两次输入的新密码不一致" }, { status: 400 });
@@ -77,7 +50,7 @@ export async function POST(req: Request) {
 
   // 非强制改密场景，必须校验当前密码
   if (!isForced) {
-    const currPwd = String(currentPassword || "");
+    const currPwd = String(body.currentPassword || "");
     if (!currPwd) {
       return NextResponse.json({ error: "请输入当前密码" }, { status: 400 });
     }
@@ -99,6 +72,10 @@ export async function POST(req: Request) {
 
   const { error: updateErr } = await admin.auth.admin.updateUserById(user.id, {
     password: newPwd,
+    app_metadata: {
+      ...(user.app_metadata ?? {}),
+      must_change_password: false,
+    },
     user_metadata: {
       ...(user.user_metadata ?? {}),
       must_change_password: false,

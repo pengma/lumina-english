@@ -32,8 +32,10 @@ export async function GET(req: Request) {
 
   const mod = rawModule as PoolModule;
   const stage = rawStage as LearningStage;
-  const parsedGrade =
+  const rawGradeNum =
     stage === "xiaoxue" && rawGrade && /^\d+$/.test(rawGrade) ? Number(rawGrade) : undefined;
+  const parsedGrade =
+    typeof rawGradeNum === "number" && rawGradeNum >= 1 && rawGradeNum <= 6 ? rawGradeNum : undefined;
 
   const cacheKey = `${mod}:${stage}:${parsedGrade ?? "all"}`;
   const hit = memoryCache.get(cacheKey);

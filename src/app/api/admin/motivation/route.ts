@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
-import { ADMIN_USERNAME, isAdminUser, usernameToInternalEmail } from "@/lib/username-auth";
+import { getAuthenticatedUser, isAdminServerUser, safeParseJson } from "@/lib/server-auth";
 import { sanitizeMotivationMetadata, type MotivationMetadata } from "@/lib/motivation";
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface MotivationActionPayload {
   userId?: string;
@@ -23,56 +23,24 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "服务端 Supabase 配置不完整" }, { status: 500 });
   }
 
-  let currentUser: { id: string; email?: string; user_metadata?: { username?: string } } | null = null;
-  const authHeader = req.headers.get("authorization");
-  if (authHeader?.startsWith("Bearer ")) {
-    const token = authHeader.slice(7);
-    const tokenClient = createClient(supabaseUrl, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data } = await tokenClient.auth.getUser(token);
-    currentUser = data.user ?? null;
-  }
-
-  if (!currentUser) {
-    const cookieStore = await cookies();
-    const ssrClient = createServerClient(supabaseUrl, anonKey, {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll() {
-          // read-only
-        },
-      },
-    });
-    const { data } = await ssrClient.auth.getUser();
-    currentUser = data.user ?? null;
-  }
-
+  const currentUser = await getAuthenticatedUser(req);
   if (!currentUser) {
     return NextResponse.json({ error: "未登录，请先登录管理员账号" }, { status: 401 });
   }
 
-  const isAllowed =
-    isAdminUser(currentUser.user_metadata?.username) ||
-    currentUser.email === usernameToInternalEmail(ADMIN_USERNAME);
-
-  if (!isAllowed) {
+  if (!isAdminServerUser(currentUser)) {
     return NextResponse.json({ error: "无权执行管理员操作" }, { status: 403 });
   }
 
-  let body: MotivationActionPayload;
-  try {
-    body = (await req.json()) as MotivationActionPayload;
-  } catch {
+  const body = await safeParseJson<MotivationActionPayload>(req);
+  if (!body) {
     return NextResponse.json({ error: "请求参数格式错误" }, { status: 400 });
   }
 
   const userId = typeof body.userId === "string" ? body.userId.trim() : "";
   const action = body.action;
-  if (!userId || !action) {
-    return NextResponse.json({ error: "缺少目标用户 ID 或操作类型" }, { status: 400 });
+  if (!userId || !UUID_REGEX.test(userId) || !action) {
+    return NextResponse.json({ error: "缺少或无效的目标用户 ID / 操作类型" }, { status: 400 });
   }
 
   const admin = createClient(supabaseUrl, serviceKey, {

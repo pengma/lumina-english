@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateLLMText, getLLMConfig } from "@/lib/llm";
+import { checkRateLimit, getClientIp, normalizeStage, safeParseJson } from "@/lib/server-auth";
 import type { LearningStage } from "@/types/learning";
 
 const STAGE_LABEL: Record<LearningStage, string> = {
@@ -21,17 +22,13 @@ const STAGE_SYSTEM_PROMPTS: Record<LearningStage, string> = {
 };
 
 export async function POST(req: Request) {
-  const {
-    sentence,
-    stage = "zhongkao",
-    type = "grammar",
-    context,
-    question,
-    options,
-    answer,
-    chosen,
-    lang = "zh",
-  } = (await req.json()) as {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`ai-explain:${ip}`, 60, 5 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json({ error: "请求过于频繁，请稍后再试" }, { status: 429 });
+  }
+
+  const body = await safeParseJson<{
     sentence?: string;
     stage?: LearningStage;
     type?: "grammar" | "reading";
@@ -41,13 +38,28 @@ export async function POST(req: Request) {
     answer?: string;
     chosen?: string;
     lang?: "zh" | "en";
-  };
+  }>(req);
 
-  if (!sentence?.trim() && !question?.trim()) {
+  if (!body) {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
+  const sentence = typeof body.sentence === "string" ? body.sentence.trim().slice(0, 1200) : "";
+  const question = typeof body.question === "string" ? body.question.trim().slice(0, 800) : "";
+  const stage = normalizeStage(body.stage, "zhongkao");
+  const type = body.type === "reading" ? "reading" : "grammar";
+  const context = typeof body.context === "string" ? body.context.slice(0, 2200) : "";
+  const options = Array.isArray(body.options)
+    ? body.options.slice(0, 6).map((o) => String(o ?? "").slice(0, 300))
+    : undefined;
+  const answer = typeof body.answer === "string" ? body.answer.slice(0, 300) : undefined;
+  const chosen = typeof body.chosen === "string" ? body.chosen.slice(0, 300) : undefined;
+  const isEn = body.lang === "en";
+
+  if (!sentence && !question) {
     return NextResponse.json({ error: "sentence or question is required" }, { status: 400 });
   }
 
-  const isEn = lang === "en";
   const cfg = getLLMConfig();
   if (!cfg) {
     return NextResponse.json({
@@ -63,7 +75,7 @@ export async function POST(req: Request) {
     type === "reading"
       ? `请按「${STAGE_LABEL[stage]}」难度解析这道阅读理解题：
 文章内容：
-${(context || "").slice(0, 2200)}
+${context}
 
 题目：${question || sentence}
 选项：${options ? options.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join(" | ") : "无"}
@@ -85,7 +97,7 @@ ${chosen ? `学生选择：${chosen}` : ""}
 
   const finalPrompt = isEn
     ? type === "reading"
-      ? `Explain this reading comprehension question in English:\nPassage:\n${(context || "").slice(0, 2200)}\n\nQuestion: ${question || sentence}\nOptions: ${options ? options.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join(" | ") : "N/A"}\nCorrect Answer: ${answer || "N/A"}\n${chosen ? `Student Choice: ${chosen}` : ""}\nBriefly explain: 1) evidence in the passage; 2) why the correct answer is right; 3) why distractors are wrong.`
+      ? `Explain this reading comprehension question in English:\nPassage:\n${context}\n\nQuestion: ${question || sentence}\nOptions: ${options ? options.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join(" | ") : "N/A"}\nCorrect Answer: ${answer || "N/A"}\n${chosen ? `Student Choice: ${chosen}` : ""}\nBriefly explain: 1) evidence in the passage; 2) why the correct answer is right; 3) why distractors are wrong.`
       : `Explain this grammar question in English:\nSentence: ${sentence}\n${options ? `Options: ${options.map((o, i) => `${String.fromCharCode(65 + i)}. ${o}`).join(" | ")}` : ""}\n${answer ? `Correct Answer: ${answer}` : ""}\n${chosen ? `Student Choice: ${chosen}` : ""}\nBriefly explain the grammar rule and why the correct answer fits.`
     : userPrompt;
 
@@ -104,7 +116,10 @@ ${chosen ? `学生选择：${chosen}` : ""}
       explanation: text,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "AI request failed";
-    return NextResponse.json({ error: message }, { status: 502 });
+    console.error("[api/ai/explain]", err);
+    return NextResponse.json(
+      { error: isEn ? "AI explanation service is temporarily unavailable." : "AI 解析服务暂时不可用，请稍后重试。" },
+      { status: 502 }
+    );
   }
 }

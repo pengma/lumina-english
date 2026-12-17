@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateLLMText, getLLMConfig } from "@/lib/llm";
+import { checkRateLimit, getClientIp, normalizeStage, safeParseJson } from "@/lib/server-auth";
 import type { LearningStage, ReadingPassage } from "@/types/learning";
 
 const STAGE_READING_DESC: Record<LearningStage, string> = {
@@ -146,12 +147,26 @@ ${topicPrompt}
 }
 
 export async function POST(req: Request) {
-  const { stage = "zhongkao", topic = "", count = 1, maxGrade } = (await req.json()) as {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`ai-reading:${ip}`, 30, 5 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json({ error: "请求过于频繁，请稍后再试" }, { status: 429 });
+  }
+
+  const body = await safeParseJson<{
     stage?: LearningStage;
     topic?: string;
     count?: number;
     maxGrade?: number;
-  };
+  }>(req);
+  if (!body) {
+    return NextResponse.json({ error: "请求参数格式错误" }, { status: 400 });
+  }
+
+  const stage = normalizeStage(body.stage, "zhongkao");
+  const topic = typeof body.topic === "string" ? body.topic.trim().slice(0, 120) : "";
+  const count = body.count ?? 1;
+  const maxGrade = typeof body.maxGrade === "number" ? body.maxGrade : undefined;
 
   const cfg = getLLMConfig();
   if (!cfg) {
@@ -175,7 +190,7 @@ export async function POST(req: Request) {
       model: results[0]?.model,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "AI 生成阅读理解失败";
-    return NextResponse.json({ error: message }, { status: 502 });
+    console.error("[api/ai/generate-reading]", err);
+    return NextResponse.json({ error: "AI 生成阅读理解暂时失败，请稍后重试。" }, { status: 502 });
   }
 }

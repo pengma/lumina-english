@@ -1,9 +1,20 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { checkRateLimit, getClientIp, safeParseJson } from "@/lib/server-auth";
 
 export async function POST(req: Request) {
-  const { username } = (await req.json()) as { username?: string };
-  const cleanName = String(username || "").trim();
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(`check-user:${ip}`, 30, 15 * 60 * 1000);
+  if (!rl.allowed) {
+    return NextResponse.json({ exists: null, error: "请求过于频繁，请稍后再试" }, { status: 429 });
+  }
+
+  const body = await safeParseJson<{ username?: string }>(req);
+  if (!body) {
+    return NextResponse.json({ exists: false }, { status: 400 });
+  }
+
+  const cleanName = String(body.username || "").trim();
 
   if (!cleanName || cleanName.length < 2 || cleanName.length > 30 || /[\s@]/.test(cleanName)) {
     return NextResponse.json({ exists: false }, { status: 400 });

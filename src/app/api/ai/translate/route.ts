@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { generateLLMText, getLLMConfig } from "@/lib/llm";
+import { checkRateLimit, getClientIp, safeParseJson } from "@/lib/server-auth";
 
 function sha256Hex(input: string): string {
   return crypto.createHash("sha256").update(input, "utf8").digest("hex");
@@ -350,12 +351,26 @@ async function translateWithLLM(texts: string[], stage?: string): Promise<string
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as { texts?: unknown; stage?: string };
-    if (!Array.isArray(body.texts) || body.texts.length === 0) {
+    const ip = getClientIp(req);
+    const rl = checkRateLimit(`ai-translate:${ip}`, 60, 5 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "请求过于频繁，请稍后再试" }, { status: 429 });
+    }
+
+    const body = await safeParseJson<{ texts?: unknown; stage?: string }>(req);
+    if (!body || !Array.isArray(body.texts) || body.texts.length === 0) {
       return NextResponse.json({ error: "当前翻译不可用" }, { status: 400 });
     }
 
-    const texts = body.texts.map((t) => String(t ?? ""));
+    if (body.texts.length > 60) {
+      return NextResponse.json({ error: "单次翻译条数过多" }, { status: 400 });
+    }
+
+    const texts = body.texts.map((t) => String(t ?? "").slice(0, 1500));
+    const totalChars = texts.reduce((sum, s) => sum + s.length, 0);
+    if (totalChars > 12000) {
+      return NextResponse.json({ error: "单次翻译内容过长" }, { status: 400 });
+    }
 
     // 1. 优先有道官方 API（若配置了密钥）
     const youdaoCfg = getYoudaoConfig();
