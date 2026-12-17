@@ -396,7 +396,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="h-full w-2/3 animate-pulse rounded-r-full bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-600" />
           </div>
         )}
-        <header className="flex min-h-14 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] backdrop-blur-md sm:gap-2 sm:px-4 md:px-5 lg:px-6">
+        <header className="flex min-h-12 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] backdrop-blur-md sm:min-h-14 sm:gap-2 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1.25rem,env(safe-area-inset-right))] md:pl-5 lg:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-6">
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm md:gap-3 lg:gap-4">
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <span className="hidden lg:inline">Lumina</span>
@@ -471,22 +471,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="font-serif italic text-indigo-600">{getStreakEncouragement(consecutiveStreak)}</span>
             </div>
 
-            {/* 移动端/平板端：管理员、生词本与退出登录快捷入口 */}
+            {/* 移动端/平板端：生词本与账号快捷入口（管理后台已在底部导航栏提供） */}
             <div className="flex items-center gap-1 md:hidden">
-              {isAdmin && (
-                <Link
-                  href="/admin"
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-semibold ${
-                    pathname === "/admin"
-                      ? "border-indigo-400 bg-indigo-50 text-indigo-700"
-                      : "border-indigo-200 bg-indigo-50/70 text-indigo-700"
-                  }`}
-                  title={isEn ? "Admin Console" : "管理后台"}
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>{isEn ? "Admin" : "后台"}</span>
-                </Link>
-              )}
               <button
                 onClick={() => setDrawerOpen(true)}
                 className="relative inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700"
@@ -514,7 +500,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70">
+        <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pb-[env(safe-area-inset-bottom)] md:pl-0">
           {children}
         </main>
 
@@ -576,7 +562,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setDrawerOpen(false)}
         >
           <div
-            className="flex h-full w-96 max-w-[90vw] flex-col bg-white px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xl sm:px-6"
+            className="flex h-full w-96 max-w-[90vw] flex-col bg-white pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-5 shadow-xl sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between border-b border-gray-200 pb-4">

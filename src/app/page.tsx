@@ -697,8 +697,8 @@ export default function DashboardPage() {
       </div>
 
       {/* Stats & Monthly Check-in Calendar */}
-      <div className="grid gap-4 lg:grid-cols-5">
-        <div className="space-y-4 lg:col-span-2">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-5">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-900">
@@ -802,7 +802,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="lg:col-span-3">
+        <div className="min-w-0 lg:col-span-3">
           <StudyCalendar />
         </div>
       </div>

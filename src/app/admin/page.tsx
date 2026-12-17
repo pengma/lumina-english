@@ -316,7 +316,7 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-3.5 py-5 sm:px-6 sm:py-7">
+    <div className="mx-auto w-full min-w-0 max-w-5xl px-3.5 py-5 sm:px-6 sm:py-7">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700">
@@ -420,7 +420,7 @@ export default function AdminPage() {
             </span>
           )}
         </div>
-        <form onSubmit={handleSaveSecurity} className="grid gap-3 sm:grid-cols-[1.2fr_1fr_auto]">
+        <form onSubmit={handleSaveSecurity} className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]">
           <input
             type="text"
             required
@@ -461,9 +461,9 @@ export default function AdminPage() {
         {secMsg && <p className="mt-2 text-xs text-indigo-600">{secMsg}</p>}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         {/* Daily Check-ins */}
-        <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-gray-900">
               {isEn ? "Daily Check-in Breakdown" : "每日打卡用户明细"}
@@ -551,19 +551,19 @@ export default function AdminPage() {
         </section>
 
         {/* Registered Users Table */}
-        <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-gray-900">
               {isEn ? `Registered Users (${filteredUsers.length})` : `注册用户列表（${filteredUsers.length}）`}
             </h2>
-            <div className="relative">
+            <div className="relative w-full sm:w-auto">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={isEn ? "Search username..." : "搜索用户名..."}
-                className="h-8 w-44 rounded-lg border border-gray-200 bg-[#f7f7f8] pr-3 pl-8 text-xs outline-none focus:border-indigo-500 focus:bg-white"
+                className="h-9 w-full rounded-lg border border-gray-200 bg-[#f7f7f8] pr-3 pl-8 text-xs outline-none focus:border-indigo-500 focus:bg-white sm:h-8 sm:w-44"
               />
             </div>
           </div>

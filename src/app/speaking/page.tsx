@@ -1216,7 +1216,7 @@ export default function SpeakingPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-full max-w-6xl flex-col px-3.5 py-4 sm:px-6 sm:py-6">
+    <div className="mx-auto flex min-h-full w-full min-w-0 max-w-6xl flex-col px-3.5 py-4 sm:px-6 sm:py-6">
       {/* Top Bar: Back + Track Toggle + Accent + Strict Check-in Status */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -1278,7 +1278,7 @@ export default function SpeakingPage() {
       </div>
 
       {/* 3-Tab Mode Switcher with per-part check-in status badges */}
-      <div className="mb-4 grid grid-cols-3 gap-2 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-1.5">
+      <div className="mb-4 grid min-w-0 grid-cols-3 gap-1.5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-1.5 sm:gap-2">
         {[
           {
             id: "part1" as const,
@@ -1313,7 +1313,7 @@ export default function SpeakingPage() {
               if (recording) stopRecording();
               setActiveTab(tab.id);
             }}
-            className={`rounded-xl px-2.5 py-2 text-left transition sm:px-4 sm:py-2.5 ${
+            className={`min-w-0 rounded-xl px-2 py-2 text-left transition sm:px-4 sm:py-2.5 ${
               activeTab === tab.id
                 ? tab.done
                   ? "bg-white text-gray-900 shadow-sm ring-1 ring-emerald-300"
@@ -1438,9 +1438,9 @@ export default function SpeakingPage() {
             )}
           </div>
 
-        <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm lg:grid lg:min-h-[640px] lg:grid-cols-[290px_1fr]">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm lg:grid lg:min-h-[640px] lg:grid-cols-[290px_minmax(0,1fr)]">
           {/* Topic Picker */}
-          <aside className="shrink-0 border-b border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4 lg:overflow-y-auto lg:border-r lg:border-b-0">
+          <aside className="min-w-0 shrink-0 border-b border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4 lg:overflow-y-auto lg:border-r lg:border-b-0">
             <div className="mb-3 rounded-xl border border-indigo-200 bg-white p-3">
               <button
                 onClick={() => startFreeChat(customTopic)}
@@ -1497,7 +1497,7 @@ export default function SpeakingPage() {
           </aside>
 
           {/* Chat Pane */}
-          <section className="flex min-h-[58dvh] flex-1 flex-col lg:min-h-0">
+          <section className="flex min-h-[52dvh] min-w-0 flex-1 flex-col lg:min-h-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3 sm:px-5">
               <div>
                 <div className="text-[11px] font-semibold text-indigo-600">
@@ -1531,7 +1531,7 @@ export default function SpeakingPage() {
               {messages.map((m, i) => (
                 <div key={i} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
                   <div
-                    className={`max-w-xl rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                    className={`max-w-full break-words rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-xl ${
                       m.role === "user"
                         ? "bg-gray-900 text-white"
                         : "border border-gray-200 bg-[#f7f7f8] font-serif text-gray-900"
@@ -1894,9 +1894,9 @@ export default function SpeakingPage() {
             </p>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-[310px_1fr]">
+          <div className="grid min-w-0 gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
             {/* Cue Card Selector */}
-            <aside className="rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
+            <aside className="min-w-0 overflow-hidden rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <h2 className="truncate text-xs font-semibold text-gray-800">
@@ -2008,8 +2008,8 @@ export default function SpeakingPage() {
             </aside>
 
             {/* Active Cue Card Studio */}
-            <div className="space-y-4">
-              <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div className="min-w-0 space-y-4">
+              <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
@@ -2079,7 +2079,7 @@ export default function SpeakingPage() {
                   </div>
                 </div>
 
-                <h2 className="font-serif text-lg font-bold text-gray-900">{currentCue.prompt}</h2>
+                <h2 className="min-w-0 break-words font-serif text-lg font-bold text-gray-900">{currentCue.prompt}</h2>
                 {!isEn && currentCue.promptZh && (
                   <p className="mt-1 text-xs font-medium text-indigo-700/90">{currentCue.promptZh}</p>
                 )}
@@ -2114,8 +2114,8 @@ export default function SpeakingPage() {
               </div>
 
               {/* Scratchpad + Recording Area */}
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+              <div className="grid min-w-0 gap-4 md:grid-cols-2">
+                <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
                   <label className="mb-1.5 block text-xs font-semibold text-gray-700">
                     {isEn ? "Prep Scratchpad (Keywords Only)" : "60 秒构思草稿纸（只写关键词）"}
                   </label>
@@ -2128,12 +2128,12 @@ export default function SpeakingPage() {
                         ? "Jot 3–5 bullet keywords to structure your story..."
                         : "快速写下 3-5 个英文关键词：When / Where / Feeling / Result..."
                     }
-                    className="w-full rounded-xl border border-gray-200 bg-[#f7f7f8] p-3 text-sm outline-none focus:border-indigo-500"
+                    className="w-full min-w-0 rounded-xl border border-gray-200 bg-[#f7f7f8] p-3 text-sm outline-none focus:border-indigo-500"
                   />
                 </div>
 
-                <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-                  <div className="mb-1.5 flex items-center justify-between">
+                <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                     <label className="text-xs font-semibold text-gray-700">
                       {isEn ? "Your Speech Recording & Transcript" : "你的陈述录音与文本"}
                     </label>
@@ -2595,7 +2595,7 @@ export default function SpeakingPage() {
               </div>
             </div>
 
-            <p className="font-serif text-xl leading-relaxed font-semibold text-gray-900 sm:text-2xl">
+            <p className="break-words font-serif text-xl leading-relaxed font-semibold text-gray-900 sm:text-2xl">
               {currentShadow.sentence}
             </p>
             {!isEn && currentShadow.zh && (
@@ -2650,8 +2650,8 @@ export default function SpeakingPage() {
             {micHint && <p className="mt-2.5 text-xs text-amber-700">{micHint}</p>}
 
             {/* Playback & Transcript Box */}
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              <div className="rounded-xl border border-gray-200 bg-[#f7f7f8] p-3.5">
+            <div className="mt-4 grid min-w-0 gap-3 md:grid-cols-2">
+              <div className="min-w-0 rounded-xl border border-gray-200 bg-[#f7f7f8] p-3.5">
                 <div className="mb-1.5 text-xs font-semibold text-gray-700">
                   {isEn ? "Your Voice Playback (Compare with Native)" : "回放自己的录音（与原声对比语调）"}
                 </div>
@@ -2664,7 +2664,7 @@ export default function SpeakingPage() {
                 )}
               </div>
 
-              <div className="rounded-xl border border-gray-200 bg-[#f7f7f8] p-3.5">
+              <div className="min-w-0 rounded-xl border border-gray-200 bg-[#f7f7f8] p-3.5">
                 <div className="mb-1.5 text-xs font-semibold text-gray-700">
                   {isEn ? "Recognized / Typed Text" : "识别到的跟读文本（可手动微调）"}
                 </div>

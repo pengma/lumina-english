@@ -858,7 +858,7 @@ export default function ListeningPage() {
     dictationStep === 1 ? false : examMode && !verified ? true : showTranscript;
 
   return (
-    <div className="mx-auto max-w-4xl px-3.5 py-4 pb-24 sm:px-6 sm:py-7 sm:pb-12">
+    <div className="mx-auto w-full min-w-0 max-w-4xl px-3.5 py-4 pb-24 sm:px-6 sm:py-7 sm:pb-12">
       {/* Top Bar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -1197,7 +1197,7 @@ export default function ListeningPage() {
           ) : dialogue ? (
             <>
               {/* 3-Step Guided Stepper */}
-              <div className="mb-4 grid grid-cols-3 gap-2">
+              <div className="mb-4 grid min-w-0 grid-cols-3 gap-1.5 sm:gap-2">
                 {[
                   { step: 1 as const, label: isEn ? "1. Blind Listen" : "① 纯盲听大意" },
                   { step: 2 as const, label: isEn ? "2. Dictation" : "② 精听填空" },
@@ -1798,7 +1798,7 @@ export default function ListeningPage() {
             </div>
 
             {/* Form Fields */}
-            <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-3.5 sm:grid-cols-2">
               {currentS1.fields.map((field) => {
                 const val = s1Inputs[field.id] || "";
                 const ok = checkSection1Answer(val, field.acceptedAnswers);
@@ -1931,7 +1931,7 @@ export default function ListeningPage() {
       )}
 
       {/* Mobile Sticky Bottom Control Bar (sits cleanly above AppShell bottom nav) */}
-      <div className="sticky bottom-0 z-20 -mx-4 mt-4 flex items-center justify-between gap-2 border-t border-gray-200 bg-white/95 px-4 py-2.5 backdrop-blur sm:hidden">
+      <div className="sticky bottom-0 z-20 -mx-3.5 mt-4 flex items-center justify-between gap-2 border-t border-gray-200 bg-white/95 px-3.5 py-2.5 backdrop-blur sm:hidden">
         {(() => {
           const mobilePlayLocked =
             activeLineId === null &&

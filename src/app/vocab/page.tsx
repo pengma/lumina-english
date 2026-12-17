@@ -1402,7 +1402,7 @@ export default function VocabPage() {
       ];
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col px-3.5 py-4 sm:px-6 sm:py-6 md:py-7">
+    <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col px-3.5 py-4 sm:px-6 sm:py-6 md:py-7">
       {/* Top Bar — 适配 iPhone / Android 竖屏与 iPad 横竖屏 */}
       <div className="mb-3.5 flex flex-col gap-2.5 sm:mb-4 md:flex-row md:flex-wrap md:items-center md:justify-between">
         <div className="flex flex-wrap items-center gap-2">
@@ -1865,7 +1865,7 @@ export default function VocabPage() {
           <div
             className={
               revealed
-                ? "grid flex-1 gap-4 sm:gap-5 lg:grid-cols-[1fr_196px] lg:items-stretch"
+                ? "grid min-w-0 flex-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_196px] lg:items-stretch"
                 : "flex flex-1 flex-col"
             }
           >
@@ -2130,7 +2130,7 @@ export default function VocabPage() {
                   )}
 
                   {!savedReviewMode && (
-                  <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="grid min-w-0 gap-2.5 sm:grid-cols-2">
                     <div className="rounded-lg border border-slate-200/80 p-3 text-xs">
                       <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-400">
                         {isEn ? "Collocations" : "高频搭配"}

@@ -825,9 +825,9 @@ export default function ReadingPage() {
   if (!passage) return null;
 
   return (
-    <div className="min-h-full lg:grid lg:h-full lg:grid-cols-[1.15fr_0.85fr]">
+    <div className="min-h-full w-full min-w-0 lg:grid lg:h-full lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
       {/* Left: Article */}
-      <article id="reading-article-panel" className="border-b border-gray-200 bg-white px-4 py-5 sm:px-7 sm:py-6 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-10">
+      <article id="reading-article-panel" className="min-w-0 border-b border-gray-200 bg-white px-4 py-5 sm:px-7 sm:py-6 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-10">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -863,7 +863,7 @@ export default function ReadingPage() {
                   setTranslateError(null);
                   setTranslateProviderHint(null);
                 }}
-                className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700"
+                className="max-w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700"
               >
                 {sessionPassages.map((p, idx) => (
                   <option key={p.id} value={idx}>
@@ -1069,7 +1069,7 @@ export default function ReadingPage() {
                     ? "Optional topic (e.g., campus tech, environment; blank for random)"
                     : "可选：输入阅读话题（如：校园科技、环境保护，留空则随机生成）"
                 }
-                className="h-8 min-w-[180px] flex-1 rounded-md border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500"
+                className="h-9 w-full min-w-0 flex-1 rounded-md border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500 sm:h-8 sm:w-auto sm:min-w-[180px]"
               />
               <button
                 onClick={handleGenerateAiReading}
@@ -1231,7 +1231,7 @@ export default function ReadingPage() {
       </article>
 
       {/* Right: Questions */}
-      <aside className="bg-[#f7f7f8] p-4 sm:p-6 lg:overflow-y-auto">
+      <aside className="min-w-0 bg-[#f7f7f8] p-4 sm:p-6 lg:overflow-y-auto">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-gray-900">

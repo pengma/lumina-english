@@ -70,7 +70,7 @@ export default function MistakesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-5 sm:px-6 sm:py-8">
+    <div className="mx-auto w-full min-w-0 max-w-3xl px-3.5 py-5 sm:px-6 sm:py-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
@@ -182,7 +182,7 @@ export default function MistakesPage() {
                 </div>
 
                 <div className="mb-3 flex items-start justify-between gap-2">
-                  <p className="font-serif text-base font-medium leading-relaxed text-gray-900">
+                  <p className="min-w-0 break-words font-serif text-base font-medium leading-relaxed text-gray-900">
                     {rec.prompt}
                   </p>
                   {showAnswer && (
@@ -204,7 +204,7 @@ export default function MistakesPage() {
                   )}
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                   {rec.options.map((opt, idx) => {
                     let cls = "border-gray-200 bg-white hover:bg-gray-50";
                     if (showAnswer) {
@@ -215,12 +215,12 @@ export default function MistakesPage() {
                       <button
                         key={idx}
                         onClick={() => setRetryChoices((prev) => ({ ...prev, [rec.id]: idx }))}
-                        className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs transition ${cls}`}
+                        className={`flex min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs transition ${cls}`}
                       >
                         <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-gray-100 font-semibold text-gray-700">
                           {letters[idx]}
                         </span>
-                        <span className="text-gray-800">{cleanOptionText(opt)}</span>
+                        <span className="min-w-0 break-words text-gray-800">{cleanOptionText(opt)}</span>
                       </button>
                     );
                   })}

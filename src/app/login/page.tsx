@@ -249,18 +249,18 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center bg-gradient-to-br from-slate-50 via-indigo-50/45 to-emerald-50/35 px-4 py-12">
+    <div className="relative flex min-h-dvh items-center justify-center bg-gradient-to-br from-slate-50 via-indigo-50/45 to-emerald-50/35 pt-[max(3rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
       <button
         type="button"
         onClick={() => setUiLang(isEn ? "zh" : "en")}
-        className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm backdrop-blur transition hover:bg-white"
+        className="absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm backdrop-blur transition hover:bg-white"
         title={isEn ? "切换到中文界面" : "Switch to English UI"}
       >
         <Languages className="h-3.5 w-3.5 text-indigo-600" />
         <span>{isEn ? "中文" : "EN"}</span>
       </button>
 
-      <div className="w-full max-w-md rounded-2xl border border-slate-200/90 bg-white/95 p-8 shadow-lg shadow-slate-200/60 backdrop-blur">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200/90 bg-white/95 p-5 shadow-lg shadow-slate-200/60 backdrop-blur sm:p-8">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 font-serif text-lg font-bold text-white shadow-md shadow-indigo-500/25">
             L

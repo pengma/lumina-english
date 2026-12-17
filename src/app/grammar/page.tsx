@@ -1030,7 +1030,7 @@ export default function GrammarPage() {
   const displayCat = formatGrammarCategory(selectedCategory, uiLang);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-7">
+    <div className="mx-auto w-full min-w-0 max-w-5xl px-3.5 py-4 sm:px-6 sm:py-7">
       {/* Top Bar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">
@@ -1194,7 +1194,7 @@ export default function GrammarPage() {
                   ? "Optional topic (e.g., relative clauses, subjunctive mood; blank for random)"
                   : "可选：输入想练的考点（如：定语从句、虚拟语气，留空则按当前学段随机）"
               }
-              className="h-8 min-w-[200px] flex-1 rounded-lg border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500"
+              className="h-9 w-full min-w-0 flex-1 rounded-lg border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500 sm:h-8 sm:w-auto sm:min-w-[200px]"
             />
             <button
               onClick={handleGenerateAiQuestions}
