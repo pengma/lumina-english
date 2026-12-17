@@ -102,7 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [authLoading, user, pathname, router]);
 
   if (pathname === "/login") {
-    return <div className="min-h-screen bg-[#f7f7f8]">{children}</div>;
+    return <div className="min-h-dvh bg-[#f7f7f8]">{children}</div>;
   }
 
   if (authLoading || !user || !stageHydrated) {
@@ -291,7 +291,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Column */}
       <div className="flex w-full min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/80 bg-white/90 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] backdrop-blur-md sm:gap-2 sm:px-4 md:px-5 lg:px-6">
+        <header className="flex min-h-14 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] backdrop-blur-md sm:gap-2 sm:px-4 md:px-5 lg:px-6">
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm md:gap-3 lg:gap-4">
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <span className="hidden lg:inline">Lumina</span>
@@ -422,7 +422,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={href}
                 href={href}
-                className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition ${
+                className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium transition sm:text-[11px] ${
                   active ? "text-indigo-600" : "text-gray-500 hover:text-gray-900"
                 }`}
               >
@@ -434,19 +434,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <span className="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full bg-amber-400" />
                   ) : null}
                 </div>
-                <span>{isEn ? shortEn : shortZh}</span>
+                <span className="max-w-full truncate">{isEn ? shortEn : shortZh}</span>
               </Link>
             );
           })}
           {isAdmin && (
             <Link
               href="/admin"
-              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition ${
+              className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-semibold transition sm:text-[11px] ${
                 pathname === "/admin" ? "text-indigo-600" : "text-indigo-500 hover:text-indigo-700"
               }`}
             >
               <ShieldCheck className="h-4 w-4" />
-              <span>{isEn ? "Admin" : "后台"}</span>
+              <span className="max-w-full truncate">{isEn ? "Admin" : "后台"}</span>
             </Link>
           )}
         </nav>
@@ -459,7 +459,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setDrawerOpen(false)}
         >
           <div
-            className="flex h-full w-96 max-w-[90vw] flex-col bg-white p-6 shadow-xl"
+            className="flex h-full w-96 max-w-[90vw] flex-col bg-white px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xl sm:px-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between border-b border-gray-200 pb-4">

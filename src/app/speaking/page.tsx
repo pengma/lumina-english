@@ -349,6 +349,7 @@ export default function SpeakingPage() {
   const speakActiveRef = useRef(false);
   const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const isFreeModeRef = useRef(isFreeMode);
   isFreeModeRef.current = isFreeMode;
   const handoffRef = useRef(handoff);
@@ -463,7 +464,10 @@ export default function SpeakingPage() {
   }, [cuePhase, recording, recordingTarget]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (messages.length <= 1 && !sending) return;
+    const el = chatScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [messages, sending]);
 
   const stopReplySpeech = useCallback(() => {
@@ -570,20 +574,35 @@ export default function SpeakingPage() {
       recordStartRef.current = Date.now();
       recordedTranscriptRef.current = "";
 
-      // 1. Start MediaRecorder for real voice playback
-      if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+      // 1. Start MediaRecorder for real voice playback (cross-compatible with iOS Safari MP4/AAC & Android WebM/Opus)
+      if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           mediaStreamRef.current = stream;
           audioChunksRef.current = [];
-          const recorder = new MediaRecorder(stream);
+          const preferredMimes = [
+            "audio/mp4",
+            "audio/mp4;codecs=mp4a.40.2",
+            "audio/webm;codecs=opus",
+            "audio/webm",
+            "audio/ogg;codecs=opus",
+          ];
+          const chosenMime =
+            typeof MediaRecorder.isTypeSupported === "function"
+              ? preferredMimes.find((m) => MediaRecorder.isTypeSupported(m))
+              : undefined;
+          const recorder = chosenMime
+            ? new MediaRecorder(stream, { mimeType: chosenMime })
+            : new MediaRecorder(stream);
           mediaRecorderRef.current = recorder;
           recorder.ondataavailable = (ev) => {
-            if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+            if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
           };
           recorder.onstop = () => {
             if (audioChunksRef.current.length === 0) return;
-            const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+            const detectedType =
+              audioChunksRef.current[0]?.type || recorder.mimeType || chosenMime || "audio/mp4";
+            const blob = new Blob(audioChunksRef.current, { type: detectedType });
             const url = registerBlobUrl(URL.createObjectURL(blob));
             if (target === "part1") {
               setPendingAudioUrl((prev) => {
@@ -602,7 +621,7 @@ export default function SpeakingPage() {
               });
             }
           };
-          recorder.start();
+          recorder.start(250);
         } catch {
           setMicHint(
             isEn
@@ -643,11 +662,11 @@ export default function SpeakingPage() {
             else if (target === "part3") setPart3Input(clean);
           };
           rec.onerror = (e: any) => {
-            if (e?.error === "network") {
+            if (e?.error === "network" || e?.error === "service-not-allowed" || e?.error === "audio-capture") {
               setMicHint(
                 isEn
-                  ? "Voice recorded! Online speech-to-text is unavailable on this network — you can still play back your recording and type/edit below."
-                  : "已开启本地录音（可回放原声）！当前网络暂不支持在线转文字，你可录完回放并在下方补充文字。"
+                  ? "Voice recording active! Live speech-to-text is unavailable on this browser/network — you can play back your recording and type/edit below."
+                  : "已开启本地录音（可回放原声）！当前浏览器或网络暂不支持实时转文字，录完可回放并在下方补充文字。"
               );
             }
           };
@@ -1515,7 +1534,7 @@ export default function SpeakingPage() {
               </div>
             </div>
 
-            <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+            <div ref={chatScrollRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
               {messages.map((m, i) => (
                 <div key={i} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
                   <div
@@ -1551,7 +1570,7 @@ export default function SpeakingPage() {
                           </>
                         )}
                         {m.audioUrl && (
-                          <audio controls src={m.audioUrl} className="mt-1 h-8 w-full max-w-[240px]" />
+                          <audio controls playsInline src={m.audioUrl} className="mt-1 h-8 w-full max-w-[240px]" />
                         )}
                       </div>
                     )}
@@ -1658,7 +1677,7 @@ export default function SpeakingPage() {
                   <span className="font-medium text-indigo-700">
                     {isEn ? "Your recording:" : "刚录制的语音（可先回放听发音）："}
                   </span>
-                  <audio controls src={pendingAudioUrl} className="h-8 flex-1" />
+                  <audio controls playsInline src={pendingAudioUrl} className="h-8 flex-1" />
                 </div>
               )}
 
@@ -2159,7 +2178,7 @@ export default function SpeakingPage() {
                   {micHint && <p className="mt-1.5 text-[11px] text-amber-700">{micHint}</p>}
 
                   {part2AudioUrl && (
-                    <audio controls src={part2AudioUrl} className="mt-2 h-9 w-full" />
+                    <audio controls playsInline src={part2AudioUrl} className="mt-2 h-9 w-full" />
                   )}
 
                   {part2Error && (
@@ -2633,7 +2652,7 @@ export default function SpeakingPage() {
                   {isEn ? "Your Voice Playback (Compare with Native)" : "回放自己的录音（与原声对比语调）"}
                 </div>
                 {shadowAudioUrl ? (
-                  <audio controls src={shadowAudioUrl} className="h-9 w-full" />
+                  <audio controls playsInline src={shadowAudioUrl} className="h-9 w-full" />
                 ) : (
                   <p className="text-xs text-gray-400">
                     {isEn ? "Record yourself above to hear your own voice." : "点击「录音跟读」后，这里会出现你的录音播放器。"}

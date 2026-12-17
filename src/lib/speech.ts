@@ -91,12 +91,33 @@ const AVOID_VOICES = [
 ];
 
 let activeAudio: HTMLAudioElement | null = null;
+let sharedAudio: HTMLAudioElement | null = null;
 let activeAbort: AbortController | null = null;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let playbackGeneration = 0;
 let clarityCtx: AudioContext | null = null;
 const ttsBlobCache = new Map<string, string>();
 const ttsProviderCache = new Map<string, string>();
+
+function isIOSLike(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return (
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
+function getSharedAudio(): HTMLAudioElement | null {
+  if (typeof window === "undefined") return null;
+  if (!sharedAudio) {
+    const el = new Audio();
+    el.preload = "auto";
+    el.setAttribute("playsinline", "true");
+    sharedAudio = el;
+  }
+  return sharedAudio;
+}
 
 export function stopSpeaking() {
   playbackGeneration += 1;
@@ -114,8 +135,10 @@ export function stopSpeaking() {
       activeAudio.onended = null;
       activeAudio.onerror = null;
       activeAudio.pause();
-      activeAudio.removeAttribute("src");
-      activeAudio.load();
+      if (activeAudio !== sharedAudio) {
+        activeAudio.removeAttribute("src");
+        activeAudio.load();
+      }
     } catch {
       // ignore
     }
@@ -224,7 +247,8 @@ function hasHighQualityBrowserDialogueVoice(
 }
 
 function enhanceAudioClarity(audio: HTMLAudioElement): void {
-  if (typeof window === "undefined") return;
+  // iOS / iPadOS Safari 在异步播放中将 HTMLAudioElement 接入 suspended AudioContext 会导致完全静音，因此移动端苹果设备直接走原生输出
+  if (typeof window === "undefined" || isIOSLike()) return;
   try {
     const AudioCtx =
       window.AudioContext ||
@@ -236,6 +260,7 @@ function enhanceAudioClarity(audio: HTMLAudioElement): void {
     if (clarityCtx.state === "suspended") {
       void clarityCtx.resume();
     }
+    if (clarityCtx.state !== "running") return;
     const source = clarityCtx.createMediaElementSource(audio);
     // 1. 95Hz 高通滤波，去除闷糊低频杂音
     const highpass = clarityCtx.createBiquadFilter();
@@ -531,6 +556,15 @@ export function speakEnglish(
 
   stopSpeaking();
   const gen = playbackGeneration;
+  // 在用户点击手势同步阶段提前初始化/唤醒共享 Audio 元素，避免 iOS Safari 在异步 fetch 后拦截播放
+  const unlockedEl = getSharedAudio();
+  if (unlockedEl && isIOSLike()) {
+    try {
+      unlockedEl.load();
+    } catch {
+      // ignore
+    }
+  }
 
   if (options?.preferBrowser && pickBestVoice(accent, false, options.voice)) {
     speakWithBrowserTTS(clean, accent, gen, options);
@@ -566,10 +600,17 @@ export function speakEnglish(
 
     const playBlobUrl = (blobUrl: string, provider: string) => {
       if (gen !== playbackGeneration) return;
-      const audio = new Audio(blobUrl);
+      const useShared = isIOSLike();
+      const audio = useShared ? getSharedAudio() || new Audio(blobUrl) : new Audio(blobUrl);
+      if (useShared) {
+        audio.pause();
+        audio.src = blobUrl;
+        audio.currentTime = 0;
+      }
+      audio.setAttribute("playsinline", "true");
       audio.playbackRate = options?.rate ?? 1.0;
-      // 24kHz 高保真神经人声本身已很清晰，仅对低码率旧引擎（词典/16kHz）启用清晰度 EQ
-      if ((options?.dialogueMode || options?.sentenceMode) && !STUDIO_TTS_PROVIDERS.has(provider)) {
+      // 24kHz 高保真神经人声本身已很清晰，仅在非 iOS 设备对低码率旧引擎启用清晰度 EQ
+      if (!useShared && (options?.dialogueMode || options?.sentenceMode) && !STUDIO_TTS_PROVIDERS.has(provider)) {
         enhanceAudioClarity(audio);
       }
       activeAudio = audio;

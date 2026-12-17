@@ -1394,6 +1394,12 @@ export default function ListeningPage() {
                                   <span key={idx} className="mx-1 inline-flex flex-wrap items-center gap-1.5">
                                     <input
                                       type="text"
+                                      inputMode="text"
+                                      enterKeyHint="done"
+                                      autoComplete="off"
+                                      autoCorrect="off"
+                                      autoCapitalize="none"
+                                      spellCheck={false}
                                       value={userVal}
                                       disabled={verified}
                                       onChange={(e) => {
@@ -1402,7 +1408,7 @@ export default function ListeningPage() {
                                         setInputs((prev) => ({ ...prev, [lineIdx]: e.target.value }));
                                       }}
                                       placeholder={isEn ? "Type word" : "听写填空"}
-                                      className={`w-28 rounded-md border px-2 py-1 font-sans text-sm outline-none ${
+                                      className={`w-32 max-w-full rounded-md border px-2 py-1 font-sans text-base sm:w-28 sm:text-sm outline-none ${
                                         !verified
                                           ? "border-indigo-300 bg-indigo-50/40 focus:border-indigo-600"
                                           : isCorrect
@@ -1786,6 +1792,11 @@ export default function ListeningPage() {
                     </label>
                     <input
                       type="text"
+                      enterKeyHint="done"
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       value={val}
                       disabled={s1Verified}
                       onChange={(e) => {
@@ -1793,7 +1804,7 @@ export default function ListeningPage() {
                         setS1Inputs((prev) => ({ ...prev, [field.id]: e.target.value }));
                       }}
                       placeholder={field.placeholder}
-                      className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm outline-none focus:border-indigo-500 disabled:bg-white/70"
+                      className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-base sm:text-sm outline-none focus:border-indigo-500 disabled:bg-white/70"
                     />
                     {s1Verified && (
                       <div className="mt-2 text-xs">
@@ -1893,8 +1904,8 @@ export default function ListeningPage() {
         </div>
       )}
 
-      {/* Mobile Sticky Bottom Control Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-2 border-t border-gray-200 bg-white/95 px-4 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
+      {/* Mobile Sticky Bottom Control Bar (sits cleanly above AppShell bottom nav) */}
+      <div className="sticky bottom-0 z-20 -mx-4 mt-4 flex items-center justify-between gap-2 border-t border-gray-200 bg-white/95 px-4 py-2.5 backdrop-blur sm:hidden">
         {(() => {
           const mobilePlayLocked =
             activeLineId === null &&
