@@ -146,22 +146,6 @@ function stripOptionPrefix(opt: string): string {
   return opt.replace(/^[A-Da-d][.、:：\s]\s*/, "").trim() || opt;
 }
 
-function formatTranslateProvider(provider?: string, isEn?: boolean): string | null {
-  if (provider === "youdao-official" || provider === "youdao-free") {
-    return isEn ? "via Youdao Translate" : "来自有道翻译";
-  }
-  if (provider === "mymemory") {
-    return isEn ? "via MyMemory Translate" : "来自 MyMemory 翻译";
-  }
-  if (provider === "tencent-tmt") {
-    return isEn ? "via Tencent Translate" : "来自腾讯翻译";
-  }
-  if (provider === "llm-fallback") {
-    return isEn ? "via AI Live Translate" : "来自AI实时翻译";
-  }
-  return null;
-}
-
 function normalizeSentenceParts(parts: GrammarQuestion["sentenceParts"]): GrammarQuestion["sentenceParts"] {
   const filtered = parts.filter((p) => (p.role as string) !== "zh");
   const nonBlank = filtered.filter((p) => p.role !== "blank");
@@ -244,20 +228,12 @@ export default function GrammarPage() {
   const [aiGenError, setAiGenError] = useState<string | null>(null);
   const [aiDraftHint, setAiDraftHint] = useState<string | null>(null);
   const [translations, setTranslations] = useState<Record<string, string>>({});
-  const [translationProviders, setTranslationProviders] = useState<Record<string, string>>({});
   const [showTranslation, setShowTranslation] = useState(false);
   const [translating, setTranslating] = useState(false);
-  const [translateError, setTranslateError] = useState<string | null>(null);
-  const [translateProviderHint, setTranslateProviderHint] = useState<string | null>(null);
+  const [translatePending, setTranslatePending] = useState(false);
   const [wrongRecords, setWrongRecords] = useState<WrongQuestionRecord[]>([]);
   const pendingFocusRef = useRef<string | null>(null);
   const loadSeqRef = useRef(0);
-
-  const showProviderHint = useCallback((provider?: string) => {
-    const label = formatTranslateProvider(provider, isEn);
-    if (!label) return;
-    setTranslateProviderHint(label);
-  }, [isEn]);
 
   const aiDraftKey = `lumina_ai_grammar_draft_${user?.id || "guest"}_${stage}`;
 
@@ -303,8 +279,7 @@ export default function GrammarPage() {
       setIsAiMode(false);
       setAiDraftHint(null);
       setShowTranslation(false);
-      setTranslateError(null);
-      setTranslateProviderHint(null);
+      setTranslatePending(false);
       setLoadingPool(false);
 
       writeCachedGrammarSession(
@@ -641,8 +616,7 @@ export default function GrammarPage() {
     setChecked(false);
     setAiExplainError(null);
     setShowTranslation(false);
-    setTranslateError(null);
-    setTranslateProviderHint(null);
+    setTranslatePending(false);
     writeCachedGrammarSession(
       user?.id,
       {
@@ -932,17 +906,12 @@ export default function GrammarPage() {
     if (!q || !translationKey || !canUseTranslation) return;
     if (showTranslation) {
       setShowTranslation(false);
+      setTranslatePending(false);
       return;
     }
-    setTranslateError(null);
+    setTranslatePending(false);
     if (translations[translationKey]) {
       setShowTranslation(true);
-      const savedProvider = translationProviders[translationKey];
-      if (savedProvider) {
-        showProviderHint(savedProvider);
-      } else {
-        setTranslateProviderHint(isEn ? "Local cache" : "来自本地缓存");
-      }
       return;
     }
     // 检查答案前（仅小学模式）保留空格不泄题；检查答案后代入正确答案翻译完整句子便于复盘
@@ -962,7 +931,7 @@ export default function GrammarPage() {
       const data = await res.json();
       const zh = Array.isArray(data.translations) ? String(data.translations[0] || "").trim() : "";
       if (!res.ok || !zh) {
-        setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+        setTranslatePending(true);
         return;
       }
       setTranslations((prev) => {
@@ -970,13 +939,10 @@ export default function GrammarPage() {
         writeCachedGrammarBlankTrans(stage, next);
         return next;
       });
-      if (data.provider) {
-        setTranslationProviders((prev) => ({ ...prev, [targetKey]: data.provider }));
-      }
       setShowTranslation(true);
-      showProviderHint(data.provider);
+      setTranslatePending(false);
     } catch {
-      setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+      setTranslatePending(true);
     } finally {
       setTranslating(false);
     }
@@ -1341,36 +1307,29 @@ export default function GrammarPage() {
               <div className="mb-5 space-y-2 sm:mb-6">
                 <div className="flex flex-wrap items-center gap-2">
                   {canUseTranslation ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleToggleTranslate}
-                        disabled={translating}
-                        className={`inline-flex touch-manipulation items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                          showTranslation
-                            ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
-                            : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
-                        } disabled:opacity-50`}
-                      >
-                        {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-                        {translating
-                          ? isEn
-                            ? "Translating..."
-                            : "正在翻译..."
-                          : showTranslation
-                          ? isEn
-                            ? "Hide Chinese"
-                            : "隐藏中文翻译"
-                          : isEn
-                          ? "Translate"
-                          : "一键中文翻译"}
-                      </button>
-                      {translateProviderHint && (
-                        <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
-                          {isEn ? `Source: ${translateProviderHint}` : `翻译来源：${translateProviderHint}`}
-                        </span>
-                      )}
-                    </>
+                    <button
+                      type="button"
+                      onClick={handleToggleTranslate}
+                      disabled={translating}
+                      className={`inline-flex touch-manipulation items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                        showTranslation
+                          ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
+                          : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
+                      } disabled:opacity-50`}
+                    >
+                      {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+                      {translating
+                        ? isEn
+                          ? "Translating..."
+                          : "翻译中……"
+                        : showTranslation
+                        ? isEn
+                          ? "Hide Chinese"
+                          : "隐藏中文翻译"
+                        : isEn
+                        ? "Translate"
+                        : "一键中文翻译"}
+                    </button>
                   ) : (
                     <span
                       title={isEn ? "Answer correctly to unlock Chinese translation" : "为培养纯英文语感，本题答对后解锁中文翻译"}
@@ -1389,7 +1348,12 @@ export default function GrammarPage() {
                     </span>
                   )}
                 </div>
-                {canUseTranslation && translateError && <p className="text-xs font-medium text-rose-600">{translateError}</p>}
+                {canUseTranslation && (translating || translatePending) && (
+                  <p className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    <span>{isEn ? "Translating..." : "翻译中……"}</span>
+                  </p>
+                )}
                 {canUseTranslation && showTranslation && currentTranslation && (
                   <div className="break-words rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-bold leading-relaxed text-gray-900">
                     <span className="mr-1 text-indigo-600">{isEn ? "Chinese: " : "中文参考："}</span>

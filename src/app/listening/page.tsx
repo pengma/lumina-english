@@ -118,22 +118,6 @@ function writeCachedListeningSession(
   }
 }
 
-function formatTranslateProvider(provider?: string, isEn?: boolean): string | null {
-  if (provider === "youdao-official" || provider === "youdao-free") {
-    return isEn ? "via Youdao Translate" : "来自有道翻译";
-  }
-  if (provider === "mymemory") {
-    return isEn ? "via MyMemory Translate" : "来自 MyMemory 翻译";
-  }
-  if (provider === "tencent-tmt") {
-    return isEn ? "via Tencent Translate" : "来自腾讯翻译";
-  }
-  if (provider === "llm-fallback") {
-    return isEn ? "via AI Live Translate" : "来自AI实时翻译";
-  }
-  return null;
-}
-
 const FEMALE_SPEAKER_HINTS = [
   "kitty", "alice", "emma", "amy", "mia", "chloe", "lily", "lucy", "sarah", "anna",
   "lisa", "kate", "mary", "sophie", "olivia", "emily", "claire", "helen", "rachel",
@@ -247,10 +231,8 @@ export default function ListeningPage() {
   const [showTranscript, setShowTranscript] = useState(true);
   const [showZh, setShowZh] = useState(false);
   const [lineTranslations, setLineTranslations] = useState<Record<string, Record<number, string>>>({});
-  const [lineTranslationProviders, setLineTranslationProviders] = useState<Record<string, string>>({});
   const [translating, setTranslating] = useState(false);
-  const [translateError, setTranslateError] = useState<string | null>(null);
-  const [translateProviderHint, setTranslateProviderHint] = useState<string | null>(null);
+  const [translatePending, setTranslatePending] = useState(false);
 
   const [activeLineId, setActiveLineId] = useState<number | null>(null);
   const [lastPlayedLineId, setLastPlayedLineId] = useState<number>(0);
@@ -301,15 +283,6 @@ export default function ListeningPage() {
     }
   }, [examMode]);
 
-  const showProviderHint = useCallback(
-    (provider?: string) => {
-      const label = formatTranslateProvider(provider, isEn);
-      if (!label) return;
-      setTranslateProviderHint(label);
-    },
-    [isEn]
-  );
-
   const loadSession = useCallback(
     async (target: number, includeOld: boolean) => {
       const reqSeq = ++loadSeqRef.current;
@@ -345,8 +318,7 @@ export default function ListeningPage() {
       setExamPlayedOnce(false);
       setShowZh(false);
       setTranslating(false);
-      setTranslateError(null);
-      setTranslateProviderHint(null);
+      setTranslatePending(false);
       setLoadingPool(false);
 
       writeCachedListeningSession(user?.id, {
@@ -709,8 +681,7 @@ export default function ListeningPage() {
     setExamPlayedOnce(false);
     setShowZh(false);
     setTranslating(false);
-    setTranslateError(null);
-    setTranslateProviderHint(null);
+    setTranslatePending(false);
   };
 
   const handleRotateFailedTrack = () => {
@@ -770,9 +741,10 @@ export default function ListeningPage() {
     if (examMode && !verified) return;
     if (showZh) {
       setShowZh(false);
+      setTranslatePending(false);
       return;
     }
-    setTranslateError(null);
+    setTranslatePending(false);
     if (!dialogue) return;
     const targetDialogueId = dialogue.id;
     const cached = lineTranslations[targetDialogueId] || {};
@@ -781,12 +753,6 @@ export default function ListeningPage() {
       .filter(({ l, idx }) => !isValidChineseTranslation(l.zh) && !cached[idx]);
     if (missingLines.length === 0) {
       setShowZh(true);
-      const savedProvider = lineTranslationProviders[targetDialogueId];
-      if (savedProvider) {
-        showProviderHint(savedProvider);
-      } else if (Object.keys(cached).length === 0) {
-        setTranslateProviderHint(isEn ? "Built-in translation" : "来自内置译文");
-      }
       return;
     }
     setTranslating(true);
@@ -802,7 +768,7 @@ export default function ListeningPage() {
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.translations)) {
         if (activeDialogueIdRef.current === targetDialogueId) {
-          setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+          setTranslatePending(true);
         }
         return;
       }
@@ -811,16 +777,13 @@ export default function ListeningPage() {
         if (data.translations[i]) merged[idx] = data.translations[i];
       });
       setLineTranslations((prev) => ({ ...prev, [targetDialogueId]: merged }));
-      if (data.provider) {
-        setLineTranslationProviders((prev) => ({ ...prev, [targetDialogueId]: data.provider }));
-      }
       if (activeDialogueIdRef.current === targetDialogueId) {
         setShowZh(true);
-        showProviderHint(data.provider);
+        setTranslatePending(false);
       }
     } catch {
       if (activeDialogueIdRef.current === targetDialogueId) {
-        setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+        setTranslatePending(true);
       }
     } finally {
       if (activeDialogueIdRef.current === targetDialogueId) {
@@ -1295,7 +1258,7 @@ export default function ListeningPage() {
                         {translating
                           ? isEn
                             ? "Translating..."
-                            : "翻译中..."
+                            : "翻译中……"
                           : showZh
                           ? isEn
                             ? "Hide Chinese"
@@ -1307,18 +1270,12 @@ export default function ListeningPage() {
                     )}
                   </div>
                 </div>
-                {translateProviderHint && (
-                  <div className="mt-2.5 flex items-center gap-1.5">
-                    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
-                      {isEn ? `Source: ${translateProviderHint}` : `翻译来源：${translateProviderHint}`}
-                    </span>
-                  </div>
-                )}
               </div>
 
-              {translateError && (
-                <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
-                  {translateError}
+              {(translating || translatePending) && (
+                <div className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  <span>{isEn ? "Translating..." : "翻译中……"}</span>
                 </div>
               )}
 

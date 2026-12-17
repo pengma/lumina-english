@@ -86,22 +86,6 @@ function writeCachedReadingSession(
   }
 }
 
-function formatTranslateProvider(provider?: string, isEn?: boolean): string | null {
-  if (provider === "youdao-official" || provider === "youdao-free") {
-    return isEn ? "via Youdao Translate" : "来自有道翻译";
-  }
-  if (provider === "mymemory") {
-    return isEn ? "via MyMemory Translate" : "来自 MyMemory 翻译";
-  }
-  if (provider === "tencent-tmt") {
-    return isEn ? "via Tencent Translate" : "来自腾讯翻译";
-  }
-  if (provider === "llm-fallback") {
-    return isEn ? "via AI Live Translate" : "来自AI实时翻译";
-  }
-  return null;
-}
-
 export default function ReadingPage() {
   const { user, stage, uiLang, activeXiaoxueGrade, savedWords, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
   const isEn = uiLang === "en";
@@ -142,14 +126,7 @@ export default function ReadingPage() {
   >({});
   const [showTranslation, setShowTranslation] = useState(false);
   const [translating, setTranslating] = useState(false);
-  const [translateError, setTranslateError] = useState<string | null>(null);
-  const [translateProviderHint, setTranslateProviderHint] = useState<string | null>(null);
-
-  const showProviderHint = useCallback((provider?: string) => {
-    const label = formatTranslateProvider(provider, isEn);
-    if (!label) return;
-    setTranslateProviderHint(label);
-  }, [isEn]);
+  const [translatePending, setTranslatePending] = useState(false);
 
   const aiDraftKey = `lumina_ai_reading_draft_${user?.id || "guest"}_${stage}`;
   const readActiveRef = useRef(false);
@@ -209,8 +186,7 @@ export default function ReadingPage() {
       setAiDraftHint(null);
       setShowTranslation(false);
       setTranslating(false);
-      setTranslateError(null);
-      setTranslateProviderHint(null);
+      setTranslatePending(false);
       setLoading(false);
 
       writeCachedReadingSession(user?.id, {
@@ -403,8 +379,7 @@ export default function ReadingPage() {
     setHighlightedEv(null);
     setActiveWord(null);
     setShowTranslation(false);
-    setTranslateError(null);
-    setTranslateProviderHint(null);
+    setTranslatePending(false);
   };
 
   const handleGoToNextPendingPassage = () => {
@@ -416,8 +391,7 @@ export default function ReadingPage() {
     setHighlightedEv(null);
     setActiveWord(null);
     setShowTranslation(false);
-    setTranslateError(null);
-    setTranslateProviderHint(null);
+    setTranslatePending(false);
   };
 
   useEffect(() => {
@@ -638,22 +612,19 @@ export default function ReadingPage() {
     if (!passage || !canUseTranslation) return;
     if (showTranslation) {
       setShowTranslation(false);
+      setTranslatePending(false);
       return;
     }
-    setTranslateError(null);
+    setTranslatePending(false);
     const targetPassageId = passage.id;
     const hasStaticTranslations =
       Boolean(passage.titleZh?.trim()) && passage.paragraphs.every((p) => Boolean(p.zh?.trim()));
     if (hasStaticTranslations) {
       setShowTranslation(true);
-      setTranslateProviderHint(isEn ? "Built-in translation" : "来自内置译文");
       return;
     }
     if (passageTranslations[targetPassageId]) {
       setShowTranslation(true);
-      if (passageTranslations[targetPassageId].provider) {
-        showProviderHint(passageTranslations[targetPassageId].provider);
-      }
       return;
     }
     setTranslating(true);
@@ -667,7 +638,7 @@ export default function ReadingPage() {
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.translations) || data.translations.length === 0) {
         if (activePassageIdRef.current === targetPassageId) {
-          setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+          setTranslatePending(true);
         }
         return;
       }
@@ -681,11 +652,11 @@ export default function ReadingPage() {
       }));
       if (activePassageIdRef.current === targetPassageId) {
         setShowTranslation(true);
-        showProviderHint(data.provider);
+        setTranslatePending(false);
       }
     } catch {
       if (activePassageIdRef.current === targetPassageId) {
-        setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
+        setTranslatePending(true);
       }
     } finally {
       if (activePassageIdRef.current === targetPassageId) {
@@ -860,8 +831,7 @@ export default function ReadingPage() {
                   setHighlightedEv(null);
                   setActiveWord(null);
                   setShowTranslation(false);
-                  setTranslateError(null);
-                  setTranslateProviderHint(null);
+                  setTranslatePending(false);
                 }}
                 className="max-w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700"
               >
@@ -916,37 +886,30 @@ export default function ReadingPage() {
             </button>
 
             {!isEn && (canUseTranslation ? (
-              <>
-                <button
-                  onClick={handleToggleTranslate}
-                  disabled={translating}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold transition ${
-                    showTranslation
-                      ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
-                      : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
-                  } disabled:opacity-50`}
-                >
-                  {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-                  <span>
-                    {translating
-                      ? isEn
-                        ? "Translating..."
-                        : "翻译中..."
-                      : showTranslation
-                      ? isEn
-                        ? "Hide Chinese"
-                        : "隐藏中文译文"
-                      : isEn
-                      ? "Translate"
-                      : "一键中文翻译"}
-                  </span>
-                </button>
-                {translateProviderHint && (
-                  <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
-                    {isEn ? `Source: ${translateProviderHint}` : `翻译来源：${translateProviderHint}`}
-                  </span>
-                )}
-              </>
+              <button
+                onClick={handleToggleTranslate}
+                disabled={translating}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold transition ${
+                  showTranslation
+                    ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
+                    : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
+                } disabled:opacity-50`}
+              >
+                {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+                <span>
+                  {translating
+                    ? isEn
+                      ? "Translating..."
+                      : "翻译中……"
+                    : showTranslation
+                    ? isEn
+                      ? "Hide Chinese"
+                      : "隐藏中文译文"
+                    : isEn
+                    ? "Translate"
+                    : "一键中文翻译"}
+                </span>
+              </button>
             ) : (
               <span
                 title={isEn ? "Score 100% on this passage to unlock Chinese translation" : "为培养纯英文阅读思维，本篇提交全对后解锁中文译文"}
@@ -984,9 +947,10 @@ export default function ReadingPage() {
           </div>
         </div>
 
-        {translateError && (
-          <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
-            {translateError}
+        {(translating || translatePending) && (
+          <div className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+            <span>{isEn ? "Translating..." : "翻译中……"}</span>
           </div>
         )}
 
