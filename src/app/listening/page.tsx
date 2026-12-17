@@ -17,6 +17,7 @@ import {
   HelpCircle,
   Languages,
   Loader2,
+  Lock,
   Mic,
   Play,
   Repeat,
@@ -79,6 +80,7 @@ interface CachedListeningSession {
   masteredIds: string[];
   source: DataSource;
   completedSessionIds?: string[];
+  checkedDialogueIds?: string[];
 }
 
 function getTodayDateStr(): string {
@@ -218,6 +220,7 @@ export default function ListeningPage() {
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [completedSessionIds, setCompletedSessionIds] = useState<string[]>([]);
+  const [checkedDialogueIds, setCheckedDialogueIds] = useState<string[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [source, setSource] = useState<DataSource>("seed");
   const [sessionItems, setSessionItems] = useState<ListeningItem[]>([]);
@@ -231,8 +234,10 @@ export default function ListeningPage() {
   const [showTranscript, setShowTranscript] = useState(true);
   const [showZh, setShowZh] = useState(false);
   const [lineTranslations, setLineTranslations] = useState<Record<string, Record<number, string>>>({});
+  const [titleTranslations, setTitleTranslations] = useState<Record<string, string>>({});
   const [translating, setTranslating] = useState(false);
   const [translatePending, setTranslatePending] = useState(false);
+  const [translateLockedNotice, setTranslateLockedNotice] = useState(false);
 
   const [activeLineId, setActiveLineId] = useState<number | null>(null);
   const [lastPlayedLineId, setLastPlayedLineId] = useState<number>(0);
@@ -309,6 +314,7 @@ export default function ListeningPage() {
       setTotalCount(res.totalCount);
       setMasteredIds(res.masteredIds);
       setCompletedSessionIds([]);
+      setCheckedDialogueIds([]);
       setSource(res.source);
       setSessionItems(res.items);
       setSelectedIdx(0);
@@ -319,6 +325,7 @@ export default function ListeningPage() {
       setShowZh(false);
       setTranslating(false);
       setTranslatePending(false);
+      setTranslateLockedNotice(false);
       setLoadingPool(false);
 
       writeCachedListeningSession(user?.id, {
@@ -334,6 +341,7 @@ export default function ListeningPage() {
         masteredIds: res.masteredIds,
         source: res.source,
         completedSessionIds: [],
+        checkedDialogueIds: [],
       });
     },
     [user?.id, stage]
@@ -369,6 +377,13 @@ export default function ListeningPage() {
       setCompletedSessionIds(
         Array.isArray(cached.completedSessionIds)
           ? cached.completedSessionIds
+          : cached.verified && cached.items[Math.min(cached.selectedIdx, cached.items.length - 1)]
+          ? [cached.items[Math.min(cached.selectedIdx, cached.items.length - 1)].id]
+          : []
+      );
+      setCheckedDialogueIds(
+        Array.isArray(cached.checkedDialogueIds)
+          ? cached.checkedDialogueIds
           : cached.verified && cached.items[Math.min(cached.selectedIdx, cached.items.length - 1)]
           ? [cached.items[Math.min(cached.selectedIdx, cached.items.length - 1)].id]
           : []
@@ -417,6 +432,7 @@ export default function ListeningPage() {
       masteredIds,
       source,
       completedSessionIds,
+      checkedDialogueIds,
     });
   }, [
     loadingPool,
@@ -432,6 +448,7 @@ export default function ListeningPage() {
     masteredIds,
     source,
     completedSessionIds,
+    checkedDialogueIds,
   ]);
 
   const handleTargetChange = (val: number) => {
@@ -682,6 +699,7 @@ export default function ListeningPage() {
     setShowZh(false);
     setTranslating(false);
     setTranslatePending(false);
+    setTranslateLockedNotice(false);
   };
 
   const handleRotateFailedTrack = () => {
@@ -707,6 +725,8 @@ export default function ListeningPage() {
   const handleCheckDictation = () => {
     if (!dialogue || filledCount < requiredLineIndices.length) return;
     setVerified(true);
+    setTranslateLockedNotice(false);
+    setCheckedDialogueIds((prev) => (prev.includes(dialogue.id) ? prev : [...prev, dialogue.id]));
     setDictationStep(3);
     const total = Math.max(1, requiredLineIndices.length);
     const accuracy = Math.round((correctCount / total) * 100);
@@ -737,31 +757,46 @@ export default function ListeningPage() {
     }
   };
 
+  const canUseTranslation = Boolean(
+    dialogue && (verified || checkedDialogueIds.includes(dialogue.id)) && (!examMode || verified)
+  );
+
   const handleToggleZh = async () => {
-    if (examMode && !verified) return;
+    if (!dialogue) return;
+    if (!canUseTranslation) {
+      setTranslateLockedNotice(true);
+      return;
+    }
+    setTranslateLockedNotice(false);
     if (showZh) {
       setShowZh(false);
       setTranslatePending(false);
       return;
     }
     setTranslatePending(false);
-    if (!dialogue) return;
     const targetDialogueId = dialogue.id;
+    const titleText = resolveEnglishListeningTitle(dialogue, stage);
+    const needsTitleTrans =
+      Boolean(titleText.trim()) && !hasChinese(titleText) && !titleTranslations[targetDialogueId];
     const cached = lineTranslations[targetDialogueId] || {};
     const missingLines = dialogue.lines
       .map((l, idx) => ({ l, idx }))
       .filter(({ l, idx }) => !isValidChineseTranslation(l.zh) && !cached[idx]);
-    if (missingLines.length === 0) {
+    if (!needsTitleTrans && missingLines.length === 0) {
       setShowZh(true);
       return;
     }
     setTranslating(true);
     try {
+      const textsToTranslate = [
+        ...(needsTitleTrans ? [titleText] : []),
+        ...missingLines.map(({ l }) => l.text),
+      ];
       const res = await fetch("/api/ai/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          texts: missingLines.map(({ l }) => l.text),
+          texts: textsToTranslate,
           stage,
         }),
       });
@@ -772,11 +807,22 @@ export default function ListeningPage() {
         }
         return;
       }
-      const merged = { ...cached };
-      missingLines.forEach(({ idx }, i) => {
-        if (data.translations[i]) merged[idx] = data.translations[i];
-      });
-      setLineTranslations((prev) => ({ ...prev, [targetDialogueId]: merged }));
+      let offset = 0;
+      if (needsTitleTrans) {
+        const titleZh = String(data.translations[0] || "").trim();
+        if (titleZh) {
+          setTitleTranslations((prev) => ({ ...prev, [targetDialogueId]: titleZh }));
+        }
+        offset = 1;
+      }
+      if (missingLines.length > 0) {
+        const merged = { ...cached };
+        missingLines.forEach(({ idx }, i) => {
+          const translated = data.translations[offset + i];
+          if (translated) merged[idx] = translated;
+        });
+        setLineTranslations((prev) => ({ ...prev, [targetDialogueId]: merged }));
+      }
       if (activeDialogueIdRef.current === targetDialogueId) {
         setShowZh(true);
         setTranslatePending(false);
@@ -1198,6 +1244,11 @@ export default function ListeningPage() {
                     <h1 className="mt-1 font-serif text-xl font-bold text-gray-900">
                       {resolveEnglishListeningTitle(dialogue, stage)}
                     </h1>
+                    {!isEn && canUseTranslation && showZh && titleTranslations[dialogue.id] && (
+                      <p className="mt-1 text-sm font-bold text-gray-900">
+                        {titleTranslations[dialogue.id]}
+                      </p>
+                    )}
                     <p className="mt-1 text-xs text-gray-500">
                       {dictationStep === 1
                         ? isEn
@@ -1244,18 +1295,39 @@ export default function ListeningPage() {
                         {showTranscript ? (isEn ? "Hide Text" : "遮盖文本") : isEn ? "Show Text" : "显示文本"}
                       </button>
                     )}
-                    {!isEn && dictationStep >= 2 && (!examMode || verified) && (
+                    {!isEn && (
                       <button
+                        type="button"
                         onClick={handleToggleZh}
-                        disabled={translating}
+                        disabled={canUseTranslation && translating}
+                        aria-disabled={!canUseTranslation}
+                        title={
+                          canUseTranslation
+                            ? undefined
+                            : isEn
+                            ? "Sorry, one-click Chinese translation is unavailable before submitting your answers."
+                            : "抱歉，在提交答案之前一键中文翻译不可用。"
+                        }
                         className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
-                          showZh
+                          !canUseTranslation
+                            ? "cursor-not-allowed border-gray-200 bg-white/80 text-gray-400 hover:bg-gray-100"
+                            : showZh
                             ? "border-amber-500 bg-amber-100 text-amber-900"
                             : "border-amber-500 bg-amber-500 text-white hover:bg-amber-600"
                         } disabled:opacity-50`}
                       >
-                        {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-                        {translating
+                        {!canUseTranslation ? (
+                          <Lock className="h-3.5 w-3.5" />
+                        ) : translating ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Languages className="h-3.5 w-3.5" />
+                        )}
+                        {!canUseTranslation
+                          ? isEn
+                            ? "Translate"
+                            : "一键中文翻译"
+                          : translating
                           ? isEn
                             ? "Translating..."
                             : "翻译中……"
@@ -1271,6 +1343,17 @@ export default function ListeningPage() {
                   </div>
                 </div>
               </div>
+
+              {translateLockedNotice && !canUseTranslation && (
+                <div className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {isEn
+                      ? "Sorry, one-click Chinese translation is unavailable before submitting your answers."
+                      : "抱歉，在提交答案之前一键中文翻译不可用。"}
+                  </span>
+                </div>
+              )}
 
               {(translating || translatePending) && (
                 <div className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">

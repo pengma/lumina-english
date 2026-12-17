@@ -38,6 +38,7 @@ interface CachedGrammarSession {
   questions: GrammarQuestion[];
   batchTotalCount?: number;
   passedIds?: string[];
+  checkedQuestionIds?: string[];
   index: number;
   selected: number | null;
   checked: boolean;
@@ -210,6 +211,7 @@ export default function GrammarPage() {
   const [sessionQuestions, setSessionQuestions] = useState<GrammarQuestion[]>([]);
   const [batchTotalCount, setBatchTotalCount] = useState(0);
   const [passedIds, setPassedIds] = useState<string[]>([]);
+  const [checkedQuestionIds, setCheckedQuestionIds] = useState<string[]>([]);
   const [loadingPool, setLoadingPool] = useState(true);
 
   const [selected, setSelected] = useState<number | null>(null);
@@ -231,6 +233,7 @@ export default function GrammarPage() {
   const [showTranslation, setShowTranslation] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [translatePending, setTranslatePending] = useState(false);
+  const [translateLockedNotice, setTranslateLockedNotice] = useState(false);
   const [wrongRecords, setWrongRecords] = useState<WrongQuestionRecord[]>([]);
   const pendingFocusRef = useRef<string | null>(null);
   const loadSeqRef = useRef(0);
@@ -270,6 +273,7 @@ export default function GrammarPage() {
       setSessionQuestions(res.questions);
       setBatchTotalCount(res.questions.length);
       setPassedIds([]);
+      setCheckedQuestionIds([]);
       setSelected(null);
       setChecked(false);
       setScore(0);
@@ -280,6 +284,7 @@ export default function GrammarPage() {
       setAiDraftHint(null);
       setShowTranslation(false);
       setTranslatePending(false);
+      setTranslateLockedNotice(false);
       setLoadingPool(false);
 
       writeCachedGrammarSession(
@@ -293,6 +298,7 @@ export default function GrammarPage() {
           questions: res.questions,
           batchTotalCount: res.questions.length,
           passedIds: [],
+          checkedQuestionIds: [],
           index: 0,
           selected: null,
           checked: false,
@@ -419,6 +425,13 @@ export default function GrammarPage() {
       setSessionQuestions(cached.questions);
       setBatchTotalCount(restoredTotal);
       setPassedIds(restoredPassedIds);
+      setCheckedQuestionIds(
+        Array.isArray(cached.checkedQuestionIds)
+          ? cached.checkedQuestionIds
+          : cached.checked && cached.questions[0]
+          ? [cached.questions[0].id]
+          : restoredPassedIds
+      );
       setSelected(cached.selected);
       setChecked(cached.checked);
       setScore(cached.score);
@@ -498,6 +511,11 @@ export default function GrammarPage() {
     if (selected === null || !q || checked) return;
     setGrammarStarted();
     setChecked(true);
+    setTranslateLockedNotice(false);
+    const nextCheckedQuestionIds = checkedQuestionIds.includes(q.id)
+      ? checkedQuestionIds
+      : [...checkedQuestionIds, q.id];
+    setCheckedQuestionIds(nextCheckedQuestionIds);
     let nextPassedIds = passedIds;
     let nextScore = score;
     let nextMasteredIds = masteredIds;
@@ -544,6 +562,7 @@ export default function GrammarPage() {
         questions: sessionQuestions,
         batchTotalCount: sessionTargetCount,
         passedIds: nextPassedIds,
+        checkedQuestionIds: nextCheckedQuestionIds,
         index: 0,
         selected,
         checked: true,
@@ -617,6 +636,7 @@ export default function GrammarPage() {
     setAiExplainError(null);
     setShowTranslation(false);
     setTranslatePending(false);
+    setTranslateLockedNotice(false);
     writeCachedGrammarSession(
       user?.id,
       {
@@ -628,6 +648,7 @@ export default function GrammarPage() {
         questions: nextQueue,
         batchTotalCount: sessionTargetCount,
         passedIds,
+        checkedQuestionIds,
         index: 0,
         selected: null,
         checked: false,
@@ -684,6 +705,8 @@ export default function GrammarPage() {
             setSessionQuestions(draft.questions);
             setBatchTotalCount(restoredTotal);
             setPassedIds(restoredPassed);
+            setCheckedQuestionIds(restoredPassed);
+            setTranslateLockedNotice(false);
             setIsAiMode(true);
             setAiModelName(draft.model || null);
             setSelected(null);
@@ -764,6 +787,8 @@ export default function GrammarPage() {
       setSessionQuestions(data.questions);
       setBatchTotalCount(data.questions.length);
       setPassedIds([]);
+      setCheckedQuestionIds([]);
+      setTranslateLockedNotice(false);
       setIsAiMode(true);
       setAiModelName(data.model || null);
       setSelected(null);
@@ -893,17 +918,19 @@ export default function GrammarPage() {
     setTranslations(readCachedGrammarBlankTrans(stage));
   }, [stage]);
 
-  const isCurrentCorrect = Boolean(checked && q && selected === q.answer);
-  const canUseTranslation = stage === "xiaoxue" || isCurrentCorrect;
-  const translationKey = q ? `${q.id}-${checked ? "full" : "blank"}` : "";
+  const canUseTranslation = Boolean(q && (checked || checkedQuestionIds.includes(q.id)));
+  const translationKey = q ? `${q.id}-full` : "";
   const currentTranslation = q
-    ? checked
-      ? translations[`${q.id}-full`] || translations[`${q.id}-blank`] || ""
-      : translations[`${q.id}-blank`] || ""
+    ? translations[`${q.id}-full`] || translations[`${q.id}-blank`] || ""
     : "";
 
   const handleToggleTranslate = async () => {
-    if (!q || !translationKey || !canUseTranslation) return;
+    if (!q || !translationKey) return;
+    if (!canUseTranslation) {
+      setTranslateLockedNotice(true);
+      return;
+    }
+    setTranslateLockedNotice(false);
     if (showTranslation) {
       setShowTranslation(false);
       setTranslatePending(false);
@@ -914,10 +941,9 @@ export default function GrammarPage() {
       setShowTranslation(true);
       return;
     }
-    // 检查答案前（仅小学模式）保留空格不泄题；检查答案后代入正确答案翻译完整句子便于复盘
     const targetKey = translationKey;
     const sentence = displaySentenceParts
-      .map((p) => (p.role === "blank" ? (checked ? stripOptionPrefix(q.options[q.answer] || "") : "______") : p.text))
+      .map((p) => (p.role === "blank" ? stripOptionPrefix(q.options[q.answer] || "") : p.text))
       .join("")
       .replace(/\s+/g, " ")
       .trim();
@@ -1306,48 +1332,60 @@ export default function GrammarPage() {
               {!isEn && (
               <div className="mb-5 space-y-2 sm:mb-6">
                 <div className="flex flex-wrap items-center gap-2">
-                  {canUseTranslation ? (
-                    <button
-                      type="button"
-                      onClick={handleToggleTranslate}
-                      disabled={translating}
-                      className={`inline-flex touch-manipulation items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                        showTranslation
-                          ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
-                          : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
-                      } disabled:opacity-50`}
-                    >
-                      {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
-                      {translating
-                        ? isEn
-                          ? "Translating..."
-                          : "翻译中……"
-                        : showTranslation
-                        ? isEn
-                          ? "Hide Chinese"
-                          : "隐藏中文翻译"
+                  <button
+                    type="button"
+                    onClick={handleToggleTranslate}
+                    disabled={canUseTranslation && translating}
+                    aria-disabled={!canUseTranslation}
+                    title={
+                      canUseTranslation
+                        ? undefined
                         : isEn
-                        ? "Translate"
-                        : "一键中文翻译"}
-                    </button>
-                  ) : (
-                    <span
-                      title={isEn ? "Answer correctly to unlock Chinese translation" : "为培养纯英文语感，本题答对后解锁中文翻译"}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-[#f7f7f8] px-3 py-1.5 text-xs font-medium text-gray-400"
-                    >
+                        ? "Sorry, one-click Chinese translation is unavailable before submitting your answers."
+                        : "抱歉，在提交答案之前一键中文翻译不可用。"
+                    }
+                    className={`inline-flex touch-manipulation items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                      !canUseTranslation
+                        ? "cursor-not-allowed border-gray-200 bg-[#f7f7f8] text-gray-400 hover:bg-gray-100"
+                        : showTranslation
+                        ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
+                        : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
+                    } disabled:opacity-50`}
+                  >
+                    {!canUseTranslation ? (
                       <Lock className="h-3.5 w-3.5" />
-                      <span>
-                        {checked
-                          ? isEn
-                            ? "Get it right to unlock Chinese"
-                            : "未答对 · 重做答对后解锁中文翻译"
-                          : isEn
-                          ? "Answer correctly to unlock Chinese"
-                          : "答对后解锁中文翻译"}
-                      </span>
-                    </span>
-                  )}
+                    ) : translating ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Languages className="h-3.5 w-3.5" />
+                    )}
+                    {!canUseTranslation
+                      ? isEn
+                        ? "Translate"
+                        : "一键中文翻译"
+                      : translating
+                      ? isEn
+                        ? "Translating..."
+                        : "翻译中……"
+                      : showTranslation
+                      ? isEn
+                        ? "Hide Chinese"
+                        : "隐藏中文翻译"
+                      : isEn
+                      ? "Translate"
+                      : "一键中文翻译"}
+                  </button>
                 </div>
+                {translateLockedNotice && !canUseTranslation && (
+                  <p className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {isEn
+                        ? "Sorry, one-click Chinese translation is unavailable before submitting your answers."
+                        : "抱歉，在提交答案之前一键中文翻译不可用。"}
+                    </span>
+                  </p>
+                )}
                 {canUseTranslation && (translating || translatePending) && (
                   <p className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
                     <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />

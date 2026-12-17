@@ -40,6 +40,7 @@ interface CachedReadingSession {
   isAiMode: boolean;
   aiModelName: string | null;
   completedSessionIds?: string[];
+  submittedPassageIds?: string[];
 }
 
 function getTodayDateStr(): string {
@@ -100,6 +101,7 @@ export default function ReadingPage() {
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [completedSessionIds, setCompletedSessionIds] = useState<string[]>([]);
+  const [submittedPassageIds, setSubmittedPassageIds] = useState<string[]>([]);
 
   const [showGrammar, setShowGrammar] = useState(false);
   const [activeWord, setActiveWord] = useState<SavedWord | null>(null);
@@ -127,6 +129,7 @@ export default function ReadingPage() {
   const [showTranslation, setShowTranslation] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [translatePending, setTranslatePending] = useState(false);
+  const [translateLockedNotice, setTranslateLockedNotice] = useState(false);
 
   const aiDraftKey = `lumina_ai_reading_draft_${user?.id || "guest"}_${stage}`;
   const readActiveRef = useRef(false);
@@ -173,6 +176,7 @@ export default function ReadingPage() {
       setTotalCount(res.totalCount);
       setMasteredIds(res.masteredIds);
       setCompletedSessionIds([]);
+      setSubmittedPassageIds([]);
       setSource(res.source);
       setSessionPassages(res.passages);
       setSelectedIdx(0);
@@ -187,6 +191,7 @@ export default function ReadingPage() {
       setShowTranslation(false);
       setTranslating(false);
       setTranslatePending(false);
+      setTranslateLockedNotice(false);
       setLoading(false);
 
       writeCachedReadingSession(user?.id, {
@@ -204,6 +209,7 @@ export default function ReadingPage() {
         isAiMode: false,
         aiModelName: null,
         completedSessionIds: [],
+        submittedPassageIds: [],
       });
     },
     [user?.id, stage, stopArticleReading]
@@ -248,6 +254,13 @@ export default function ReadingPage() {
       setCompletedSessionIds(
         Array.isArray(cached.completedSessionIds)
           ? cached.completedSessionIds
+          : cached.submitted && cached.passages[Math.min(cached.selectedIdx, cached.passages.length - 1)]
+          ? [cached.passages[Math.min(cached.selectedIdx, cached.passages.length - 1)].id]
+          : []
+      );
+      setSubmittedPassageIds(
+        Array.isArray(cached.submittedPassageIds)
+          ? cached.submittedPassageIds
           : cached.submitted && cached.passages[Math.min(cached.selectedIdx, cached.passages.length - 1)]
           ? [cached.passages[Math.min(cached.selectedIdx, cached.passages.length - 1)].id]
           : []
@@ -299,6 +312,7 @@ export default function ReadingPage() {
       isAiMode,
       aiModelName,
       completedSessionIds,
+      submittedPassageIds,
     });
   }, [
     loading,
@@ -316,6 +330,7 @@ export default function ReadingPage() {
     isAiMode,
     aiModelName,
     completedSessionIds,
+    submittedPassageIds,
   ]);
 
   const handleTargetChange = (val: number) => {
@@ -380,6 +395,7 @@ export default function ReadingPage() {
     setActiveWord(null);
     setShowTranslation(false);
     setTranslatePending(false);
+    setTranslateLockedNotice(false);
   };
 
   const handleGoToNextPendingPassage = () => {
@@ -392,6 +408,7 @@ export default function ReadingPage() {
     setActiveWord(null);
     setShowTranslation(false);
     setTranslatePending(false);
+    setTranslateLockedNotice(false);
   };
 
   useEffect(() => {
@@ -606,10 +623,17 @@ export default function ReadingPage() {
     }
   };
 
-  const canUseTranslation = stage === "xiaoxue" || (submitted && isCurrentAllCorrect);
+  const canUseTranslation = Boolean(
+    passage && (submitted || submittedPassageIds.includes(passage.id))
+  );
 
   const handleToggleTranslate = async () => {
-    if (!passage || !canUseTranslation) return;
+    if (!passage) return;
+    if (!canUseTranslation) {
+      setTranslateLockedNotice(true);
+      return;
+    }
+    setTranslateLockedNotice(false);
     if (showTranslation) {
       setShowTranslation(false);
       setTranslatePending(false);
@@ -832,6 +856,7 @@ export default function ReadingPage() {
                   setActiveWord(null);
                   setShowTranslation(false);
                   setTranslatePending(false);
+                  setTranslateLockedNotice(false);
                 }}
                 className="max-w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700"
               >
@@ -885,19 +910,40 @@ export default function ReadingPage() {
               )}
             </button>
 
-            {!isEn && (canUseTranslation ? (
+            {!isEn && (
               <button
+                type="button"
                 onClick={handleToggleTranslate}
-                disabled={translating}
+                disabled={canUseTranslation && translating}
+                aria-disabled={!canUseTranslation}
+                title={
+                  canUseTranslation
+                    ? undefined
+                    : isEn
+                    ? "Sorry, one-click Chinese translation is unavailable before submitting your answers."
+                    : "抱歉，在提交答案之前一键中文翻译不可用。"
+                }
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold transition ${
-                  showTranslation
+                  !canUseTranslation
+                    ? "cursor-not-allowed border-gray-200 bg-[#f7f7f8] text-gray-400 hover:bg-gray-100"
+                    : showTranslation
                     ? "border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200/70"
                     : "border-amber-500 bg-amber-500 text-white shadow-sm hover:bg-amber-600"
                 } disabled:opacity-50`}
               >
-                {translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />}
+                {!canUseTranslation ? (
+                  <Lock className="h-3.5 w-3.5" />
+                ) : translating ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Languages className="h-3.5 w-3.5" />
+                )}
                 <span>
-                  {translating
+                  {!canUseTranslation
+                    ? isEn
+                      ? "Translate"
+                      : "一键中文翻译"
+                    : translating
                     ? isEn
                       ? "Translating..."
                       : "翻译中……"
@@ -910,23 +956,7 @@ export default function ReadingPage() {
                     : "一键中文翻译"}
                 </span>
               </button>
-            ) : (
-              <span
-                title={isEn ? "Score 100% on this passage to unlock Chinese translation" : "为培养纯英文阅读思维，本篇提交全对后解锁中文译文"}
-                className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-[#f7f7f8] px-3 py-1 text-xs font-medium text-gray-400"
-              >
-                <Lock className="h-3 w-3" />
-                <span>
-                  {submitted
-                    ? isEn
-                      ? "Get 100% to unlock Chinese"
-                      : "未全对 · 全对后解锁中文译文"
-                    : isEn
-                    ? "Pass 100% to unlock Chinese"
-                    : "交卷全对后解锁中文译文"}
-                </span>
-              </span>
-            ))}
+            )}
 
             <button
               onClick={() => setShowGrammar((v) => !v)}
@@ -946,6 +976,17 @@ export default function ReadingPage() {
             </button>
           </div>
         </div>
+
+        {translateLockedNotice && !canUseTranslation && (
+          <div className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+            <Lock className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {isEn
+                ? "Sorry, one-click Chinese translation is unavailable before submitting your answers."
+                : "抱歉，在提交答案之前一键中文翻译不可用。"}
+            </span>
+          </div>
+        )}
 
         {(translating || translatePending) && (
           <div className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
@@ -1329,6 +1370,10 @@ export default function ReadingPage() {
                   passage.questions.length > 0 &&
                   passage.questions.every((q) => answers[q.id] === q.answer);
                 setSubmitted(true);
+                setTranslateLockedNotice(false);
+                setSubmittedPassageIds((prev) =>
+                  prev.includes(passage.id) ? prev : [...prev, passage.id]
+                );
 
                 if (allCorrect) {
                   const nextCompleted = completedSessionIds.includes(passage.id)
@@ -1405,6 +1450,10 @@ export default function ReadingPage() {
             <button
               onClick={() => {
                 setSubmitted(true);
+                setTranslateLockedNotice(false);
+                setSubmittedPassageIds((prev) =>
+                  prev.includes(passage.id) ? prev : [...prev, passage.id]
+                );
                 const nextCompleted = completedSessionIds.includes(passage.id)
                   ? completedSessionIds
                   : [...completedSessionIds, passage.id];
