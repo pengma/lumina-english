@@ -1,10 +1,34 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
+
+export const runtime = "nodejs";
 
 const BROWSER_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
 type VoiceRole = "female" | "male";
+
+// 服务端内存 LRU 音频缓存：相同文本与音色秒级返回，确保声音 100% 统一且零延迟
+const MAX_AUDIO_CACHE = 240;
+const audioCache = new Map<string, { buf: ArrayBuffer; provider: string }>();
+
+function getCachedAudio(key: string): { buf: ArrayBuffer; provider: string } | null {
+  const hit = audioCache.get(key);
+  if (!hit) return null;
+  // Refresh LRU order
+  audioCache.delete(key);
+  audioCache.set(key, hit);
+  return hit;
+}
+
+function setCachedAudio(key: string, buf: ArrayBuffer, provider: string): void {
+  if (audioCache.size >= MAX_AUDIO_CACHE) {
+    const oldest = audioCache.keys().next().value;
+    if (oldest) audioCache.delete(oldest);
+  }
+  audioCache.set(key, { buf, provider });
+}
 
 function sha256Hex(input: string): string {
   return crypto.createHash("sha256").update(input, "utf8").digest("hex");
@@ -35,6 +59,166 @@ async function fetchAudioBuffer(url: string, headers: Record<string, string> = {
     if (buf.byteLength < 400) return null;
     if (!ct.includes("audio") && !ct.includes("octet-stream")) return null;
     return buf;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 微软 Edge 高清神经语音（24kHz 96kbps MP3，免费免密钥，全站美/英音男女声高度统一自然）
+ */
+async function fetchEdgeNeuralTTS(
+  text: string,
+  accent: "en-US" | "en-GB",
+  voice: VoiceRole,
+  dialogueMode: boolean
+): Promise<ArrayBuffer | null> {
+  const voiceName =
+    accent === "en-GB"
+      ? voice === "male"
+        ? process.env.EDGE_TTS_VOICE_UK_MALE?.trim() || "en-GB-RyanNeural"
+        : process.env.EDGE_TTS_VOICE_UK?.trim() || "en-GB-SoniaNeural"
+      : voice === "male"
+      ? process.env.EDGE_TTS_VOICE_US_MALE?.trim() || "en-US-GuyNeural"
+      : process.env.EDGE_TTS_VOICE_US?.trim() || "en-US-JennyNeural";
+
+  const tts = new MsEdgeTTS();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const synthPromise = (async () => {
+      await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(
+        text,
+        dialogueMode ? { rate: "-3%" } : undefined
+      );
+      const chunks: Buffer[] = [];
+      await new Promise<void>((resolve, reject) => {
+        audioStream.on("data", (chunk: Buffer) => chunks.push(chunk));
+        audioStream.on("end", resolve);
+        audioStream.on("error", reject);
+      });
+      const merged = Buffer.concat(chunks);
+      if (merged.byteLength < 400) return null;
+      return merged.buffer.slice(merged.byteOffset, merged.byteOffset + merged.byteLength);
+    })();
+
+    const timeoutPromise = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), 5500);
+    });
+
+    return await Promise.race([synthPromise, timeoutPromise]);
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+    try {
+      tts.close();
+    } catch {
+      // ignore close errors
+    }
+  }
+}
+
+/**
+ * OpenAI 高清自然语音（支持 gpt-4o-mini-tts / tts-1-hd / tts-1，需配置 OPENAI_TTS_API_KEY）
+ */
+async function fetchOpenAITTS(
+  text: string,
+  accent: "en-US" | "en-GB",
+  voice: VoiceRole
+): Promise<ArrayBuffer | null> {
+  const apiKey = process.env.OPENAI_TTS_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const baseUrl = (process.env.OPENAI_TTS_BASE_URL?.trim() || "https://api.openai.com/v1").replace(/\/+$/, "");
+  const model = process.env.OPENAI_TTS_MODEL?.trim() || "gpt-4o-mini-tts";
+  const voiceName =
+    accent === "en-GB"
+      ? voice === "male"
+        ? "fable"
+        : "shimmer"
+      : voice === "male"
+      ? "onyx"
+      : "nova";
+
+  try {
+    const body: Record<string, unknown> = {
+      model,
+      voice: voiceName,
+      input: text,
+      response_format: "mp3",
+    };
+    if (model.includes("gpt-4o")) {
+      body.instructions =
+        accent === "en-GB"
+          ? "Speak in clear, natural standard British English with crisp articulation for English learners."
+          : "Speak in clear, natural standard American English with crisp articulation for English learners.";
+    }
+
+    const res = await fetch(`${baseUrl}/audio/speech`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    return buf.byteLength >= 400 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * ElevenLabs 超拟真人声（需配置 ELEVENLABS_API_KEY）
+ */
+async function fetchElevenLabsTTS(
+  text: string,
+  accent: "en-US" | "en-GB",
+  voice: VoiceRole
+): Promise<ArrayBuffer | null> {
+  const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const modelId = process.env.ELEVENLABS_MODEL_ID?.trim() || "eleven_flash_v2_5";
+  const voiceId =
+    accent === "en-GB"
+      ? voice === "male"
+        ? process.env.ELEVENLABS_VOICE_UK_MALE?.trim() || "onwK4e9ZLuTAKqWW03F9" // Daniel
+        : process.env.ELEVENLABS_VOICE_UK?.trim() || "Xb7hH8MSUJpSbSDYk0k2" // Alice
+      : voice === "male"
+      ? process.env.ELEVENLABS_VOICE_US_MALE?.trim() || "TxGEqnHWrfWFTfGW9XjX" // Josh
+      : process.env.ELEVENLABS_VOICE_US?.trim() || "21m00Tcm4TlvDq8ikWAM"; // Rachel
+
+  try {
+    const res = await fetch(
+      `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
+      {
+        method: "POST",
+        headers: {
+          "xi-api-key": apiKey,
+          "Content-Type": "application/json",
+          Accept: "audio/mpeg",
+        },
+        body: JSON.stringify({
+          text,
+          model_id: modelId,
+          voice_settings: {
+            stability: 0.55,
+            similarity_boost: 0.78,
+            style: 0.15,
+            use_speaker_boost: true,
+          },
+        }),
+        signal: AbortSignal.timeout(6000),
+      }
+    );
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    return buf.byteLength >= 400 ? buf : null;
   } catch {
     return null;
   }
@@ -263,6 +447,17 @@ function normalizeChineseProperNounsForTTS(raw: string): string {
     .replace(/\bShenzhen\b/gi, "Shun-jen");
 }
 
+function audioResponse(buf: ArrayBuffer, provider: string) {
+  return new NextResponse(buf, {
+    status: 200,
+    headers: {
+      "Content-Type": "audio/mpeg",
+      "Cache-Control": "public, max-age=86400",
+      "X-TTS-Provider": provider,
+    },
+  });
+}
+
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const rawText = (searchParams.get("text") || "").trim();
@@ -271,52 +466,46 @@ export async function GET(req: Request) {
   const voice: VoiceRole = searchParams.get("voice") === "male" ? "male" : "female";
   const dialogueMode = mode === "dialogue";
 
-  if (!rawText || rawText.length > 300) {
+  if (!rawText || rawText.length > 350) {
     return NextResponse.json({ error: "Invalid text length" }, { status: 400 });
   }
 
   const text = normalizeChineseProperNounsForTTS(rawText);
-
-  // 1. 若已配置火山引擎豆包语音合成（TTS），优先使用豆包自然语音
-  const volcBuf = await fetchVolcengineTTS(text, accent, voice);
-  if (volcBuf) {
-    return new NextResponse(volcBuf, {
-      status: 200,
-      headers: {
-        "Content-Type": "audio/mpeg",
-        "Cache-Control": "public, max-age=86400",
-        "X-TTS-Provider": "volcengine",
-      },
-    });
+  const cacheKey = `${accent}::${voice}::${dialogueMode ? "d" : "s"}::${text}`;
+  const cached = getCachedAudio(cacheKey);
+  if (cached) {
+    return audioResponse(cached.buf, cached.provider);
   }
 
-  // 2. 若已配置 Azure 神经语音密钥，使用录音棚级 96kbps 神经语音（支持对话风格与男女双角色）
-  const azureBuf = await fetchAzureNeuralTTS(text, accent, voice, dialogueMode);
-  if (azureBuf) {
-    return new NextResponse(azureBuf, {
-      status: 200,
-      headers: {
-        "Content-Type": "audio/mpeg",
-        "Cache-Control": "public, max-age=86400",
-        "X-TTS-Provider": "azure-neural",
-      },
-    });
+  const preferred = (process.env.TTS_PROVIDER || "").trim().toLowerCase();
+
+  const tryChain: Array<{ name: string; run: () => Promise<ArrayBuffer | null> }> = [
+    { name: "elevenlabs", run: () => fetchElevenLabsTTS(text, accent, voice) },
+    { name: "openai-tts", run: () => fetchOpenAITTS(text, accent, voice) },
+    { name: "azure-neural", run: () => fetchAzureNeuralTTS(text, accent, voice, dialogueMode) },
+    { name: "volcengine", run: () => fetchVolcengineTTS(text, accent, voice) },
+    { name: "edge-neural", run: () => fetchEdgeNeuralTTS(text, accent, voice, dialogueMode) },
+    { name: "tencent-tts", run: () => fetchTencentTTS(text, voice, dialogueMode) },
+  ];
+
+  // 若用户通过 TTS_PROVIDER 指定了首选引擎（例如 tencent / edge / openai / azure / elevenlabs / volcengine），置顶优先尝试
+  if (preferred) {
+    const idx = tryChain.findIndex((p) => p.name.startsWith(preferred));
+    if (idx > 0) {
+      const [picked] = tryChain.splice(idx, 1);
+      tryChain.unshift(picked);
+    }
   }
 
-  // 3. 若已配置腾讯云密钥且已开通语音合成，使用腾讯云精品英文男女声（WeRose / WeJack）
-  const tencentBuf = await fetchTencentTTS(text, voice, dialogueMode);
-  if (tencentBuf) {
-    return new NextResponse(tencentBuf, {
-      status: 200,
-      headers: {
-        "Content-Type": "audio/mpeg",
-        "Cache-Control": "public, max-age=86400",
-        "X-TTS-Provider": "tencent-tts",
-      },
-    });
+  for (const provider of tryChain) {
+    const buf = await provider.run();
+    if (buf) {
+      setCachedAudio(cacheKey, buf, provider.name);
+      return audioResponse(buf, provider.name);
+    }
   }
 
-  // 4. 兜底：有道语音 / 百度语音（句子与对话模式统一走句子合成，避免词典单字串音）
+  // 最终兜底：有道语音 / 百度语音（仅当所有神经语音通道均不可用时触发）
   const isSentence = mode === "sentence" || dialogueMode || text.includes(" ") || /[.!?]/.test(text);
   const ttsText = isSentence ? `, ${text}` : text;
   const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(ttsText)}&type=${
@@ -326,22 +515,14 @@ export async function GET(req: Request) {
     accent === "en-GB" ? "uk" : "en"
   }&text=${encodeURIComponent(ttsText)}&spd=5&source=web`;
 
-  const orderedSources: Array<{ url: string; headers: Record<string, string> }> = [
-    { url: youdaoUrl, headers: {} },
+  for (const src of [
+    { url: youdaoUrl, headers: {} as Record<string, string> },
     { url: baiduUrl, headers: { Referer: "https://fanyi.baidu.com/" } },
-  ];
-
-  for (const src of orderedSources) {
+  ]) {
     const buf = await fetchAudioBuffer(src.url, src.headers);
     if (buf) {
-      return new NextResponse(buf, {
-        status: 200,
-        headers: {
-          "Content-Type": "audio/mpeg",
-          "Cache-Control": "public, max-age=86400",
-          "X-TTS-Provider": "fallback-dict",
-        },
-      });
+      setCachedAudio(cacheKey, buf, "fallback-dict");
+      return audioResponse(buf, "fallback-dict");
     }
   }
 

@@ -182,7 +182,8 @@ export default function SpeakingPage() {
   const trackStage: LearningStage = track === "ielts" ? "ielts" : "zhongkao";
   const [cueMasteredIds, setCueMasteredIds] = useState<string[]>([]);
   const [shadowMasteredIds, setShadowMasteredIds] = useState<string[]>([]);
-  const [onlyUnmasteredCue, setOnlyUnmasteredCue] = useState(false);
+  // 默认隐藏已完成题卡，避免手动选题后重复刷到已做题目
+  const [onlyUnmasteredCue, setOnlyUnmasteredCue] = useState(true);
   const masterySyncSeqRef = useRef(0);
 
   useEffect(() => {
@@ -870,6 +871,12 @@ export default function SpeakingPage() {
     if (chosen) selectCueCard(chosen.id);
   };
 
+  const pickNextUnmasteredCueCard = () => {
+    const masteredSet = new Set(cueMasteredIds);
+    const next = trackCueCards.find((c) => c.id !== currentCue.id && !masteredSet.has(c.id));
+    if (next) selectCueCard(next.id);
+  };
+
   const submitPart2Speech = async () => {
     const content = part2Transcript.trim();
     if (!content || part2Submitting) return;
@@ -1106,6 +1113,22 @@ export default function SpeakingPage() {
     () => (onlyUnmasteredCue ? trackCueCards.filter((c) => !cueMasteredSet.has(c.id)) : trackCueCards),
     [onlyUnmasteredCue, trackCueCards, cueMasteredSet]
   );
+
+  // 空闲状态下打开题卡时，若当前默认题卡已练过且开启了隐藏已练，则自动定位到第一道未练题卡
+  useEffect(() => {
+    if (
+      onlyUnmasteredCue &&
+      cuePhase === "idle" &&
+      !part2Transcript.trim() &&
+      !part2Feedback &&
+      visibleCueCards.length > 0 &&
+      cueMasteredSet.has(currentCue.id)
+    ) {
+      const next = visibleCueCards[0];
+      setCueCardId(next.id);
+      setPrepLeft(next.prepSeconds);
+    }
+  }, [onlyUnmasteredCue, cuePhase, part2Transcript, part2Feedback, visibleCueCards, cueMasteredSet, currentCue.id]);
 
   const shadowMasteredSet = useMemo(() => new Set(shadowMasteredIds), [shadowMasteredIds]);
   const allTrackShadowSentences = useMemo(
@@ -1760,14 +1783,18 @@ export default function SpeakingPage() {
                   {user?.id ? (isEn ? "Cloud Synced" : "账号云端已同步") : isEn ? "Saved Locally" : "本地保存"}
                 </span>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-gray-600">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-gray-700">
                 <input
                   type="checkbox"
                   checked={onlyUnmasteredCue}
                   onChange={(e) => setOnlyUnmasteredCue(e.target.checked)}
                   className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
                 />
-                <span>{isEn ? "Unpracticed only" : "只看未练题目"}</span>
+                <span>
+                  {isEn
+                    ? `Hide completed (${filteredCueDoneCount})` 
+                    : `隐藏已练题目（已隐藏 ${filteredCueDoneCount} 题）`}
+                </span>
               </label>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-gray-200">
@@ -1790,10 +1817,18 @@ export default function SpeakingPage() {
                 <h2 className="text-xs font-semibold text-gray-700">
                   {track === "pep9"
                     ? isEn
-                      ? `Junior Cue Cards (${visibleCueCards.length})`
+                      ? onlyUnmasteredCue
+                        ? `Pending Cue Cards (${visibleCueCards.length}/${trackCueCards.length})`
+                        : `Junior Cue Cards (${visibleCueCards.length})`
+                      : onlyUnmasteredCue
+                      ? `初中待练题卡（剩余 ${visibleCueCards.length} / ${trackCueCards.length} 题）`
                       : `初中题卡库（共 ${visibleCueCards.length} 题）`
                     : isEn
-                    ? `IELTS Cue Cards (${visibleCueCards.length})`
+                    ? onlyUnmasteredCue
+                      ? `Pending IELTS Cards (${visibleCueCards.length}/${trackCueCards.length})`
+                      : `IELTS Cue Cards (${visibleCueCards.length})`
+                    : onlyUnmasteredCue
+                    ? `雅思待练题卡（剩余 ${visibleCueCards.length} / ${trackCueCards.length} 题）`
                     : `雅思 Part 2 题卡（共 ${visibleCueCards.length} 题）`}
                 </h2>
                 <button
@@ -1885,9 +1920,32 @@ export default function SpeakingPage() {
             <div className="space-y-4">
               <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
-                    {currentCue.unitBadge}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
+                      {currentCue.unitBadge}
+                    </span>
+                    {cueMasteredSet.has(currentCue.id) && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {isEn
+                          ? onlyUnmasteredCue
+                            ? "Completed · Removed from pending list"
+                            : "Completed"
+                          : onlyUnmasteredCue
+                          ? "已完成 · 已自动移出左侧待练列表"
+                          : "已完成"}
+                      </span>
+                    )}
+                    {cueMasteredSet.has(currentCue.id) && visibleCueCards.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={pickNextUnmasteredCueCard}
+                        className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                      >
+                        {isEn ? "Next unpracticed →" : "下一道未练题 →"}
+                      </button>
+                    )}
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => speak(currentCue.prompt)}

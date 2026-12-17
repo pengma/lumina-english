@@ -432,6 +432,10 @@ export default function ReadingPage() {
     stopArticleReading();
 
     const chunks: Array<{ paraId: string; text: string }> = [];
+    const cleanTitle = passage.title?.trim();
+    if (cleanTitle) {
+      chunks.push({ paraId: "__title__", text: cleanTitle });
+    }
     for (const para of passage.paragraphs) {
       const rawSentences = para.text
         .split(/(?<=[.!?])\s+/)
@@ -482,7 +486,12 @@ export default function ReadingPage() {
         sentenceMode: true,
         onEnd: () => {
           if (!readActiveRef.current) return;
-          const pauseMs = nextItem && nextItem.paraId !== item.paraId ? 260 : 60;
+          const pauseMs =
+            item.paraId === "__title__"
+              ? 400
+              : nextItem && nextItem.paraId !== item.paraId
+              ? 260
+              : 60;
           readTimerRef.current = setTimeout(() => {
             playChunk(idx + 1);
           }, pauseMs);
@@ -1086,7 +1095,11 @@ export default function ReadingPage() {
           </span>
         </div>
 
-        <h1 className="mt-1.5 font-sans text-2xl font-bold tracking-tight leading-snug text-slate-900">
+        <h1
+          className={`mt-1.5 rounded-xl font-sans text-2xl font-bold tracking-tight leading-snug text-slate-900 transition-colors ${
+            activeParaId === "__title__" ? "-mx-3 bg-indigo-50/55 px-3 py-1.5" : ""
+          }`}
+        >
           {passage.title}
         </h1>
         {stage === "xiaoxue" && showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (

@@ -401,6 +401,63 @@ function speakWithBrowserTTS(
   }
 }
 
+const STUDIO_TTS_PROVIDERS = new Set([
+  "edge-neural",
+  "azure-neural",
+  "openai-tts",
+  "elevenlabs",
+  "volcengine",
+]);
+
+function splitIntoTtsChunks(text: string, maxLen = 260): string[] {
+  const clean = text.trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+
+  const sentences = clean
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const chunks: string[] = [];
+  let buf = "";
+
+  const pushLongSentence = (s: string) => {
+    const words = s.split(/\s+/);
+    let line = "";
+    for (const w of words) {
+      if (!line) {
+        line = w;
+      } else if (line.length + 1 + w.length <= maxLen) {
+        line += ` ${w}`;
+      } else {
+        chunks.push(line);
+        line = w;
+      }
+    }
+    if (line) chunks.push(line);
+  };
+
+  for (const s of sentences) {
+    if (s.length > maxLen) {
+      if (buf) {
+        chunks.push(buf);
+        buf = "";
+      }
+      pushLongSentence(s);
+    } else if (!buf) {
+      buf = s;
+    } else if (buf.length + 1 + s.length <= maxLen) {
+      buf += ` ${s}`;
+    } else {
+      chunks.push(buf);
+      buf = s;
+    }
+  }
+  if (buf) chunks.push(buf);
+  return chunks.length > 0 ? chunks : [clean.slice(0, maxLen)];
+}
+
 function buildTtsUrl(
   clean: string,
   accent: EnglishAccent,
@@ -415,7 +472,7 @@ function buildTtsUrl(
     ? "&mode=sentence"
     : "";
   const voiceParam = options?.voice ? `&voice=${options.voice}` : "";
-  const url = `/api/tts?v=5&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}`;
+  const url = `/api/tts?v=6&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}`;
   return { url, cacheKey };
 }
 
@@ -426,9 +483,11 @@ export function prefetchEnglish(
 ) {
   if (typeof window === "undefined") return;
   const clean = text.trim();
-  if (!clean || clean.length > 300) return;
+  if (!clean) return;
+  const firstChunk = splitIntoTtsChunks(clean, 260)[0];
+  if (!firstChunk) return;
 
-  const { url, cacheKey } = buildTtsUrl(clean, accent, options);
+  const { url, cacheKey } = buildTtsUrl(firstChunk, accent, options);
   if (ttsBlobCache.has(cacheKey)) return;
 
   fetch(url)
@@ -437,7 +496,7 @@ export function prefetchEnglish(
       const provider = res.headers.get("X-TTS-Provider") || "";
       const blob = await res.blob();
       if (blob.size < 400 || ttsBlobCache.has(cacheKey)) return;
-      if (ttsBlobCache.size > 160) {
+      if (ttsBlobCache.size > 180) {
         const firstKey = ttsBlobCache.keys().next().value;
         if (firstKey) {
           const oldUrl = ttsBlobCache.get(firstKey);
@@ -478,35 +537,59 @@ export function speakEnglish(
     return;
   }
 
-  if (clean.length <= 300) {
-    const { url, cacheKey } = buildTtsUrl(clean, accent, options);
-    const playBlobUrl = (blobUrl: string) => {
+  // 分句走统一神经语音引擎，避免长句突然掉回浏览器自带人声造成音色割裂
+  const chunks = splitIntoTtsChunks(clean, 260);
+
+  const playChunkAt = (chunkIndex: number) => {
+    if (gen !== playbackGeneration) return;
+    const chunkText = chunks[chunkIndex];
+    if (!chunkText) {
+      options?.onEnd?.();
+      return;
+    }
+
+    // 预取下一句音频，保证连续播放顺滑无停顿
+    if (chunkIndex + 1 < chunks.length) {
+      prefetchEnglish(chunks[chunkIndex + 1], accent, options);
+    }
+
+    const advanceOrFinish = () => {
+      if (gen !== playbackGeneration) return;
+      if (chunkIndex + 1 < chunks.length) {
+        playChunkAt(chunkIndex + 1);
+      } else {
+        options?.onEnd?.();
+      }
+    };
+
+    const { url, cacheKey } = buildTtsUrl(chunkText, accent, options);
+
+    const playBlobUrl = (blobUrl: string, provider: string) => {
       if (gen !== playbackGeneration) return;
       const audio = new Audio(blobUrl);
       audio.playbackRate = options?.rate ?? 1.0;
-      if (options?.dialogueMode || options?.sentenceMode) {
+      // 24kHz 高保真神经人声本身已很清晰，仅对低码率旧引擎（词典/16kHz）启用清晰度 EQ
+      if ((options?.dialogueMode || options?.sentenceMode) && !STUDIO_TTS_PROVIDERS.has(provider)) {
         enhanceAudioClarity(audio);
       }
       activeAudio = audio;
 
       audio.onended = () => {
         if (activeAudio === audio) activeAudio = null;
-        if (gen === playbackGeneration) {
-          options?.onEnd?.();
-        }
+        advanceOrFinish();
       };
 
       audio.onerror = () => {
         if (activeAudio === audio) activeAudio = null;
         if (gen === playbackGeneration) {
-          speakWithBrowserTTS(clean, accent, gen, options);
+          speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
         }
       };
 
       audio.play().catch(() => {
         if (activeAudio === audio) activeAudio = null;
         if (gen === playbackGeneration) {
-          speakWithBrowserTTS(clean, accent, gen, options);
+          speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
         }
       });
     };
@@ -519,16 +602,16 @@ export function speakEnglish(
         cachedProvider === "fallback-dict" &&
         hasHighQualityBrowserDialogueVoice(accent, options.voice)
       ) {
-        speakWithBrowserTTS(clean, accent, gen, options);
+        speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
         return;
       }
-      playBlobUrl(cached);
+      playBlobUrl(cached, cachedProvider);
       return;
     }
 
     const controller = new AbortController();
     activeAbort = controller;
-    const timeout = setTimeout(() => controller.abort(), 6500);
+    const timeout = setTimeout(() => controller.abort(), 8000);
 
     fetch(url, {
       signal: controller.signal,
@@ -544,14 +627,14 @@ export function speakEnglish(
           hasHighQualityBrowserDialogueVoice(accent, options.voice)
         ) {
           if (gen === playbackGeneration) {
-            speakWithBrowserTTS(clean, accent, gen, options);
+            speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
           }
           return;
         }
         const blob = await res.blob();
         if (blob.size < 400) throw new Error("TTS empty audio");
         const blobUrl = URL.createObjectURL(blob);
-        if (ttsBlobCache.size > 160) {
+        if (ttsBlobCache.size > 180) {
           const firstKey = ttsBlobCache.keys().next().value;
           if (firstKey) {
             const oldUrl = ttsBlobCache.get(firstKey);
@@ -562,16 +645,15 @@ export function speakEnglish(
         }
         ttsBlobCache.set(cacheKey, blobUrl);
         if (provider) ttsProviderCache.set(cacheKey, provider);
-        playBlobUrl(blobUrl);
+        playBlobUrl(blobUrl, provider);
       })
       .catch(() => {
         clearTimeout(timeout);
         if (gen === playbackGeneration) {
-          speakWithBrowserTTS(clean, accent, gen, options);
+          speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
         }
       });
-    return;
-  }
+  };
 
-  speakWithBrowserTTS(clean, accent, gen, options);
+  playChunkAt(0);
 }
