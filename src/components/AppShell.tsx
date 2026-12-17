@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -22,10 +22,11 @@ import {
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
 import { getStageMeta, hasChinese, stripChineseAnnotations } from "@/lib/i18n";
-import { speakEnglish } from "@/lib/speech";
+import { speakEnglish, stopSpeaking } from "@/lib/speech";
 import { isAdminUser } from "@/lib/username-auth";
 import { AccountSecurityModal } from "@/components/AccountSecurityModal";
 import { StageOnboardingGate } from "@/components/StageOnboardingGate";
+import { VictoryReportModal } from "@/components/VictoryReportModal";
 import type { LearningStage } from "@/types/learning";
 
 const NAV_ITEMS = [
@@ -92,14 +93,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   const isEn = uiLang === "en";
+  const isAdmin = isAdminUser(user?.username);
 
   useEffect(() => {
     if (!authLoading && !user && pathname !== "/login") {
       router.replace("/login");
     }
   }, [authLoading, user, pathname, router]);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!pendingHref) return;
+    const timer = window.setTimeout(() => setPendingHref(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [pendingHref]);
+
+  // 空闲时预加载所有导航路由，保证点击左侧列表或底部栏即刻响应
+  useEffect(() => {
+    if (authLoading || !user || !stageHydrated || needsStageSelection) return;
+    const targets = NAV_ITEMS.map((item) => item.href);
+    if (isAdmin) targets.push("/admin");
+    const timer = window.setTimeout(() => {
+      targets.forEach((href) => {
+        if (href !== pathname) router.prefetch(href);
+      });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [authLoading, user, stageHydrated, needsStageSelection, isAdmin, pathname, router]);
+
+  const prefetchRoute = useCallback(
+    (href: string) => {
+      if (href !== pathname) router.prefetch(href);
+    },
+    [pathname, router]
+  );
+
+  const handleNavIntent = useCallback(
+    (href: string) => {
+      if (href === pathname) return;
+      stopSpeaking();
+      setPendingHref(href);
+    },
+    [pathname]
+  );
 
   if (pathname === "/login") {
     return <div className="min-h-dvh bg-[#f7f7f8]">{children}</div>;
@@ -165,8 +207,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const doneCount = Object.values(statusMap).filter(Boolean).length;
-  const isAdmin = isAdminUser(user.username);
-  const matchedNav = NAV_ITEMS.find((n) => n.href === pathname);
+  const activePath = pendingHref || pathname;
+  const matchedNav = NAV_ITEMS.find((n) => n.href === activePath);
   const pageTitle =
     pathname === "/admin"
       ? isEn
@@ -204,20 +246,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <nav className="space-y-1">
           {NAV_ITEMS.map(({ href, labelZh, labelEn, icon: Icon }) => {
-            const active = pathname === href;
+            const active = activePath === href;
+            const isPending = pendingHref === href && pathname !== href;
             const isDone = statusMap[href];
             const isStarted = startedMap[href];
             return (
               <Link
                 key={href}
                 href={href}
-                className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
+                prefetch={true}
+                onMouseEnter={() => prefetchRoute(href)}
+                onTouchStart={() => prefetchRoute(href)}
+                onFocus={() => prefetchRoute(href)}
+                onClick={() => handleNavIntent(href)}
+                className={`flex min-h-[40px] items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition active:scale-[0.99] ${
                   active
                     ? "border border-indigo-200/80 bg-white text-indigo-700 shadow-sm"
                     : "text-slate-600 hover:bg-white/70 hover:text-slate-900"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className={`h-4 w-4 shrink-0 ${isPending ? "animate-pulse text-indigo-600" : ""}`} />
                 <span>{isEn ? labelEn : labelZh}</span>
                 {href === "/" ? (
                   <span className="ml-auto rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-600">
@@ -238,13 +286,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {isAdmin && (
             <Link
               href="/admin"
-              className={`mt-2 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
-                pathname === "/admin"
+              prefetch={true}
+              onMouseEnter={() => prefetchRoute("/admin")}
+              onTouchStart={() => prefetchRoute("/admin")}
+              onFocus={() => prefetchRoute("/admin")}
+              onClick={() => handleNavIntent("/admin")}
+              className={`mt-2 flex min-h-[40px] items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition active:scale-[0.99] ${
+                activePath === "/admin"
                   ? "border border-indigo-200 bg-indigo-50 text-indigo-700 shadow-sm"
                   : "text-indigo-600 hover:bg-indigo-50/70"
               }`}
             >
-              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <ShieldCheck
+                className={`h-4 w-4 shrink-0 ${
+                  pendingHref === "/admin" && pathname !== "/admin" ? "animate-pulse" : ""
+                }`}
+              />
               <span>{isEn ? "Admin Console" : "管理后台"}</span>
               <span className="ml-auto rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
                 Admin
@@ -290,7 +347,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main Column */}
-      <div className="flex w-full min-w-0 flex-1 flex-col">
+      <div className="relative flex w-full min-w-0 flex-1 flex-col">
+        {pendingHref && pendingHref !== pathname && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 right-0 left-0 z-40 h-0.5 overflow-hidden bg-indigo-100"
+          >
+            <div className="h-full w-2/3 animate-pulse rounded-r-full bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-600" />
+          </div>
+        )}
         <header className="flex min-h-14 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] backdrop-blur-md sm:gap-2 sm:px-4 md:px-5 lg:px-6">
           <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm md:gap-3 lg:gap-4">
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
@@ -415,14 +480,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           }`}
         >
           {NAV_ITEMS.map(({ href, shortZh, shortEn, icon: Icon }) => {
-            const active = pathname === href;
+            const active = activePath === href;
             const isDone = statusMap[href];
             const isStarted = startedMap[href];
             return (
               <Link
                 key={href}
                 href={href}
-                className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium transition sm:text-[11px] ${
+                prefetch={true}
+                onTouchStart={() => prefetchRoute(href)}
+                onClick={() => handleNavIntent(href)}
+                className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium transition active:scale-95 sm:text-[11px] ${
                   active ? "text-indigo-600" : "text-gray-500 hover:text-gray-900"
                 }`}
               >
@@ -441,8 +509,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {isAdmin && (
             <Link
               href="/admin"
-              className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-semibold transition sm:text-[11px] ${
-                pathname === "/admin" ? "text-indigo-600" : "text-indigo-500 hover:text-indigo-700"
+              prefetch={true}
+              onTouchStart={() => prefetchRoute("/admin")}
+              onClick={() => handleNavIntent("/admin")}
+              className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-semibold transition active:scale-95 sm:text-[11px] ${
+                activePath === "/admin" ? "text-indigo-600" : "text-indigo-500 hover:text-indigo-700"
               }`}
             >
               <ShieldCheck className="h-4 w-4" />
@@ -531,6 +602,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onClose={() => setSecurityOpen(false)}
         onPasswordChanged={clearMustChangePassword}
       />
+
+      <VictoryReportModal />
     </div>
   );
 }

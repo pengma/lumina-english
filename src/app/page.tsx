@@ -2,10 +2,27 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { BookMarked, PenTool, BookOpen, Headphones, MessageSquare, TrendingUp } from "lucide-react";
+import {
+  BookMarked,
+  PenTool,
+  BookOpen,
+  Headphones,
+  MessageSquare,
+  TrendingUp,
+  Flame,
+  ShieldCheck,
+  Trophy,
+  Gift,
+  Heart,
+  Sparkles,
+  X,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
 import { SEED_READING_PASSAGE, SEED_VOCAB } from "@/data/seed";
 import { getStageMeta } from "@/lib/i18n";
+import { getRewardProgress } from "@/lib/motivation";
 import { fetchDashboardSummary } from "@/lib/repository";
 import { getOralGrowthSnapshot, type OralGrowthSnapshot } from "@/lib/oral-metrics";
 import { StudyCalendar } from "@/components/StudyCalendar";
@@ -35,8 +52,24 @@ export default function DashboardPage() {
     listeningStarted,
     speakingStarted,
     streakDays,
+    consecutiveStreak,
+    availableFreezeCards,
+    maxFreezeCards,
+    daysToNextFreezeCard,
+    autoProtectedDate,
+    dismissAutoProtectedNotice,
+    rewardGoal,
+    latestCheer,
+    dismissCheer,
+    setSelfRewardGoal,
+    clearSelfRewardGoal,
+    openVictoryReport,
     heatmap14Days,
   } = useLearning();
+  const [showGoalEditor, setShowGoalEditor] = useState(false);
+  const [goalTitleInput, setGoalTitleInput] = useState("");
+  const [goalDaysInput, setGoalDaysInput] = useState(7);
+  const [showShieldTip, setShowShieldTip] = useState(false);
   const isEn = uiLang === "en";
   const meta = getStageMeta(stage, uiLang);
 
@@ -185,36 +218,299 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      {/* Daily Progress */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-indigo-50/80 via-white to-emerald-50/70 px-4 py-4 shadow-sm sm:mb-7 sm:gap-4 sm:px-6 sm:py-5">
-        <div className="min-w-0 flex-1">
-          <div className="mb-2 flex items-baseline justify-between gap-2">
-            <span className="text-sm font-semibold text-slate-900">
+      {/* Parent Cheer Banner (when unseen encouragement arrives) */}
+      {latestCheer && !latestCheer.seenAt && (
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-rose-200 bg-gradient-to-r from-rose-50 via-amber-50/70 to-white px-4 py-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-600">
+              <Heart className="h-4 w-4 fill-rose-500" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-rose-800">
+                {isEn
+                  ? `Encouragement from ${latestCheer.from}`
+                  : `收到来自 ${latestCheer.from} 的鼓励`}
+              </div>
+              <p className="mt-0.5 break-words text-sm font-medium text-slate-800">{latestCheer.message}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={dismissCheer}
+            className="min-h-[40px] w-full shrink-0 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700 active:scale-[0.98] sm:min-h-0 sm:w-auto sm:py-1.5"
+          >
+            {isEn ? "Got it, Thanks!" : "收下鼓励！"}
+          </button>
+        </div>
+      )}
+
+      {/* Auto Streak Freeze Protection Notice */}
+      {autoProtectedDate && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/85 px-4 py-3 text-xs text-sky-900">
+          <div className="flex items-start gap-2 sm:items-center">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 sm:mt-0" />
+            <span className="leading-relaxed">
               {isEn
-                ? `Daily 5-Skill Completion (${doneCount} / ${tasks.length})`
-                : `今日五维学习完成度（${doneCount} / ${tasks.length}）`}
+                ? `Your Streak Freeze Shield automatically protected ${autoProtectedDate} so your ${consecutiveStreak}-day streak stays alive!`
+                : `昨日（${autoProtectedDate}）未全勤打卡，系统已自动消耗 1 张「断签保护卡」保住你的 ${consecutiveStreak} 天连胜！`}
             </span>
-            <span className="font-mono text-xs font-semibold text-indigo-600">{pct}%</span>
           </div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-slate-200/80">
+          <button
+            type="button"
+            onClick={dismissAutoProtectedNotice}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-sky-600 hover:bg-sky-100"
+            aria-label={isEn ? "Dismiss" : "关闭提示"}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Daily Progress + Streak Freeze Shield + Victory Report CTA */}
+      <div className="mb-4 rounded-2xl border border-indigo-200/70 bg-gradient-to-r from-indigo-50/80 via-white to-emerald-50/70 px-4 py-4 shadow-sm sm:px-6 sm:py-5">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="mb-2 flex items-baseline justify-between gap-2">
+              <span className="text-sm font-semibold text-slate-900">
+                {isEn
+                  ? `Daily 5-Skill Completion (${doneCount} / ${tasks.length})`
+                  : `今日五维学习完成度（${doneCount} / ${tasks.length}）`}
+              </span>
+              <span className="font-mono text-xs font-semibold text-indigo-600">{pct}%</span>
+            </div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-slate-200/80">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-600 via-violet-500 to-emerald-500 transition-all duration-300"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-indigo-600 via-violet-500 to-emerald-500 transition-all duration-300"
-              style={{ width: `${pct}%` }}
-            />
+              title={isEn ? `Total full days: ${streakDays}` : `历史累计全勤 ${streakDays} 天`}
+              className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-200/80 bg-white/90 px-3 py-1.5 text-xs text-slate-600 sm:px-3.5 sm:py-2"
+            >
+              <Flame className="h-3.5 w-3.5 text-amber-500" />
+              {isEn ? (
+                <>
+                  Streak <strong className="text-slate-900">{consecutiveStreak}d</strong>
+                </>
+              ) : (
+                <>
+                  连胜 <strong className="text-slate-900">{consecutiveStreak} 天</strong>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowShieldTip((v) => !v)}
+              aria-expanded={showShieldTip}
+              className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-200/80 bg-sky-50/85 px-3 py-1.5 text-xs text-sky-800 transition hover:bg-sky-100/80 active:scale-[0.98] sm:px-3.5 sm:py-2"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-sky-600" />
+              <span>
+                {isEn ? `Shield ×${availableFreezeCards}` : `保签卡 ×${availableFreezeCards}`}
+              </span>
+              {availableFreezeCards < maxFreezeCards && (
+                <span className="hidden text-[10px] text-sky-600 sm:inline">
+                  {isEn ? `(${daysToNextFreezeCard}d to +1)` : `(差${daysToNextFreezeCard}天+1)`}
+                </span>
+              )}
+            </button>
+            {doneCount === tasks.length && (
+              <button
+                type="button"
+                onClick={openVictoryReport}
+                className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-amber-500/25 transition hover:from-amber-600 hover:to-orange-600 active:scale-[0.98] sm:py-2"
+              >
+                <Trophy className="h-3.5 w-3.5" />
+                {isEn ? "Victory Report" : "查看今日战报"}
+              </button>
+            )}
           </div>
         </div>
-        <div className="whitespace-nowrap rounded-xl border border-slate-200/70 bg-white/80 px-3 py-1.5 text-xs text-slate-500 sm:px-3.5 sm:py-2">
-          {isEn ? (
-            <>
-              Streak <strong className="text-slate-900">{streakDays} days</strong>
-            </>
-          ) : (
-            <>
-              连续打卡 <strong className="text-slate-900">{streakDays} 天</strong>
-            </>
-          )}
-        </div>
+        {showShieldTip && (
+          <div className="mt-3 flex items-start justify-between gap-2 rounded-xl border border-sky-200/80 bg-sky-50/90 px-3 py-2 text-xs leading-relaxed text-sky-900">
+            <span>
+              {availableFreezeCards >= maxFreezeCards
+                ? isEn
+                  ? `Max ${maxFreezeCards} Streak Freeze Shields held. If you miss a day, 1 shield auto-activates to keep your streak alive.`
+                  : `已持有上限 ${maxFreezeCards} 张断签保护卡；若某天漏签，次日将自动消耗 1 张为你保住连胜。`
+                : isEn
+                ? `Complete ${daysToNextFreezeCard} more full day(s) to earn +1 Streak Freeze Shield (max ${maxFreezeCards}). Auto-protects a missed day.`
+                : `再完成 ${daysToNextFreezeCard} 天全勤即可再获 1 张断签保护卡（最多持有 ${maxFreezeCards} 张），漏签时自动生效保住连胜。`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowShieldTip(false)}
+              className="shrink-0 text-[11px] font-medium text-sky-600 hover:text-sky-800"
+            >
+              {isEn ? "Close" : "收起"}
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* Parent-Child / Milestone Reward Progress Bar */}
+      {(() => {
+        const rewardProg = getRewardProgress(rewardGoal, streakDays);
+        return (
+          <div className="mb-6 rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:mb-7 sm:px-5">
+            {rewardGoal && rewardProg ? (
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-600">
+                      <Gift className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-xs font-semibold text-slate-900 sm:text-sm">
+                          {rewardGoal.title}
+                        </span>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                          {rewardGoal.setBy === "parent"
+                            ? isEn
+                              ? "Parent Agreement"
+                              : "亲子奖励约定"
+                            : isEn
+                            ? "Personal Milestone"
+                            : "自我奖励目标"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {rewardProg.achieved ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                        <Sparkles className="h-3 w-3" />
+                        {rewardGoal.claimedAt
+                          ? isEn
+                            ? "Claimed"
+                            : "已兑现"
+                          : isEn
+                          ? "Unlocked! Claim Reward"
+                          : "已达成！快去兑现奖励"}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-500">
+                        {isEn
+                          ? `${rewardProg.completed}/${rewardProg.targetDays} full days (${rewardProg.remaining} left)`
+                          : `已全勤 ${rewardProg.completed}/${rewardProg.targetDays} 天（还差 ${rewardProg.remaining} 天）`}
+                      </span>
+                    )}
+                    {rewardGoal.setBy === "self" && (
+                      <button
+                        type="button"
+                        onClick={clearSelfRewardGoal}
+                        className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                        title={isEn ? "Remove milestone" : "删除自定义目标"}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      rewardProg.achieved
+                        ? "bg-gradient-to-r from-emerald-500 to-teal-500"
+                        : "bg-gradient-to-r from-rose-500 via-amber-500 to-indigo-500"
+                    }`}
+                    style={{ width: `${rewardProg.pct}%` }}
+                  />
+                </div>
+              </div>
+            ) : showGoalEditor ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!goalTitleInput.trim()) return;
+                  setSelfRewardGoal(goalTitleInput.trim(), goalDaysInput);
+                  setGoalTitleInput("");
+                  setShowGoalEditor(false);
+                }}
+                className="space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                    <Gift className="h-4 w-4 text-rose-500" />
+                    {isEn ? "Set a Check-in Reward Milestone" : "设定打卡奖励小目标"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowGoalEditor(false)}
+                    className="text-xs text-slate-400 hover:text-slate-600"
+                  >
+                    {isEn ? "Cancel" : "取消"}
+                  </button>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={goalTitleInput}
+                    onChange={(e) => setGoalTitleInput(e.target.value)}
+                    maxLength={80}
+                    placeholder={
+                      stage === "xiaoxue" || stage === "zhongkao"
+                        ? isEn
+                          ? "e.g. Weekend movie night or a new book"
+                          : "例如：周末看一场电影 / 挑一本喜欢的书"
+                        : isEn
+                        ? "e.g. Treat myself to a nice meal or new headphones"
+                        : "例如：打卡达标奖励自己一顿大餐 / 买心仪好物"
+                    }
+                    className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-indigo-500"
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[3, 5, 7, 14].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setGoalDaysInput(d)}
+                        className={`min-h-[40px] rounded-xl border px-3 text-xs font-semibold transition active:scale-95 ${
+                          goalDaysInput === d
+                            ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        {isEn ? `${d}d` : `${d}天`}
+                      </button>
+                    ))}
+                    <button
+                      type="submit"
+                      disabled={!goalTitleInput.trim()}
+                      className="min-h-[40px] flex-1 shrink-0 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 active:scale-[0.98] disabled:opacity-40 sm:flex-none"
+                    >
+                      {isEn ? "Save" : "保存"}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-slate-600">
+                  <Gift className="h-4 w-4 shrink-0 text-rose-500" />
+                  <span>
+                    {isEn
+                      ? "Set a milestone reward (or ask your parent to set one in Admin) to stay motivated every day!"
+                      : "还没有打卡奖励约定？设一个满 7 天的小奖励（家长也可在管理后台统一设定），每天打卡更有动力！"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowGoalEditor(true)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {isEn ? "Set Reward Goal" : "设定奖励目标"}
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Tasks */}
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-1.5">

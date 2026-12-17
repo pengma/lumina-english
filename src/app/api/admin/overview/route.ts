@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { ADMIN_USERNAME, isAdminUser, usernameToInternalEmail } from "@/lib/username-auth";
+import { sanitizeMotivationMetadata } from "@/lib/motivation";
 
 function getTodayDateString(): string {
   const now = new Date();
@@ -68,7 +69,7 @@ export async function GET(req: Request) {
     email?: string;
     created_at: string;
     last_sign_in_at?: string | null;
-    user_metadata?: { username?: string };
+    user_metadata?: { username?: string; lumina_motivation?: unknown };
   }[] = [];
 
   let page = 1;
@@ -94,24 +95,28 @@ export async function GET(req: Request) {
     profileMap.set(p.id, p);
   }
 
-  const users = allAuthUsers
+  const usersBase = allAuthUsers
     .map((u) => {
       const p = profileMap.get(u.id);
       const username =
         u.user_metadata?.username ||
         p?.display_name ||
         (u.email ? u.email.split("@")[0] : "未命名用户");
+      const motivation = sanitizeMotivationMetadata(u.user_metadata?.lumina_motivation);
       return {
         id: u.id,
         username,
         createdAt: u.created_at || p?.created_at || "",
         lastSignInAt: u.last_sign_in_at ?? null,
+        rewardGoal: motivation.rewardGoal ?? null,
+        latestCheer: motivation.latestCheer ?? null,
+        frozenDatesCount: motivation.frozenDates?.length ?? 0,
       };
     })
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const userMap = new Map<string, string>();
-  for (const u of users) {
+  for (const u of usersBase) {
     userMap.set(u.id, u.username);
   }
 
@@ -190,6 +195,20 @@ export async function GET(req: Request) {
       };
     })
     .sort((a, b) => b.date.localeCompare(a.date));
+
+  const fullDaysByUser = new Map<string, number>();
+  for (const day of dailyCheckIns) {
+    for (const u of day.users) {
+      if (u.isFull) {
+        fullDaysByUser.set(u.userId, (fullDaysByUser.get(u.userId) ?? 0) + 1);
+      }
+    }
+  }
+
+  const users = usersBase.map((u) => ({
+    ...u,
+    totalFullDays: fullDaysByUser.get(u.id) ?? 0,
+  }));
 
   const today = getTodayDateString();
   const todaySummary = dailyCheckIns.find((d) => d.date === today);

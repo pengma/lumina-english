@@ -494,6 +494,7 @@ export interface UserStudyStats {
   today: DailyProgressState;
   streakDays: number;
   heatmap14Days: HeatmapDay[];
+  recentFullDates: string[];
 }
 
 function getLocalDateString(date = new Date()): string {
@@ -558,12 +559,16 @@ export async function fetchUserStudyStats(userId: string): Promise<UserStudyStat
     // 中途未登录或未全部学完的日子不累计、也不清零
     const streakDays = !fullDaysRes.error && typeof fullDaysRes.count === "number" ? fullDaysRes.count : 0;
 
+    const recentFullDates = logsRes.data
+      .filter((row) => (row.completed_count ?? 0) >= 5 && typeof row.study_date === "string")
+      .map((row) => row.study_date);
+
     const heatmap14Days = buildEmptyHeatmap14Days().map((d) => ({
       date: d.date,
       count: byDate.get(d.date)?.completed_count ?? 0,
     }));
 
-    return { today, streakDays, heatmap14Days };
+    return { today, streakDays, heatmap14Days, recentFullDates };
   } catch {
     return null;
   }

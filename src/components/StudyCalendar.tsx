@@ -27,8 +27,9 @@ function formatYmd(year: number, monthZero: number, day: number): string {
 }
 
 export function StudyCalendar() {
-  const { user, uiLang, vocabDone, grammarDone, readingDone, listeningDone, speakingDone } =
+  const { user, uiLang, vocabDone, grammarDone, readingDone, listeningDone, speakingDone, frozenDates } =
     useLearning();
+  const frozenSet = useMemo(() => new Set(frozenDates), [frozenDates]);
   const isEn = uiLang === "en";
   const now = useMemo(() => new Date(), []);
   const todayStr = formatYmd(now.getFullYear(), now.getMonth(), now.getDate());
@@ -36,6 +37,7 @@ export function StudyCalendar() {
   const [viewYear, setViewYear] = useState(now.getFullYear());
   const [viewMonth, setViewMonth] = useState(now.getMonth());
   const [monthLogs, setMonthLogs] = useState<Record<string, number>>({});
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const liveTodayCount = [vocabDone, grammarDone, readingDone, listeningDone, speakingDone].filter(
     Boolean
@@ -170,46 +172,98 @@ export function StudyCalendar() {
           const isFuture = cell.dateStr > todayStr;
           const isFull = count >= 5;
           const isChecked = count > 0;
+          const isFrozen = !isFull && frozenSet.has(cell.dateStr);
 
           let boxStyle = "border-gray-100 bg-gray-50/70 text-gray-400";
           if (isFuture) {
             boxStyle = "border-transparent bg-white text-gray-300";
           } else if (isFull) {
             boxStyle = "border-emerald-200 bg-emerald-50 text-emerald-700 font-semibold";
+          } else if (isFrozen) {
+            boxStyle = "border-sky-200 bg-sky-50 text-sky-700 font-semibold";
           } else if (isChecked) {
             boxStyle = "border-indigo-200 bg-indigo-50 text-indigo-700 font-semibold";
           }
 
+          const isSelected = selectedDate === cell.dateStr;
+          const statusText = isFuture
+            ? cell.dateStr
+            : isFull
+            ? isEn
+              ? `${cell.dateStr}: Full check-in (5/5)`
+              : `${cell.dateStr}：全勤打卡（完成 5/5 项）`
+            : isFrozen
+            ? isEn
+              ? `${cell.dateStr}: Protected by Streak Freeze Shield`
+              : `${cell.dateStr}：断签保护卡守护（连胜未中断）`
+            : isChecked
+            ? isEn
+              ? `${cell.dateStr}: Completed ${count}/5 modules`
+              : `${cell.dateStr}：已打卡（完成 ${count}/5 项）`
+            : isEn
+            ? `${cell.dateStr}: Not checked in`
+            : `${cell.dateStr}：未打卡`;
+
           return (
-            <div
+            <button
               key={cell.dateStr}
-              title={
-                isFuture
-                  ? `${cell.dateStr}`
-                  : isChecked
-                  ? isEn
-                    ? `${cell.dateStr}: Completed ${count}/5 modules`
-                    : `${cell.dateStr}：已打卡（完成 ${count}/5 项）`
-                  : isEn
-                  ? `${cell.dateStr}: Not checked in`
-                  : `${cell.dateStr}：未打卡`
-              }
-              className={`flex h-10 flex-col items-center justify-center rounded-lg border text-xs transition ${boxStyle} ${
-                isToday ? "ring-2 ring-indigo-600 ring-offset-1" : ""
+              type="button"
+              disabled={isFuture}
+              onClick={() => setSelectedDate((prev) => (prev === cell.dateStr ? null : cell.dateStr || null))}
+              title={statusText}
+              aria-label={statusText}
+              className={`flex min-h-[42px] flex-col items-center justify-center rounded-lg border text-xs transition active:scale-95 disabled:cursor-default disabled:active:scale-100 ${boxStyle} ${
+                isToday ? "ring-2 ring-indigo-600 ring-offset-1" : isSelected ? "ring-2 ring-slate-400" : ""
               }`}
             >
               <span className="leading-none">{cell.day}</span>
               {!isFuture && (
                 <span
                   className={`mt-1 h-1 w-1 rounded-full ${
-                    isFull ? "bg-emerald-500" : isChecked ? "bg-indigo-500" : "bg-gray-300"
+                    isFull ? "bg-emerald-500" : isFrozen ? "bg-sky-500" : isChecked ? "bg-indigo-500" : "bg-gray-300"
                   }`}
                 />
               )}
-            </div>
+            </button>
           );
         })}
       </div>
+
+      {/* 手机/平板触控点击日期查看详情条 */}
+      {selectedDate && (() => {
+        const count = mergedLogs[selectedDate] ?? 0;
+        const isFull = count >= 5;
+        const isFrozen = !isFull && frozenSet.has(selectedDate);
+        const isChecked = count > 0;
+        return (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            <span>
+              {isFull
+                ? isEn
+                  ? `${selectedDate} · Full check-in (5/5)`
+                  : `${selectedDate} · 全勤打卡（完成 5/5 项）`
+                : isFrozen
+                ? isEn
+                  ? `${selectedDate} · Protected by Streak Freeze Shield`
+                  : `${selectedDate} · 断签保护卡守护（连胜未中断）`
+                : isChecked
+                ? isEn
+                  ? `${selectedDate} · Completed ${count}/5 modules`
+                  : `${selectedDate} · 已打卡（完成 ${count}/5 项）`
+                : isEn
+                ? `${selectedDate} · Not checked in`
+                : `${selectedDate} · 未打卡`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedDate(null)}
+              className="shrink-0 text-[11px] font-medium text-slate-400 hover:text-slate-600"
+            >
+              {isEn ? "Close" : "收起"}
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Legend */}
       <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-gray-100 pt-3 text-[11px] text-gray-500">
@@ -220,6 +274,10 @@ export function StudyCalendar() {
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded border border-emerald-200 bg-emerald-50" />
           {isEn ? "Full (5/5)" : "全勤 (5/5)"}
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded border border-sky-200 bg-sky-50" />
+          {isEn ? "Shielded" : "保签日"}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded border border-gray-200 bg-gray-50" />

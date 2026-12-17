@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { LearningStage, SavedWord } from "@/types/learning";
 import { INITIAL_SAVED_WORDS } from "@/data/seed";
 import { createClient } from "@/lib/supabase/client";
@@ -12,6 +12,14 @@ import {
 } from "@/lib/xiaoxue-grade";
 import { normalizeUiLanguage, type UiLanguage } from "@/lib/i18n";
 import { getMasteredIds } from "@/lib/mastery";
+import {
+  evaluateStreakAndFreeze,
+  MAX_FREEZE_CARDS,
+  sanitizeMotivationMetadata,
+  type MotivationMetadata,
+  type ParentCheer,
+  type ParentRewardGoal,
+} from "@/lib/motivation";
 import {
   buildEmptyHeatmap14Days,
   deleteUserSavedWord,
@@ -82,6 +90,21 @@ interface LearningContextValue {
   speakingStarted: boolean;
   setSpeakingStarted: () => void;
   streakDays: number;
+  consecutiveStreak: number;
+  availableFreezeCards: number;
+  maxFreezeCards: number;
+  daysToNextFreezeCard: number;
+  frozenDates: string[];
+  autoProtectedDate: string | null;
+  dismissAutoProtectedNotice: () => void;
+  rewardGoal: ParentRewardGoal | null;
+  latestCheer: ParentCheer | null;
+  dismissCheer: () => void;
+  setSelfRewardGoal: (title: string, targetDays: number) => void;
+  clearSelfRewardGoal: () => void;
+  victoryReportOpen: boolean;
+  openVictoryReport: () => void;
+  closeVictoryReport: () => void;
   heatmap14Days: HeatmapDay[];
 }
 
@@ -92,6 +115,7 @@ const LOCAL_STAGE_KEY = "lumina_stage_v1";
 const LOCAL_STAGE_CONFIRMED_KEY = "lumina_stage_confirmed_v1";
 const LOCAL_GRAMMAR_CAT_KEY = "lumina_grammar_cat_v1";
 const LOCAL_UI_LANG_KEY = "lumina_ui_lang_v1";
+const LOCAL_MOTIVATION_KEY = "lumina_motivation_v1";
 const LearningContext = createContext<LearningContextValue | null>(null);
 
 const EMPTY_TODAY: DailyProgressState = {
@@ -185,6 +209,11 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const lastPushedStartedKeyRef = useRef<string>("");
   const lastVisibilitySyncRef = useRef<number>(0);
   const [streakDays, setStreakDays] = useState(0);
+  const [recentFullDates, setRecentFullDates] = useState<string[]>([]);
+  const [motivationMeta, setMotivationMeta] = useState<MotivationMetadata>({});
+  const motivationMetaRef = useRef<MotivationMetadata>({});
+  const [dismissedAutoProtectDate, setDismissedAutoProtectDate] = useState<string | null>(null);
+  const [victoryReportOpen, setVictoryReportOpen] = useState(false);
   const [heatmap14Days, setHeatmap14Days] = useState<HeatmapDay[]>(() => buildEmptyHeatmap14Days());
 
   useEffect(() => {
@@ -254,6 +283,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           xiaoxue_scope_grade?: unknown;
           grammar_category_by_stage?: unknown;
           daily_started_state?: unknown;
+          lumina_motivation?: unknown;
         };
       } | null
     ) => {
@@ -328,6 +358,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           todayProgressRef.current = remoteStats.today;
           setTodayProgress(remoteStats.today);
           setStreakDays(remoteStats.streakDays);
+          setRecentFullDates(remoteStats.recentFullDates);
           setHeatmap14Days(remoteStats.heatmap14Days);
         }
         if (active) {
@@ -346,6 +377,14 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         }
         if (active && u.user_metadata) {
           const meta = u.user_metadata;
+          const parsedMotivation = sanitizeMotivationMetadata(meta.lumina_motivation);
+          motivationMetaRef.current = parsedMotivation;
+          setMotivationMeta(parsedMotivation);
+          try {
+            localStorage.setItem(`${LOCAL_MOTIVATION_KEY}_${u.id}`, JSON.stringify(parsedMotivation));
+          } catch {
+            // ignore
+          }
           if (meta.ui_lang !== undefined && manualUiLangChangeUserRef.current !== u.id) {
             const nextLang = normalizeUiLanguage(meta.ui_lang, "zh");
             setUiLangState(nextLang);
@@ -433,10 +472,21 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
             todayProgressRef.current = remoteStats.today;
             setTodayProgress(remoteStats.today);
             setStreakDays(remoteStats.streakDays);
+            setRecentFullDates(remoteStats.recentFullDates);
             setHeatmap14Days(remoteStats.heatmap14Days);
           }
           const freshUser = authRes.data.user;
           if (freshUser && freshUser.id === uid) {
+            if (freshUser.user_metadata?.lumina_motivation !== undefined) {
+              const freshMot = sanitizeMotivationMetadata(freshUser.user_metadata.lumina_motivation);
+              motivationMetaRef.current = freshMot;
+              setMotivationMeta(freshMot);
+              try {
+                localStorage.setItem(`${LOCAL_MOTIVATION_KEY}_${uid}`, JSON.stringify(freshMot));
+              } catch {
+                // ignore
+              }
+            }
             const todayStr = getTodayKey();
             const ownerKey = `${uid}:${todayStr}`;
             const remoteStarted = parseDatedStartedState(
@@ -513,8 +563,20 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
 
     if (prevCnt < 5 && cnt === 5) {
       setStreakDays((s) => s + 1);
+      setRecentFullDates((prevDates) => (prevDates.includes(todayStr) ? prevDates : [...prevDates, todayStr]));
+      try {
+        const uidTag = currentUser?.id || "guest";
+        const shownKey = `lumina_victory_shown_${uidTag}_${todayStr}`;
+        if (!localStorage.getItem(shownKey)) {
+          localStorage.setItem(shownKey, "1");
+          setVictoryReportOpen(true);
+        }
+      } catch {
+        setVictoryReportOpen(true);
+      }
     } else if (prevCnt === 5 && cnt < 5) {
       setStreakDays((s) => Math.max(0, s - 1));
+      setRecentFullDates((prevDates) => prevDates.filter((d) => d !== todayStr));
     }
 
     if (currentUser) {
@@ -787,6 +849,97 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const activeXiaoxueGrade: XiaoxueGrade | undefined =
     stage === "xiaoxue" && xiaoxueScopeGrade !== "all" ? xiaoxueScopeGrade : undefined;
 
+  const persistMotivation = useCallback((next: MotivationMetadata) => {
+    motivationMetaRef.current = next;
+    setMotivationMeta(next);
+    const uid = userRef.current?.id;
+    try {
+      localStorage.setItem(uid ? `${LOCAL_MOTIVATION_KEY}_${uid}` : LOCAL_MOTIVATION_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    if (uid) {
+      void updateUserAuthPreferences({ lumina_motivation: next });
+    }
+  }, []);
+
+  const streakSummary = useMemo(() => {
+    const todayStr = getTodayKey();
+    const fullSet = new Set(recentFullDates);
+    const todayDoneCount = Object.values(todayProgress).filter(Boolean).length;
+    if (todayDoneCount >= 5) fullSet.add(todayStr);
+    return evaluateStreakAndFreeze({
+      fullDateSet: fullSet,
+      totalFullDays: streakDays,
+      existingFrozenDates: motivationMeta.frozenDates ?? [],
+      todayStr,
+    });
+  }, [recentFullDates, todayProgress, streakDays, motivationMeta.frozenDates]);
+
+  // 如果昨天漏签触发了自动断签保护，自动同步该保护日期到云端与本地
+  useEffect(() => {
+    const protectedDate = streakSummary.autoProtectedDate;
+    if (!protectedDate) return;
+    const existing = motivationMetaRef.current.frozenDates ?? [];
+    if (existing.includes(protectedDate)) return;
+    const nextMeta: MotivationMetadata = {
+      ...motivationMetaRef.current,
+      frozenDates: streakSummary.frozenDates,
+    };
+    persistMotivation(nextMeta);
+  }, [streakSummary.autoProtectedDate, streakSummary.frozenDates, persistMotivation]);
+
+  const dismissAutoProtectedNotice = useCallback(() => {
+    if (streakSummary.autoProtectedDate) {
+      setDismissedAutoProtectDate(streakSummary.autoProtectedDate);
+    }
+  }, [streakSummary.autoProtectedDate]);
+
+  const dismissCheer = useCallback(() => {
+    const cur = motivationMetaRef.current.latestCheer;
+    if (!cur || cur.seenAt) return;
+    persistMotivation({
+      ...motivationMetaRef.current,
+      latestCheer: { ...cur, seenAt: new Date().toISOString() },
+    });
+  }, [persistMotivation]);
+
+  const setSelfRewardGoal = useCallback(
+    (title: string, targetDays: number) => {
+      const clean = title.trim().slice(0, 80);
+      const safeDays = Math.max(1, Math.min(365, Math.round(targetDays)));
+      if (!clean) return;
+      persistMotivation({
+        ...motivationMetaRef.current,
+        rewardGoal: {
+          title: clean,
+          targetDays: safeDays,
+          startTotalFullDays: streakDays,
+          createdAt: new Date().toISOString(),
+          setBy: "self",
+          claimedAt: null,
+        },
+      });
+    },
+    [persistMotivation, streakDays]
+  );
+
+  const clearSelfRewardGoal = useCallback(() => {
+    if (motivationMetaRef.current.rewardGoal?.setBy === "parent") return;
+    persistMotivation({
+      ...motivationMetaRef.current,
+      rewardGoal: null,
+    });
+  }, [persistMotivation]);
+
+  const openVictoryReport = useCallback(() => setVictoryReportOpen(true), []);
+  const closeVictoryReport = useCallback(() => setVictoryReportOpen(false), []);
+
+  const visibleAutoProtectedDate =
+    streakSummary.autoProtectedDate && streakSummary.autoProtectedDate !== dismissedAutoProtectDate
+      ? streakSummary.autoProtectedDate
+      : null;
+
   return (
     <LearningContext.Provider
       value={{
@@ -833,6 +986,21 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         speakingStarted: todayStarted.speaking,
         setSpeakingStarted,
         streakDays,
+        consecutiveStreak: streakSummary.consecutiveStreak,
+        availableFreezeCards: streakSummary.availableFreezeCards,
+        maxFreezeCards: MAX_FREEZE_CARDS,
+        daysToNextFreezeCard: streakSummary.daysToNextCard,
+        frozenDates: streakSummary.frozenDates,
+        autoProtectedDate: visibleAutoProtectedDate,
+        dismissAutoProtectedNotice,
+        rewardGoal: motivationMeta.rewardGoal ?? null,
+        latestCheer: motivationMeta.latestCheer ?? null,
+        dismissCheer,
+        setSelfRewardGoal,
+        clearSelfRewardGoal,
+        victoryReportOpen,
+        openVictoryReport,
+        closeVictoryReport,
         heatmap14Days,
       }}
     >

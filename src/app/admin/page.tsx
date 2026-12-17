@@ -11,9 +11,13 @@ import {
   ShieldCheck,
   KeyRound,
   AlertTriangle,
+  Gift,
+  Heart,
+  X,
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
 import { formatAdminModuleName, localizeApiError } from "@/lib/i18n";
+import { getRewardProgress, type ParentCheer, type ParentRewardGoal } from "@/lib/motivation";
 import { createClient } from "@/lib/supabase/client";
 import { isAdminUser } from "@/lib/username-auth";
 
@@ -22,6 +26,10 @@ interface AdminUserRow {
   username: string;
   createdAt: string;
   lastSignInAt: string | null;
+  totalFullDays?: number;
+  rewardGoal?: ParentRewardGoal | null;
+  latestCheer?: ParentCheer | null;
+  frozenDatesCount?: number;
 }
 
 interface DailyCheckInUser {
@@ -77,6 +85,12 @@ export default function AdminPage() {
   const [confirmTarget, setConfirmTarget] = useState<AdminUserRow | null>(null);
   const [resettingId, setResettingId] = useState<string | null>(null);
   const [resetNotice, setResetNotice] = useState("");
+  const [motivationTarget, setMotivationTarget] = useState<AdminUserRow | null>(null);
+  const [rewardTitle, setRewardTitle] = useState("");
+  const [rewardDays, setRewardDays] = useState(7);
+  const [cheerText, setCheerText] = useState("");
+  const [motivationSaving, setMotivationSaving] = useState(false);
+  const [motivationFeedback, setMotivationFeedback] = useState("");
 
   const allowed = isAdminUser(user?.username);
 
@@ -190,6 +204,81 @@ export default function AdminPage() {
     }
   };
 
+  const openMotivationModal = (u: AdminUserRow) => {
+    setMotivationTarget(u);
+    setRewardTitle(u.rewardGoal?.title || "");
+    setRewardDays(u.rewardGoal?.targetDays || 7);
+    setCheerText("");
+    setMotivationFeedback("");
+  };
+
+  const runMotivationAction = async (
+    action: "set_reward" | "clear_reward" | "claim_reward" | "send_cheer"
+  ) => {
+    if (!motivationTarget) return;
+    setMotivationSaving(true);
+    setMotivationFeedback("");
+    try {
+      const supabase = createClient();
+      const sessionRes = supabase ? await supabase.auth.getSession() : null;
+      const token = sessionRes?.data.session?.access_token;
+      const res = await fetch("/api/admin/motivation", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          userId: motivationTarget.id,
+          action,
+          title: rewardTitle.trim(),
+          targetDays: rewardDays,
+          message: cheerText.trim(),
+          from: user?.username || (isEn ? "Parent" : "家长"),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(localizeApiError(json.error, uiLang, "Action failed, please retry", "操作失败，请重试"));
+      }
+      if (action === "send_cheer") {
+        setCheerText("");
+        setMotivationFeedback(
+          isEn
+            ? `Encouragement sent to ${motivationTarget.username}! They will see it on their dashboard.`
+            : `已向「${motivationTarget.username}」发送鼓励，孩子打开首页即可看到！`
+        );
+      } else if (action === "set_reward") {
+        setMotivationFeedback(
+          isEn
+            ? `Reward milestone saved for ${motivationTarget.username}!`
+            : `已为「${motivationTarget.username}」更新亲子奖励约定！`
+        );
+      } else if (action === "claim_reward") {
+        setMotivationFeedback(isEn ? "Reward marked as claimed!" : "已标记奖励已兑现！");
+      } else {
+        setRewardTitle("");
+        setMotivationFeedback(isEn ? "Reward milestone cleared." : "已清除当前奖励约定。");
+      }
+      await loadOverview();
+      setMotivationTarget((prev) =>
+        prev
+          ? {
+              ...prev,
+              rewardGoal: json.motivation?.rewardGoal ?? null,
+              latestCheer: json.motivation?.latestCheer ?? null,
+            }
+          : null
+      );
+    } catch (err) {
+      setMotivationFeedback(
+        err instanceof Error ? err.message : isEn ? "Action failed" : "操作失败"
+      );
+    } finally {
+      setMotivationSaving(false);
+    }
+  };
+
   const filteredUsers = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
@@ -227,7 +316,7 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-7">
+    <div className="mx-auto max-w-5xl px-3.5 py-5 sm:px-6 sm:py-7">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700">
@@ -494,58 +583,140 @@ export default function AdminPage() {
               {isEn ? "No matching users" : "没有匹配的注册用户"}
             </p>
           ) : (
-            <div className="max-h-[440px] overflow-x-auto overflow-y-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 border-b border-gray-200 bg-white text-[11px] text-gray-500">
-                  <tr>
-                    <th className="py-2 pr-3 font-medium">#</th>
-                    <th className="py-2 pr-3 font-medium">{isEn ? "Username" : "用户名"}</th>
-                    <th className="py-2 pr-3 font-medium">{isEn ? "Created" : "注册时间"}</th>
-                    <th className="py-2 pr-3 font-medium">{isEn ? "Last Sign-in" : "最近登录"}</th>
-                    <th className="py-2 text-right font-medium">{isEn ? "Actions" : "操作"}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {filteredUsers.map((u, idx) => (
-                    <tr key={u.id} className="hover:bg-gray-50/70">
-                      <td className="py-2.5 pr-3 font-mono text-gray-400">{idx + 1}</td>
-                      <td className="py-2.5 pr-3 font-medium text-gray-900">
-                        <span className="inline-flex items-center gap-1.5">
-                          {u.username}
+            <>
+              {/* Mobile Card View for iPhone / Android */}
+              <div className="max-h-[460px] space-y-2.5 overflow-y-auto md:hidden">
+                {filteredUsers.map((u, idx) => {
+                  const rp = getRewardProgress(u.rewardGoal, u.totalFullDays ?? 0);
+                  return (
+                    <div key={u.id} className="rounded-xl border border-gray-200 bg-gray-50/50 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="font-mono text-[11px] text-gray-400">#{idx + 1}</span>
+                          <span className="truncate text-sm font-semibold text-gray-900">{u.username}</span>
                           {isAdminUser(u.username) && (
-                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                            <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
                               {isEn ? "Admin" : "管理员"}
                             </span>
                           )}
+                        </div>
+                        <span className="shrink-0 font-mono text-[10px] text-gray-400">
+                          {formatDateTime(u.lastSignInAt, isEn)}
                         </span>
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-gray-600">
-                        {formatDateTime(u.createdAt, isEn)}
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-gray-400">
-                        {formatDateTime(u.lastSignInAt, isEn)}
-                      </td>
-                      <td className="py-2.5 text-right">
+                      </div>
+                      {u.rewardGoal && rp && (
+                        <div className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] text-rose-700">
+                          <Gift className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{u.rewardGoal.title}</span>
+                          <span className="shrink-0 font-mono font-semibold">({rp.completed}/{rp.targetDays})</span>
+                        </div>
+                      )}
+                      <div className="mt-2.5 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openMotivationModal(u)}
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 active:scale-[0.98]"
+                        >
+                          <Gift className="h-3.5 w-3.5" />
+                          {isEn ? "Reward & Cheer" : "奖励与鼓励"}
+                        </button>
                         <button
                           type="button"
                           disabled={resettingId === u.id}
                           onClick={() => setConfirmTarget(u)}
-                          className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50"
+                          className="min-h-[38px] rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 active:scale-[0.98] disabled:opacity-50"
                         >
                           {resettingId === u.id
                             ? isEn
                               ? "Resetting..."
                               : "重置中..."
                             : isEn
-                            ? "Reset to 888888"
-                            : "重置密码为888888"}
+                            ? "Reset Password"
+                            : "重置为888888"}
                         </button>
-                      </td>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop / iPad Table View */}
+              <div className="hidden max-h-[440px] overflow-x-auto overflow-y-auto md:block">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 border-b border-gray-200 bg-white text-[11px] text-gray-500">
+                    <tr>
+                      <th className="py-2 pr-3 font-medium">#</th>
+                      <th className="py-2 pr-3 font-medium">{isEn ? "Username" : "用户名"}</th>
+                      <th className="py-2 pr-3 font-medium">{isEn ? "Created" : "注册时间"}</th>
+                      <th className="py-2 pr-3 font-medium">{isEn ? "Last Sign-in" : "最近登录"}</th>
+                      <th className="py-2 text-right font-medium">{isEn ? "Actions" : "操作"}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {filteredUsers.map((u, idx) => (
+                      <tr key={u.id} className="hover:bg-gray-50/70">
+                        <td className="py-2.5 pr-3 font-mono text-gray-400">{idx + 1}</td>
+                        <td className="py-2.5 pr-3 font-medium text-gray-900">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="inline-flex items-center gap-1.5">
+                              {u.username}
+                              {isAdminUser(u.username) && (
+                                <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                                  {isEn ? "Admin" : "管理员"}
+                                </span>
+                              )}
+                            </span>
+                            {(() => {
+                              const rp = getRewardProgress(u.rewardGoal, u.totalFullDays ?? 0);
+                              if (!u.rewardGoal || !rp) return null;
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-normal text-rose-600">
+                                  <Gift className="h-3 w-3 shrink-0" />
+                                  <span className="max-w-[160px] truncate">{u.rewardGoal.title}</span>
+                                  <span className="font-mono">({rp.completed}/{rp.targetDays})</span>
+                                </span>
+                              );
+                            })()}
+                          </div>
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[11px] text-gray-600">
+                          {formatDateTime(u.createdAt, isEn)}
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[11px] text-gray-400">
+                          {formatDateTime(u.lastSignInAt, isEn)}
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openMotivationModal(u)}
+                              className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700 transition hover:bg-rose-100"
+                            >
+                              <Gift className="h-3 w-3" />
+                              {isEn ? "Reward & Cheer" : "奖励与鼓励"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={resettingId === u.id}
+                              onClick={() => setConfirmTarget(u)}
+                              className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50"
+                            >
+                              {resettingId === u.id
+                                ? isEn
+                                  ? "Resetting..."
+                                  : "重置中..."
+                                : isEn
+                                ? "Reset to 888888"
+                                : "重置密码为888888"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       </div>
@@ -614,6 +785,170 @@ export default function AdminPage() {
                   : isEn
                   ? "Confirm Reset"
                   : "确认重置"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 亲子奖励约定与一键鼓励弹框 */}
+      {motivationTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-gray-900/40 px-3.5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-[1px] sm:px-4"
+          onClick={() => !motivationSaving && setMotivationTarget(null)}
+        >
+          <div
+            className="max-h-[88dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-gray-200 bg-white p-4 shadow-xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-gray-100 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-rose-50 text-rose-600">
+                  <Gift className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    {isEn
+                      ? `Reward & Cheer · ${motivationTarget.username}`
+                      : `亲子奖励与鼓励 · ${motivationTarget.username}`}
+                  </h3>
+                  <p className="text-[11px] text-gray-400">
+                    {isEn
+                      ? `Total full check-in days: ${motivationTarget.totalFullDays ?? 0}`
+                      : `累计全勤打卡：${motivationTarget.totalFullDays ?? 0} 天`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={motivationSaving}
+                onClick={() => setMotivationTarget(null)}
+                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {motivationFeedback && (
+              <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                {motivationFeedback}
+              </div>
+            )}
+
+            {/* Section 1: Parent-Child Reward Agreement */}
+            <div className="mb-5 space-y-2.5 rounded-xl border border-gray-200 bg-gray-50/60 p-3.5">
+              <div className="text-xs font-semibold text-gray-900">
+                {isEn ? "1. Parent-Child Reward Milestone" : "① 设定亲子奖励约定"}
+              </div>
+              <input
+                type="text"
+                value={rewardTitle}
+                onChange={(e) => setRewardTitle(e.target.value)}
+                maxLength={80}
+                placeholder={
+                  isEn
+                    ? "e.g. Weekend movie night / pick a new book"
+                    : "例如：满 7 天周末看场电影 / 挑一本喜欢的书"
+                }
+                className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm outline-none focus:border-indigo-500"
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-gray-500">
+                  {isEn ? "Target full days:" : "目标全勤天数："}
+                </span>
+                {[3, 5, 7, 14, 30].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setRewardDays(d)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                      rewardDays === d
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                        : "border-gray-200 bg-white text-gray-600 hover:bg-gray-100"
+                    }`}
+                  >
+                    {isEn ? `${d}d` : `${d}天`}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={motivationSaving || !rewardTitle.trim()}
+                  onClick={() => void runMotivationAction("set_reward")}
+                  className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                >
+                  {isEn ? "Save Reward Goal" : "保存奖励约定"}
+                </button>
+                {motivationTarget.rewardGoal && !motivationTarget.rewardGoal.claimedAt && (
+                  <button
+                    type="button"
+                    disabled={motivationSaving}
+                    onClick={() => void runMotivationAction("claim_reward")}
+                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-40"
+                  >
+                    {isEn ? "Mark Claimed" : "标记已兑现"}
+                  </button>
+                )}
+                {motivationTarget.rewardGoal && (
+                  <button
+                    type="button"
+                    disabled={motivationSaving}
+                    onClick={() => void runMotivationAction("clear_reward")}
+                    className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-40"
+                  >
+                    {isEn ? "Clear" : "清除"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Section 2: One-Click Parent Cheer */}
+            <div className="space-y-2.5 rounded-xl border border-rose-200/80 bg-rose-50/40 p-3.5">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-900">
+                <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" />
+                {isEn ? "2. Send Instant Encouragement" : "② 一键发送家长点赞鼓励"}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  isEn
+                    ? [
+                        "Amazing 5/5 check-in today! Keep going!",
+                        "So proud of your English progress this week!",
+                        "Consistency beats perfection — you're doing great!",
+                      ]
+                    : [
+                        "今天五项全通关太棒了，继续加油！",
+                        "英语进步好大，爸妈为你骄傲！",
+                        "每天坚持一点点，你已经很厉害了！",
+                      ]
+                ).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setCheerText(preset)}
+                    className="rounded-full border border-rose-200 bg-white px-2.5 py-1 text-[11px] text-rose-800 hover:bg-rose-50"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                value={cheerText}
+                onChange={(e) => setCheerText(e.target.value)}
+                maxLength={140}
+                placeholder={isEn ? "Write a short encouraging note..." : "输入想对孩子说的鼓励话..."}
+                className="h-10 w-full rounded-lg border border-rose-200 bg-white px-3 text-sm outline-none focus:border-rose-500"
+              />
+              <button
+                type="button"
+                disabled={motivationSaving || !cheerText.trim()}
+                onClick={() => void runMotivationAction("send_cheer")}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-40"
+              >
+                <Heart className="h-3.5 w-3.5" />
+                {isEn ? "Send Encouragement" : "立即发送鼓励"}
               </button>
             </div>
           </div>
