@@ -28,11 +28,14 @@ import {
 import { useLearning } from "@/context/LearningContext";
 import { getStageMeta, hasChinese, stripChineseAnnotations } from "@/lib/i18n";
 import {
+  formatSpeechProvider,
   setPreferLocalVoice,
   speakEnglish,
   stopSpeaking,
   subscribePreferLocalVoice,
   subscribeSpeechLoading,
+  subscribeSpeechProvider,
+  type ActiveSpeechProvider,
 } from "@/lib/speech";
 import { isAdminUser } from "@/lib/username-auth";
 import { AccountSecurityModal } from "@/components/AccountSecurityModal";
@@ -110,17 +113,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [speechLoading, setSpeechLoading] = useState(false);
   const [preferLocalVoice, setPreferLocalVoiceState] = useState(false);
+  const [speechProvider, setSpeechProvider] = useState<ActiveSpeechProvider | null>(null);
   const [voiceModeToast, setVoiceModeToast] = useState<string | null>(null);
 
   const isEn = uiLang === "en";
   const isAdmin = isAdminUser(user?.username);
+  const speechProviderLabel = preferLocalVoice
+    ? isEn
+      ? "Local Voice"
+      : "本机语音"
+    : formatSpeechProvider(speechProvider, isEn);
 
   useEffect(() => {
     const unsubLoad = subscribeSpeechLoading(setSpeechLoading);
     const unsubLocal = subscribePreferLocalVoice(setPreferLocalVoiceState);
+    const unsubProvider = subscribeSpeechProvider(setSpeechProvider);
     return () => {
       unsubLoad();
       unsubLocal();
+      unsubProvider();
     };
   }, []);
 
@@ -493,6 +504,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   : "云端语音"}
               </span>
             </button>
+
+            {speechProviderLabel && (
+              <span
+                title={
+                  isEn
+                    ? `Current voice engine: ${speechProviderLabel}`
+                    : `当前语音来源：${speechProviderLabel}`
+                }
+                className={`inline-flex max-w-[116px] items-center truncate rounded-full border px-2 py-0.5 text-[11px] font-medium sm:max-w-none sm:px-2.5 ${
+                  speechProvider?.provider.startsWith("volcengine")
+                    ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                    : speechProvider?.provider.startsWith("edge-") ||
+                      speechProvider?.provider.startsWith("azure-")
+                    ? "border-sky-200 bg-sky-50 text-sky-700"
+                    : speechProvider?.provider.startsWith("fallback-")
+                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                }`}
+              >
+                <span className="truncate">
+                  {isEn ? `Voice: ${speechProviderLabel}` : `语音：${speechProviderLabel}`}
+                </span>
+              </span>
+            )}
 
             <button
               type="button"

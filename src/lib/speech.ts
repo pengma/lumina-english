@@ -125,6 +125,124 @@ export function subscribeSpeechLoading(listener: (loading: boolean) => void): ()
   };
 }
 
+export interface ActiveSpeechProvider {
+  provider: string;
+  fromCache: boolean;
+}
+
+const SPEECH_PROVIDER_SESSION_KEY = "lumina_last_tts_provider";
+let activeSpeechProvider: ActiveSpeechProvider | null = null;
+const speechProviderListeners = new Set<(info: ActiveSpeechProvider | null) => void>();
+
+function loadInitialSpeechProvider(): ActiveSpeechProvider | null {
+  if (activeSpeechProvider) return activeSpeechProvider;
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(SPEECH_PROVIDER_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveSpeechProvider;
+    if (parsed && typeof parsed.provider === "string" && parsed.provider) {
+      activeSpeechProvider = { provider: parsed.provider, fromCache: Boolean(parsed.fromCache) };
+      return activeSpeechProvider;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function setActiveSpeechProvider(provider: string, fromCache: boolean): void {
+  if (!provider) return;
+  if (
+    activeSpeechProvider &&
+    activeSpeechProvider.provider === provider &&
+    activeSpeechProvider.fromCache === fromCache
+  ) {
+    return;
+  }
+  activeSpeechProvider = { provider, fromCache };
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(SPEECH_PROVIDER_SESSION_KEY, JSON.stringify(activeSpeechProvider));
+    } catch {
+      // ignore
+    }
+  }
+  speechProviderListeners.forEach((listener) => {
+    try {
+      listener(activeSpeechProvider);
+    } catch {
+      // ignore
+    }
+  });
+}
+
+export function getActiveSpeechProvider(): ActiveSpeechProvider | null {
+  return loadInitialSpeechProvider();
+}
+
+export function subscribeSpeechProvider(
+  listener: (info: ActiveSpeechProvider | null) => void
+): () => void {
+  speechProviderListeners.add(listener);
+  listener(loadInitialSpeechProvider());
+  return () => {
+    speechProviderListeners.delete(listener);
+  };
+}
+
+export function formatSpeechProvider(
+  info: ActiveSpeechProvider | null,
+  isEn?: boolean
+): string | null {
+  if (!info || !info.provider) return null;
+  let label: string;
+  switch (info.provider) {
+    case "volcengine-v3":
+      label = isEn ? "Doubao TTS 3.0" : "豆包语音 3.0";
+      break;
+    case "volcengine-v2":
+      label = isEn ? "Doubao TTS 2.0" : "豆包语音 2.0";
+      break;
+    case "volcengine":
+      label = isEn ? "Doubao TTS" : "豆包语音";
+      break;
+    case "edge-neural":
+      label = isEn ? "Microsoft Edge TTS" : "微软 Edge 语音";
+      break;
+    case "azure-neural":
+      label = isEn ? "Microsoft Azure TTS" : "微软 Azure 语音";
+      break;
+    case "openai-tts":
+      label = isEn ? "OpenAI TTS" : "OpenAI 语音";
+      break;
+    case "elevenlabs":
+      label = isEn ? "ElevenLabs TTS" : "ElevenLabs 语音";
+      break;
+    case "tencent-tts":
+      label = isEn ? "Tencent TTS" : "腾讯语音";
+      break;
+    case "fallback-youdao":
+      label = isEn ? "Youdao Dict" : "有道词典";
+      break;
+    case "fallback-baidu":
+      label = isEn ? "Baidu Dict" : "百度词典";
+      break;
+    case "fallback-dict":
+      label = isEn ? "Dictionary Audio" : "词典音色";
+      break;
+    case "browser-local":
+      label = isEn ? "Local Voice" : "本机语音";
+      break;
+    default:
+      label = info.provider;
+  }
+  if (info.fromCache && info.provider !== "browser-local") {
+    return isEn ? `${label} · Cached` : `${label} · 缓存`;
+  }
+  return label;
+}
+
 const LOCAL_TTS_PREF_KEY = "lumina_prefer_local_tts";
 let preferLocalVoiceCache: boolean | null = null;
 const preferLocalListeners = new Set<(enabled: boolean) => void>();
@@ -142,6 +260,9 @@ export function getPreferLocalVoice(): boolean {
 
 export function setPreferLocalVoice(enabled: boolean): void {
   preferLocalVoiceCache = enabled;
+  if (enabled) {
+    setActiveSpeechProvider("browser-local", false);
+  }
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(LOCAL_TTS_PREF_KEY, enabled ? "1" : "0");
@@ -167,7 +288,7 @@ export function subscribePreferLocalVoice(listener: (enabled: boolean) => void):
 }
 
 // IndexedDB 持久化音频缓存：听过或预取过的音频刷新页面不丢失，二次播放 0 流量秒开
-const IDB_NAME = "lumina_tts_cache_v1";
+const IDB_NAME = "lumina_tts_cache_v2";
 const IDB_STORE = "audio";
 const IDB_MAX_ENTRIES = 320;
 const IDB_TTL_STUDIO_MS = 30 * 24 * 60 * 60 * 1000;
@@ -502,6 +623,7 @@ function speakWithBrowserTTS(
   if (typeof window === "undefined" || !("speechSynthesis" in window) || gen !== playbackGeneration) {
     return;
   }
+  setActiveSpeechProvider("browser-local", false);
 
   const synth = window.speechSynthesis;
   const pronounced = text
@@ -624,11 +746,13 @@ function speakWithBrowserTTS(
 }
 
 const STUDIO_TTS_PROVIDERS = new Set([
+  "volcengine-v3",
+  "volcengine-v2",
+  "volcengine",
   "edge-neural",
   "azure-neural",
   "openai-tts",
   "elevenlabs",
-  "volcengine",
 ]);
 
 function splitIntoTtsChunks(text: string, maxLen = 260): string[] {
@@ -694,7 +818,7 @@ function buildTtsUrl(
     ? "&mode=sentence"
     : "";
   const voiceParam = options?.voice ? `&voice=${options.voice}` : "";
-  const url = `/api/tts?v=6&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}`;
+  const url = `/api/tts?v=7&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}`;
   return { url, cacheKey };
 }
 
@@ -793,9 +917,10 @@ export function speakEnglish(
 
     const { url, cacheKey } = buildTtsUrl(chunkText, accent, options);
 
-    const playBlobUrl = (blobUrl: string, provider: string) => {
+    const playBlobUrl = (blobUrl: string, provider: string, fromCache: boolean) => {
       if (gen !== playbackGeneration) return;
       setSpeechLoading(false);
+      if (provider) setActiveSpeechProvider(provider, fromCache);
       const useShared = isIOSLike();
       const audio = useShared ? getSharedAudio() || new Audio(blobUrl) : new Audio(blobUrl);
       if (useShared) {
@@ -831,23 +956,23 @@ export function speakEnglish(
       });
     };
 
-    const playWithFallbackCheck = (blobUrl: string, provider: string) => {
+    const playWithFallbackCheck = (blobUrl: string, provider: string, fromCache: boolean) => {
       if (gen !== playbackGeneration) return;
       if (
         options?.dialogueMode &&
-        provider === "fallback-dict" &&
+        provider.startsWith("fallback-") &&
         hasHighQualityBrowserDialogueVoice(accent, options.voice)
       ) {
         setSpeechLoading(false);
         speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
         return;
       }
-      playBlobUrl(blobUrl, provider);
+      playBlobUrl(blobUrl, provider, fromCache);
     };
 
     const cached = ttsBlobCache.get(cacheKey);
     if (cached) {
-      playWithFallbackCheck(cached, ttsProviderCache.get(cacheKey) || "");
+      playWithFallbackCheck(cached, ttsProviderCache.get(cacheKey) || "", true);
       return;
     }
 
@@ -855,7 +980,7 @@ export function speakEnglish(
       if (gen !== playbackGeneration) return;
       if (persisted) {
         const blobUrl = putMemoryAudioCache(cacheKey, persisted.blob, persisted.provider);
-        playWithFallbackCheck(blobUrl, persisted.provider);
+        playWithFallbackCheck(blobUrl, persisted.provider, true);
         return;
       }
 
@@ -874,7 +999,7 @@ export function speakEnglish(
           // 对话模式下，若服务端回落到低码率词典单音色且设备具备高质量男女对话语音，则优先启用高质量本地双角色人声
           if (
             options?.dialogueMode &&
-            provider === "fallback-dict" &&
+            provider.startsWith("fallback-") &&
             hasHighQualityBrowserDialogueVoice(accent, options.voice)
           ) {
             if (gen === playbackGeneration) {
@@ -887,7 +1012,7 @@ export function speakEnglish(
           if (blob.size < 400) throw new Error("TTS empty audio");
           const blobUrl = putMemoryAudioCache(cacheKey, blob, provider);
           void idbSetAudio(cacheKey, blob, provider);
-          playBlobUrl(blobUrl, provider);
+          playBlobUrl(blobUrl, provider, false);
         })
         .catch(() => {
           clearTimeout(timeout);

@@ -13,9 +13,42 @@ type VoiceRole = "female" | "male";
 const MAX_AUDIO_CACHE = 240;
 const audioCache = new Map<string, { buf: ArrayBuffer; provider: string }>();
 
-// Edge TTS 自动熔断：连续失败或超时达到阈值后暂停尝试 10 分钟，避免受限网络环境每次白等 5.5 秒
+// 豆包语音自动熔断：试用字数用完/鉴权受限时立刻静默冷却 30 分钟，无缝切到下一引擎；偶发波动连续失败 3 次冷却 5 分钟
+const VOLC_QUOTA_COOLDOWN_MS = 30 * 60 * 1000;
+const VOLC_TRANSIENT_FAILURE_THRESHOLD = 3;
+const VOLC_TRANSIENT_COOLDOWN_MS = 5 * 60 * 1000;
+let volcConsecutiveFailures = 0;
+let volcCircuitOpenUntil = 0;
+
+function recordVolcSuccess() {
+  volcConsecutiveFailures = 0;
+  volcCircuitOpenUntil = 0;
+}
+
+function recordVolcFailure(quotaOrAuthExhausted: boolean) {
+  if (quotaOrAuthExhausted) {
+    volcConsecutiveFailures = VOLC_TRANSIENT_FAILURE_THRESHOLD;
+    volcCircuitOpenUntil = Date.now() + VOLC_QUOTA_COOLDOWN_MS;
+    return;
+  }
+  volcConsecutiveFailures += 1;
+  if (volcConsecutiveFailures >= VOLC_TRANSIENT_FAILURE_THRESHOLD) {
+    volcCircuitOpenUntil = Date.now() + VOLC_TRANSIENT_COOLDOWN_MS;
+  }
+}
+
+function isVolcQuotaOrAuthError(status: number, bodyText: string): boolean {
+  if (status === 401 || status === 402 || status === 403 || status === 429) {
+    return true;
+  }
+  return /quota|insufficient|limit|exhausted|balance|overdue|arrears|trial|unauthorized|forbidden|credit/i.test(
+    bodyText
+  );
+}
+
+// Edge TTS 自动熔断：受限网络下连续失败 2 次后暂停尝试 5 分钟，连上 VPN 或恢复网络后可自动重新探测
 const EDGE_TTS_FAILURE_THRESHOLD = 2;
-const EDGE_TTS_COOLDOWN_MS = 10 * 60 * 1000;
+const EDGE_TTS_COOLDOWN_MS = 5 * 60 * 1000;
 let edgeConsecutiveFailures = 0;
 let edgeCircuitOpenUntil = 0;
 
@@ -125,7 +158,7 @@ async function fetchEdgeNeuralTTS(
     })();
 
     const timeoutPromise = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), 5500);
+      timer = setTimeout(() => resolve(null), 3500);
     });
 
     const result = await Promise.race([synthPromise, timeoutPromise]);
@@ -296,15 +329,210 @@ async function fetchAzureNeuralTTS(
   }
 }
 
+function parseVolcengineV3AudioChunks(rawText: string): Buffer | null {
+  const chunks: Buffer[] = [];
+  // 语音合成 3.0 返回 JSONL（{"event":"audio","audio":"<base64>"}），
+  // 语音合成 2.0 返回 JSON 流（{"code":0,"data":"<base64>"}）
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  for (const line of lines) {
+    const cleaned = line.startsWith("data:") ? line.slice(5).trim() : line;
+    if (!cleaned || cleaned === "[DONE]") continue;
+    try {
+      const obj = JSON.parse(cleaned) as {
+        event?: string;
+        audio?: string | null;
+        code?: number;
+        data?: string | null;
+      };
+      if (obj.event === "audio" && typeof obj.audio === "string" && obj.audio.length > 0) {
+        chunks.push(Buffer.from(obj.audio, "base64"));
+      } else if (typeof obj.data === "string" && obj.data.length > 0) {
+        chunks.push(Buffer.from(obj.data, "base64"));
+      }
+    } catch {
+      // Fallback: if multiple JSON objects are concatenated on one line
+      const matches = cleaned.match(/\{[^{}]*"(?:audio|data)"\s*:\s*"[^"]+"[^{}]*\}/g);
+      if (matches) {
+        for (const m of matches) {
+          try {
+            const obj = JSON.parse(m) as { audio?: string; data?: string };
+            const b64 = obj.audio || obj.data;
+            if (typeof b64 === "string" && b64.length > 0) {
+              chunks.push(Buffer.from(b64, "base64"));
+            }
+          } catch {
+            // ignore malformed fragment
+          }
+        }
+      }
+    }
+  }
+
+  if (chunks.length === 0) return null;
+  const merged = Buffer.concat(chunks);
+  return merged.byteLength >= 400 ? merged : null;
+}
+
 async function fetchVolcengineTTS(
   text: string,
   accent: "en-US" | "en-GB",
   voice: VoiceRole
-): Promise<ArrayBuffer | null> {
+): Promise<{ buf: ArrayBuffer; provider: string } | null> {
   const appId = process.env.VOLCENGINE_TTS_APP_ID?.trim();
   const accessToken = process.env.VOLCENGINE_TTS_ACCESS_TOKEN?.trim();
-  if (!appId || !accessToken) return null;
+  const apiKey = process.env.VOLCENGINE_TTS_API_KEY?.trim();
+  const resourceId = process.env.VOLCENGINE_TTS_RESOURCE_ID?.trim();
+  const modelId = process.env.VOLCENGINE_TTS_MODEL_ID?.trim();
 
+  if (!apiKey && (!appId || !accessToken)) return null;
+  if (Date.now() < volcCircuitOpenUntil) return null;
+
+  // 1) 语音合成 3.0（doubao-seed-tts-3.0）：
+  // 只要配置了 VOLCENGINE_TTS_MODEL_ID，或者配置了 VOLCENGINE_TTS_API_KEY 且未指定 2.0 Resource ID，就走 3.0 接口
+  const isV3Stream =
+    Boolean(modelId) ||
+    Boolean(resourceId && resourceId.includes("3.0")) ||
+    Boolean(apiKey && !resourceId);
+
+  if (isV3Stream) {
+    const defaultV3Voice = "multi_female_tuanzi_v3_uranus_bigtts";
+    const voiceId =
+      accent === "en-GB"
+        ? voice === "male"
+          ? process.env.VOLCENGINE_TTS_VOICE_UK_MALE?.trim() ||
+            process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
+            process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
+            defaultV3Voice
+          : process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
+            process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
+            defaultV3Voice
+        : voice === "male"
+        ? process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim() ||
+          process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
+          defaultV3Voice
+        : process.env.VOLCENGINE_TTS_VOICE_US?.trim() || defaultV3Voice;
+
+    const baseUrl = (
+      process.env.VOLCENGINE_TTS_BASE_URL?.trim() || "https://voice.cn-beijing.volces.com"
+    ).replace(/\/+$/, "");
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (apiKey) {
+      headers["X-Api-Key"] = apiKey;
+    } else if (appId && accessToken) {
+      headers["X-Api-App-Id"] = appId;
+      headers["X-Api-Access-Key"] = accessToken;
+    }
+
+    try {
+      const res = await fetch(
+        `${baseUrl}/api/v3/text-to-speech/${encodeURIComponent(voiceId)}/streaming`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            text,
+            model_id: modelId || "doubao-seed-tts-3.0",
+            enable_subtitle: false,
+          }),
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+
+      const rawText = await res.text();
+      if (!res.ok) {
+        recordVolcFailure(isVolcQuotaOrAuthError(res.status, rawText));
+        return null;
+      }
+      const merged = parseVolcengineV3AudioChunks(rawText);
+      if (!merged) {
+        recordVolcFailure(isVolcQuotaOrAuthError(200, rawText));
+        return null;
+      }
+      recordVolcSuccess();
+      return { buf: new Uint8Array(merged).buffer, provider: "volcengine-v3" };
+    } catch {
+      recordVolcFailure(false);
+      return null;
+    }
+  }
+
+  // 2) 豆包语音合成模型 2.0（seed-tts-2.0，V3 单向流式接口）
+  if (resourceId) {
+    const speaker =
+      accent === "en-GB"
+        ? voice === "male"
+          ? process.env.VOLCENGINE_TTS_VOICE_UK_MALE?.trim() ||
+            process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
+            process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
+            "en_male_adam_mars_bigtts"
+          : process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
+            process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
+            "en_female_dacey_conversation_wvae_bigtts"
+        : voice === "male"
+        ? process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim() ||
+          process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
+          "en_male_adam_mars_bigtts"
+        : process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
+          "en_female_dacey_conversation_wvae_bigtts";
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "X-Api-Resource-Id": resourceId,
+      "X-Api-Request-Id": crypto.randomUUID(),
+    };
+    if (apiKey) {
+      headers["X-Api-Key"] = apiKey;
+    } else if (appId && accessToken) {
+      headers["X-Api-App-Id"] = appId;
+      headers["X-Api-Access-Key"] = accessToken;
+    }
+
+    try {
+      const res = await fetch("https://openspeech.bytedance.com/api/v3/tts/unidirectional", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          user: { uid: "lumina-english" },
+          req_params: {
+            text,
+            speaker,
+            audio_params: {
+              format: "mp3",
+              sample_rate: 24000,
+              bit_rate: 96000,
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(6000),
+      });
+
+      const rawText = await res.text();
+      if (!res.ok) {
+        recordVolcFailure(isVolcQuotaOrAuthError(res.status, rawText));
+        return null;
+      }
+      const merged = parseVolcengineV3AudioChunks(rawText);
+      if (!merged) {
+        recordVolcFailure(isVolcQuotaOrAuthError(200, rawText));
+        return null;
+      }
+      recordVolcSuccess();
+      return { buf: new Uint8Array(merged).buffer, provider: "volcengine-v2" };
+    } catch {
+      recordVolcFailure(false);
+      return null;
+    }
+  }
+
+  // V1 经典版（volcano_tts）
+  if (!appId || !accessToken) return null;
   const cluster = process.env.VOLCENGINE_TTS_CLUSTER?.trim() || "volcano_tts";
   const voiceType =
     accent === "en-GB"
@@ -349,14 +577,23 @@ async function fetchVolcengineTTS(
       signal: AbortSignal.timeout(5000),
     });
 
-    if (!res.ok) return null;
-    const data = (await res.json()) as { code?: number; data?: string };
-    if (data.code !== 3000 || !data.data) return null;
+    const rawText = await res.text();
+    if (!res.ok) {
+      recordVolcFailure(isVolcQuotaOrAuthError(res.status, rawText));
+      return null;
+    }
+    const data = JSON.parse(rawText) as { code?: number; data?: string };
+    if (data.code !== 3000 || !data.data) {
+      recordVolcFailure(isVolcQuotaOrAuthError(200, rawText));
+      return null;
+    }
 
     const audioBuf = Buffer.from(data.data, "base64");
     if (audioBuf.byteLength < 400) return null;
-    return audioBuf.buffer.slice(audioBuf.byteOffset, audioBuf.byteOffset + audioBuf.byteLength);
+    recordVolcSuccess();
+    return { buf: new Uint8Array(audioBuf).buffer, provider: "volcengine" };
   } catch {
+    recordVolcFailure(false);
     return null;
   }
 }
@@ -508,16 +745,50 @@ export async function GET(req: Request) {
 
   const preferred = (process.env.TTS_PROVIDER || "").trim().toLowerCase();
 
-  const tryChain: Array<{ name: string; run: () => Promise<ArrayBuffer | null> }> = [
-    { name: "elevenlabs", run: () => fetchElevenLabsTTS(text, accent, voice) },
-    { name: "openai-tts", run: () => fetchOpenAITTS(text, accent, voice) },
-    { name: "azure-neural", run: () => fetchAzureNeuralTTS(text, accent, voice, dialogueMode) },
+  // 默认优先级：豆包语音 3.0/2.0 -> 微软 Edge 神经语音 -> 其他可选云端引擎 -> 有道/百度词典音色
+  const tryChain: Array<{
+    name: string;
+    run: () => Promise<{ buf: ArrayBuffer; provider: string } | null>;
+  }> = [
     { name: "volcengine", run: () => fetchVolcengineTTS(text, accent, voice) },
-    { name: "edge-neural", run: () => fetchEdgeNeuralTTS(text, accent, voice, dialogueMode) },
-    { name: "tencent-tts", run: () => fetchTencentTTS(text, voice, dialogueMode) },
+    {
+      name: "edge-neural",
+      run: async () => {
+        const buf = await fetchEdgeNeuralTTS(text, accent, voice, dialogueMode);
+        return buf ? { buf, provider: "edge-neural" } : null;
+      },
+    },
+    {
+      name: "azure-neural",
+      run: async () => {
+        const buf = await fetchAzureNeuralTTS(text, accent, voice, dialogueMode);
+        return buf ? { buf, provider: "azure-neural" } : null;
+      },
+    },
+    {
+      name: "openai-tts",
+      run: async () => {
+        const buf = await fetchOpenAITTS(text, accent, voice);
+        return buf ? { buf, provider: "openai-tts" } : null;
+      },
+    },
+    {
+      name: "elevenlabs",
+      run: async () => {
+        const buf = await fetchElevenLabsTTS(text, accent, voice);
+        return buf ? { buf, provider: "elevenlabs" } : null;
+      },
+    },
+    {
+      name: "tencent-tts",
+      run: async () => {
+        const buf = await fetchTencentTTS(text, voice, dialogueMode);
+        return buf ? { buf, provider: "tencent-tts" } : null;
+      },
+    },
   ];
 
-  // 若用户通过 TTS_PROVIDER 指定了首选引擎（例如 tencent / edge / openai / azure / elevenlabs / volcengine），置顶优先尝试
+  // 若用户通过 TTS_PROVIDER 指定了首选引擎，置顶优先尝试
   if (preferred) {
     const idx = tryChain.findIndex((p) => p.name.startsWith(preferred));
     if (idx > 0) {
@@ -527,14 +798,14 @@ export async function GET(req: Request) {
   }
 
   for (const provider of tryChain) {
-    const buf = await provider.run();
-    if (buf) {
-      setCachedAudio(cacheKey, buf, provider.name);
-      return audioResponse(buf, provider.name);
+    const result = await provider.run();
+    if (result) {
+      setCachedAudio(cacheKey, result.buf, result.provider);
+      return audioResponse(result.buf, result.provider);
     }
   }
 
-  // 最终兜底：有道语音 / 百度语音（仅当所有神经语音通道均不可用时触发）
+  // 最终兜底：有道词典音色 -> 百度词典音色（确保所有网络环境下都能听到声音）
   const isSentence = mode === "sentence" || dialogueMode || text.includes(" ") || /[.!?]/.test(text);
   const ttsText = isSentence ? `, ${text}` : text;
   const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(ttsText)}&type=${
@@ -545,13 +816,13 @@ export async function GET(req: Request) {
   }&text=${encodeURIComponent(ttsText)}&spd=5&source=web`;
 
   for (const src of [
-    { url: youdaoUrl, headers: {} as Record<string, string> },
-    { url: baiduUrl, headers: { Referer: "https://fanyi.baidu.com/" } },
+    { name: "fallback-youdao", url: youdaoUrl, headers: {} as Record<string, string> },
+    { name: "fallback-baidu", url: baiduUrl, headers: { Referer: "https://fanyi.baidu.com/" } },
   ]) {
     const buf = await fetchAudioBuffer(src.url, src.headers);
     if (buf) {
-      setCachedAudio(cacheKey, buf, "fallback-dict");
-      return audioResponse(buf, "fallback-dict");
+      setCachedAudio(cacheKey, buf, src.name);
+      return audioResponse(buf, src.name);
     }
   }
 
