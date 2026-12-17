@@ -26,12 +26,11 @@ import {
 import { useLearning } from "@/context/LearningContext";
 import { getStageMeta, hasChinese, stripChineseAnnotations } from "@/lib/i18n";
 import {
-  formatSpeechProvider,
+  clearSpeechUnavailable,
   speakEnglish,
   stopSpeaking,
   subscribeSpeechLoading,
-  subscribeSpeechProvider,
-  type ActiveSpeechProvider,
+  subscribeSpeechUnavailable,
 } from "@/lib/speech";
 import { isAdminUser } from "@/lib/username-auth";
 import { AccountSecurityModal } from "@/components/AccountSecurityModal";
@@ -108,20 +107,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [signingOut, setSigningOut] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [speechLoading, setSpeechLoading] = useState(false);
-  const [speechProvider, setSpeechProvider] = useState<ActiveSpeechProvider | null>(null);
+  const [speechUnavailable, setSpeechUnavailable] = useState(false);
 
   const isEn = uiLang === "en";
   const isAdmin = isAdminUser(user?.username);
-  const speechProviderLabel = formatSpeechProvider(speechProvider, isEn);
 
   useEffect(() => {
     const unsubLoad = subscribeSpeechLoading(setSpeechLoading);
-    const unsubProvider = subscribeSpeechProvider(setSpeechProvider);
+    const unsubUnavailable = subscribeSpeechUnavailable(setSpeechUnavailable);
     return () => {
       unsubLoad();
-      unsubProvider();
+      unsubUnavailable();
     };
   }, []);
+
+  useEffect(() => {
+    if (!speechUnavailable) return;
+    const timer = window.setTimeout(() => clearSpeechUnavailable(), 4500);
+    return () => window.clearTimeout(timer);
+  }, [speechUnavailable]);
 
   useEffect(() => {
     if (!authLoading && !user && pathname !== "/login") {
@@ -438,29 +442,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               ))}
             </div>
 
-            {speechProviderLabel && (
-              <span
-                title={
-                  isEn
-                    ? `Now playing via ${speechProviderLabel}`
-                    : `正在使用 ${speechProviderLabel} 朗读`
-                }
-                className={`inline-flex max-w-[116px] items-center gap-1 truncate rounded-full border px-2 py-0.5 text-[11px] font-medium sm:max-w-none sm:px-2.5 ${
-                  speechProvider?.provider.startsWith("volcengine")
-                    ? "border-indigo-200 bg-indigo-50 text-indigo-700"
-                    : speechProvider?.provider.startsWith("edge-") ||
-                      speechProvider?.provider.startsWith("azure-")
-                    ? "border-sky-200 bg-sky-50 text-sky-700"
-                    : speechProvider?.provider.startsWith("fallback-")
-                    ? "border-amber-200 bg-amber-50 text-amber-800"
-                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
-                }`}
-              >
-                <Volume2 className="h-3 w-3 shrink-0 animate-pulse" />
-                <span className="truncate">{speechProviderLabel}</span>
-              </span>
-            )}
-
             <button
               type="button"
               onClick={toggleUiLang}
@@ -724,6 +705,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onClose={() => setSecurityOpen(false)}
         onPasswordChanged={clearMustChangePassword}
       />
+
+      {speechUnavailable && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-4 z-50 mx-auto flex max-w-md items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-white/95 px-4 py-2.5 text-xs font-medium text-rose-700 shadow-lg backdrop-blur-md md:right-6 md:bottom-5 md:left-auto"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
+            <span>
+              {isEn
+                ? "Sorry, voice playback is currently unavailable."
+                : "抱歉，当前语音暂时不可用。"}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={clearSpeechUnavailable}
+            aria-label={isEn ? "Dismiss" : "关闭提示"}
+            className="rounded-md p-0.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {speechLoading && (
         <div

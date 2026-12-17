@@ -125,6 +125,35 @@ export function subscribeSpeechLoading(listener: (loading: boolean) => void): ()
   };
 }
 
+let speechUnavailable = false;
+const speechUnavailableListeners = new Set<(unavailable: boolean) => void>();
+
+function setSpeechUnavailable(unavailable: boolean) {
+  if (speechUnavailable === unavailable) return;
+  speechUnavailable = unavailable;
+  speechUnavailableListeners.forEach((listener) => {
+    try {
+      listener(unavailable);
+    } catch {
+      // ignore
+    }
+  });
+}
+
+export function clearSpeechUnavailable(): void {
+  setSpeechUnavailable(false);
+}
+
+export function subscribeSpeechUnavailable(
+  listener: (unavailable: boolean) => void
+): () => void {
+  speechUnavailableListeners.add(listener);
+  listener(speechUnavailable);
+  return () => {
+    speechUnavailableListeners.delete(listener);
+  };
+}
+
 export interface ActiveSpeechProvider {
   provider: string;
   fromCache: boolean;
@@ -586,7 +615,11 @@ function speakWithBrowserTTS(
   gen: number,
   options?: { rate?: number; onEnd?: () => void; voice?: SpeechVoiceRole }
 ) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window) || gen !== playbackGeneration) {
+  if (gen !== playbackGeneration) return;
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    clearActiveSpeechProvider();
+    setSpeechUnavailable(true);
+    options?.onEnd?.();
     return;
   }
   setActiveSpeechProvider("browser-local", false);
@@ -644,6 +677,7 @@ function speakWithBrowserTTS(
     };
 
     utter.onstart = () => {
+      setSpeechUnavailable(false);
       if (fallbackTimer) {
         clearTimeout(fallbackTimer);
         fallbackTimer = null;
@@ -672,6 +706,7 @@ function speakWithBrowserTTS(
         settled = true;
         activeUtterance = null;
         clearActiveSpeechProvider();
+        setSpeechUnavailable(true);
         options?.onEnd?.();
       }
     };
@@ -682,9 +717,32 @@ function speakWithBrowserTTS(
           triggerFallback();
         }
       }, 900);
+    } else if (!allowFallback) {
+      fallbackTimer = setTimeout(() => {
+        if (!settled && !synth.speaking && gen === playbackGeneration) {
+          settled = true;
+          activeUtterance = null;
+          clearActiveSpeechProvider();
+          setSpeechUnavailable(true);
+          options?.onEnd?.();
+        }
+      }, 1500);
     }
 
-    synth.speak(utter);
+    try {
+      synth.speak(utter);
+    } catch {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      if (allowFallback && gen === playbackGeneration) {
+        triggerFallback();
+      } else if (!settled && gen === playbackGeneration) {
+        settled = true;
+        activeUtterance = null;
+        clearActiveSpeechProvider();
+        setSpeechUnavailable(true);
+        options?.onEnd?.();
+      }
+    }
   };
 
   const runSpeak = () => {
@@ -841,6 +899,7 @@ export function speakEnglish(
   const clean = text.trim();
   if (!clean) return;
 
+  setSpeechUnavailable(false);
   stopSpeaking();
   const gen = playbackGeneration;
   // 在用户点击手势同步阶段提前初始化/唤醒共享 Audio 元素，避免 iOS Safari 在异步 fetch 后拦截播放
