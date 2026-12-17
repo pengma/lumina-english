@@ -37,7 +37,7 @@ import {
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
-import { prefetchEnglish, speakEnglish } from "@/lib/speech";
+import { prefetchEnglish, speakEnglish, stopSpeaking } from "@/lib/speech";
 import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, FSRSRating, LearningStage, VocabWord } from "@/types/learning";
@@ -234,8 +234,15 @@ export default function VocabPage() {
     }
   }, [user?.id]);
 
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
+
   const handleModeChange = (mode: VocabStudyMode) => {
     if (mode === studyMode) return;
+    stopSpeaking();
     setStudyMode(mode);
     setRevealed(false);
     setCompletionStatus("idle");
@@ -943,6 +950,7 @@ export default function VocabPage() {
   // 用过提示、出现过错字母、直接看答案或用户主动选择再练，一律放回本轮末尾等待下一轮重测
   const handleCompletionAdvance = (passed: boolean) => {
     if (!current || studyMode !== "completion") return;
+    stopSpeaking();
     setVocabStarted();
     const strictlyPassed =
       passed && completionStatus === "correct" && hintsUsed === 0 && wrongAttempts === 0;
@@ -1046,6 +1054,7 @@ export default function VocabPage() {
   // 「模糊」插回本轮靠前位置稍后重测，「不认识」放回末尾，均不计入已完成
   const handleRate = (rating: FSRSRating) => {
     if (!current || studyMode !== "flashcard") return;
+    stopSpeaking();
     setVocabStarted();
     const res = scheduleNextReview(rating);
     const isMasteredRating = rating === "good" || rating === "easy";

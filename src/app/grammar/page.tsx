@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Languages, Loader2, Lock, Sparkles, Shuffle, RotateCcw, Award } from "lucide-react";
+import { Check, Languages, Loader2, Lock, Sparkles, Shuffle, RotateCcw, Award, Volume2 } from "lucide-react";
+import { speakEnglish, stopSpeaking } from "@/lib/speech";
 import type { GrammarQuestion } from "@/data/modules";
 import { formatGrammarCategory, hasChinese, localizeApiError, stripChineseAnnotations } from "@/lib/i18n";
 import type { LearningStage } from "@/types/learning";
@@ -523,6 +524,7 @@ export default function GrammarPage() {
 
   const handleNext = () => {
     if (!q) return;
+    stopSpeaking();
     const isCorrect = selected === q.answer;
     const rest = sessionQuestions.slice(1);
     const nextQueue = isCorrect ? rest : [...rest, q];
@@ -912,6 +914,51 @@ export default function GrammarPage() {
       setTranslateError(isEn ? "Translation unavailable right now" : "当前翻译不可用");
     } finally {
       setTranslating(false);
+    }
+  };
+
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || loadingPool || finished || !q) return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+    const k = e.key.toLowerCase();
+    if (!checked) {
+      const optMap: Record<string, number> = { "1": 0, "2": 1, "3": 2, "4": 3, a: 0, b: 1, c: 2, d: 3 };
+      if (k in optMap && optMap[k] < q.options.length) {
+        e.preventDefault();
+        setGrammarStarted();
+        setSelected(optMap[k]);
+        return;
+      }
+      if (e.key === "Enter" && selected !== null) {
+        e.preventDefault();
+        handleCheck();
+      }
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      handleNext();
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keyHandlerRef.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      stopSpeaking();
+    };
+  }, []);
+
+  const handleSpeakCompletedSentence = () => {
+    if (!q) return;
+    const completed = displaySentenceParts
+      .map((p) => (p.role === "blank" ? stripOptionPrefix(q.options[q.answer] || "") : p.text))
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (completed) {
+      speakEnglish(completed, "en-US", { sentenceMode: true });
     }
   };
 
@@ -1315,14 +1362,25 @@ export default function GrammarPage() {
             {checked && (
               <div className="min-w-0 lg:border-l lg:border-gray-100 lg:pl-7">
                 <div className="space-y-3 break-words rounded-xl border border-gray-200 bg-[#f7f7f8] p-4 text-xs leading-relaxed lg:max-h-[min(480px,calc(100dvh-240px))] lg:overflow-y-auto">
-                  <div className={`font-semibold ${selected === q.answer ? "text-emerald-700" : "text-rose-700"}`}>
-                    {selected === q.answer
-                      ? isEn
-                        ? "✓ Correct (Passed & marked as mastered)"
-                        : "✓ 回答正确（已一次性通过并记为掌握）"
-                      : isEn
-                      ? `✗ Correct Answer: ${letters[q.answer]}. ${q.options[q.answer]} (Requeued for next round)`
-                      : `✗ 正确答案：${letters[q.answer]}. ${q.options[q.answer]}（本题将进入下一轮重测，直到一次性答对才算过）`}
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className={`font-semibold ${selected === q.answer ? "text-emerald-700" : "text-rose-700"}`}>
+                      {selected === q.answer
+                        ? isEn
+                          ? "✓ Correct (Passed & marked as mastered)"
+                          : "✓ 回答正确（已一次性通过并记为掌握）"
+                        : isEn
+                        ? `✗ Correct Answer: ${letters[q.answer]}. ${stripOptionPrefix(q.options[q.answer])} (Requeued for next round)`
+                        : `✗ 正确答案：${letters[q.answer]}. ${stripOptionPrefix(q.options[q.answer])}（本题将进入下一轮重测，直到一次性答对才算过）`}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSpeakCompletedSentence}
+                      className="inline-flex shrink-0 touch-manipulation items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-medium text-indigo-700 transition hover:bg-indigo-50"
+                      title={isEn ? "Listen to completed sentence" : "朗读完整正确例句"}
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      <span>{isEn ? "Listen" : "朗读例句"}</span>
+                    </button>
                   </div>
                   <p className="text-gray-700">
                     <strong>{isEn ? "Key Rule: " : "核心规则："}</strong>

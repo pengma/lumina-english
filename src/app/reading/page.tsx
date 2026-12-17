@@ -379,7 +379,7 @@ export default function ReadingPage() {
   const letters = ["A", "B", "C", "D"];
   const correctCount = passage ? passage.questions.filter((q) => answers[q.id] === q.answer).length : 0;
   const isCurrentAllCorrect = Boolean(
-    passage && passage.questions.length > 0 && correctCount === passage.questions.length
+    passage && (passage.questions.length === 0 || correctCount === passage.questions.length)
   );
   const nextPendingIdx = sessionPassages.findIndex(
     (p, idx) => idx !== selectedIdx && !completedSessionIds.includes(p.id)
@@ -1217,11 +1217,15 @@ export default function ReadingPage() {
         {showGrammar && passage.grammarNotes.length > 0 && (
           <div className="mt-6 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs leading-relaxed text-emerald-900">
             <strong>{isEn ? "Complex Sentence Notes:" : "长难句拆解："}</strong>
-            {passage.grammarNotes.map((g, i) => (
-              <p key={i}>
-                {i + 1}. <code>{g.sentence}</code> — {g.note}
-              </p>
-            ))}
+            {passage.grammarNotes.map((g, i) => {
+              const noteText = isEn && hasChinese(g.note) ? stripChineseAnnotations(g.note) : g.note;
+              return (
+                <p key={i}>
+                  {i + 1}. <code>{g.sentence}</code>
+                  {noteText ? ` — ${noteText}` : ""}
+                </p>
+              );
+            })}
           </div>
         )}
       </article>

@@ -178,6 +178,7 @@ export default function DashboardPage() {
   ];
 
   const doneCount = tasks.filter((t) => t.done).length;
+  const nextTodoTask = tasks.find((t) => !t.done) ?? null;
   const pct = Math.round((doneCount / tasks.length) * 100);
   const activeDaysIn14 = heatmap14Days.filter((d) => d.count > 0).length;
 
@@ -210,12 +211,29 @@ export default function DashboardPage() {
           </h1>
           <p className="mt-1 text-sm text-slate-500">{meta.subtitle}</p>
         </div>
-        <Link
-          href="/vocab"
-          className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/25 transition hover:from-indigo-700 hover:to-violet-700"
-        >
-          {isEn ? "Start First Task →" : "开始今日首项任务 →"}
-        </Link>
+        {nextTodoTask ? (
+          <Link
+            href={nextTodoTask.href}
+            className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/25 transition hover:from-indigo-700 hover:to-violet-700"
+          >
+            {doneCount === 0
+              ? isEn
+                ? "Start First Task →"
+                : "开始今日首项任务 →"
+              : isEn
+              ? `Continue: ${nextTodoTask.cta}`
+              : `继续下一项：${nextTodoTask.cta}`}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={openVictoryReport}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-amber-500/25 transition hover:from-amber-600 hover:to-orange-600"
+          >
+            <Trophy className="h-4 w-4" />
+            {isEn ? "View Victory Report" : "查看今日通关战报"}
+          </button>
+        )}
       </div>
 
       {/* Parent Cheer Banner (when unseen encouragement arrives) */}

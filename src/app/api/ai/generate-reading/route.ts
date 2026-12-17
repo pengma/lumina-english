@@ -77,7 +77,8 @@ ${topicPrompt}
   });
 
   const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-  const parsed = JSON.parse(cleaned) as RawReadingResponse;
+  const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+  const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned) as RawReadingResponse;
 
   const rawParas = Array.isArray(parsed.paragraphs) ? parsed.paragraphs : [];
   const paragraphs = rawParas

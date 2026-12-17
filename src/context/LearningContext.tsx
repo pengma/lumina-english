@@ -245,10 +245,17 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
             setTodayProgress(parsed.progress);
             const cnt = Object.values(parsed.progress).filter(Boolean).length;
             setStreakDays(cnt >= 5 ? 1 : 0);
+            setRecentFullDates(cnt >= 5 ? [todayStr] : []);
             setHeatmap14Days((prev) =>
               prev.map((d, i) => (i === prev.length - 1 ? { ...d, count: cnt } : d))
             );
           }
+        }
+        const cachedMot = localStorage.getItem(LOCAL_MOTIVATION_KEY);
+        if (cachedMot) {
+          const parsedMot = sanitizeMotivationMetadata(JSON.parse(cachedMot));
+          motivationMetaRef.current = parsedMot;
+          setMotivationMeta(parsedMot);
         }
         const cachedStarted = localStorage.getItem(LOCAL_STARTED_KEY);
         const guestStarted = cachedStarted
@@ -443,6 +450,10 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         todayStartedOwnerRef.current = "";
         setTodayStarted(EMPTY_TODAY);
         setStreakDays(0);
+        setRecentFullDates([]);
+        motivationMetaRef.current = {};
+        setMotivationMeta({});
+        setDismissedAutoProtectDate(null);
         setHeatmap14Days(buildEmptyHeatmap14Days());
         loadGuestState();
       }
@@ -763,6 +774,11 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     todayStartedRef.current = EMPTY_TODAY;
     todayStartedOwnerRef.current = "";
     setTodayStarted(EMPTY_TODAY);
+    setRecentFullDates([]);
+    motivationMetaRef.current = {};
+    setMotivationMeta({});
+    setDismissedAutoProtectDate(null);
+    setVictoryReportOpen(false);
     setUser(null);
     setSyncedRemoteStage(null);
     setNeedsStageSelection(false);

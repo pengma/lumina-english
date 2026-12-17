@@ -87,7 +87,8 @@ ${focusHint}
     });
 
     const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    const parsed = JSON.parse(cleaned) as { questions?: RawGrammarItem[] };
+    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned) as { questions?: RawGrammarItem[] };
     const rawList = Array.isArray(parsed.questions) ? parsed.questions : [];
 
     const now = Date.now();

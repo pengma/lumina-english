@@ -19,6 +19,7 @@ import {
   LogOut,
   Trash2,
   Languages,
+  Search,
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
 import { getStageMeta, hasChinese, stripChineseAnnotations } from "@/lib/i18n";
@@ -89,8 +90,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     listeningStarted,
     speakingStarted,
     streakDays,
+    consecutiveStreak,
+    availableFreezeCards,
   } = useLearning();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [savedWordSearch, setSavedWordSearch] = useState("");
   const [securityOpen, setSecurityOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
@@ -414,15 +418,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div
               title={
                 isEn
-                  ? "Complete all 5 modules in a day to add 1 streak day; missed or partial days do not add or reset."
-                  : "每日学完全部 5 个模块才累计 1 天；中途未登录或未学完不累计，也不清零"
+                  ? `Consecutive streak: ${consecutiveStreak}d · Total full days: ${streakDays} · Freeze Shields: ${availableFreezeCards}`
+                  : `当前连胜 ${consecutiveStreak} 天 · 历史累计全勤 ${streakDays} 天 · 断签保护卡 ×${availableFreezeCards}`
               }
               className="hidden items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-600 lg:inline-flex"
             >
-              <span className={`h-2 w-2 rounded-full ${streakDays > 0 ? "bg-emerald-500" : "bg-gray-300"}`} />
-              <span>{isEn ? `${streakDays}-day streak` : `已连续学习 ${streakDays} 天`}</span>
+              <span className={`h-2 w-2 rounded-full ${consecutiveStreak > 0 ? "bg-emerald-500" : "bg-gray-300"}`} />
+              <span>{isEn ? `${consecutiveStreak}-day streak` : `连胜 ${consecutiveStreak} 天`}</span>
+              {availableFreezeCards > 0 && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
+                  <ShieldCheck className="h-3 w-3" />
+                  ×{availableFreezeCards}
+                </span>
+              )}
               <span className="text-gray-300">·</span>
-              <span className="font-serif italic text-indigo-600">{getStreakEncouragement(streakDays)}</span>
+              <span className="font-serif italic text-indigo-600">{getStreakEncouragement(consecutiveStreak)}</span>
             </div>
 
             {/* 移动端/平板端：管理员、生词本与退出登录快捷入口 */}
@@ -548,15 +558,56 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
+            {savedWords.length >= 6 && (
+              <div className="relative mb-3">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={savedWordSearch}
+                  onChange={(e) => setSavedWordSearch(e.target.value)}
+                  placeholder={isEn ? "Search saved words..." : "搜索生词或释义..."}
+                  className="h-9 w-full rounded-lg border border-gray-200 bg-slate-50 pr-8 pl-8 text-xs outline-none focus:border-indigo-400 focus:bg-white"
+                />
+                {savedWordSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setSavedWordSearch("")}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-gray-400 hover:text-gray-600"
+                    aria-label={isEn ? "Clear search" : "清空搜索"}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="flex-1 space-y-2.5 overflow-y-auto">
-              {savedWords.length === 0 ? (
-                <p className="py-10 text-center text-xs text-gray-400">
-                  {isEn
-                    ? "No saved words yet. Bookmark words in Vocabulary or Reading."
-                    : "暂无生词，在单词或阅读中点击收藏即可添加。"}
-                </p>
-              ) : (
-                savedWords.map((w) => (
+              {(() => {
+                const kw = savedWordSearch.trim().toLowerCase();
+                const visibleWords = kw
+                  ? savedWords.filter(
+                      (w) =>
+                        w.word.toLowerCase().includes(kw) ||
+                        w.meaning.toLowerCase().includes(kw)
+                    )
+                  : savedWords;
+                if (savedWords.length === 0) {
+                  return (
+                    <p className="py-10 text-center text-xs text-gray-400">
+                      {isEn
+                        ? "No saved words yet. Bookmark words in Vocabulary or Reading."
+                        : "暂无生词，在单词或阅读中点击收藏即可添加。"}
+                    </p>
+                  );
+                }
+                if (visibleWords.length === 0) {
+                  return (
+                    <p className="py-10 text-center text-xs text-gray-400">
+                      {isEn ? "No matching words found." : "未找到匹配的生词。"}
+                    </p>
+                  );
+                }
+                return visibleWords.map((w) => (
                   <div
                     key={w.word}
                     className="flex items-start justify-between gap-3 rounded-lg border border-gray-200 p-3"
@@ -589,8 +640,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       </button>
                     </div>
                   </div>
-                ))
-              )}
+                ));
+              })()}
             </div>
           </div>
         </div>

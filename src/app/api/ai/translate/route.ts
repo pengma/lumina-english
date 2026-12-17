@@ -340,7 +340,8 @@ async function translateWithLLM(texts: string[], stage?: string): Promise<string
     .replace(/^```\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
-  const parsed = JSON.parse(cleaned) as { translations?: unknown[] };
+  const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+  const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned) as { translations?: unknown[] };
   if (!Array.isArray(parsed.translations)) {
     throw new Error("翻译结果格式异常");
   }
