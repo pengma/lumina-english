@@ -234,6 +234,12 @@ export default function GrammarPage() {
   const [translating, setTranslating] = useState(false);
   const [translatePending, setTranslatePending] = useState(false);
   const [translateLockedNotice, setTranslateLockedNotice] = useState(false);
+
+  useEffect(() => {
+    if (!translateLockedNotice) return;
+    const timer = setTimeout(() => setTranslateLockedNotice(false), 5000);
+    return () => clearTimeout(timer);
+  }, [translateLockedNotice]);
   const [wrongRecords, setWrongRecords] = useState<WrongQuestionRecord[]>([]);
   const pendingFocusRef = useRef<string | null>(null);
   const loadSeqRef = useRef(0);
@@ -1386,7 +1392,7 @@ export default function GrammarPage() {
                     </span>
                   </p>
                 )}
-                {canUseTranslation && (translating || translatePending) && (
+                {canUseTranslation && !translating && translatePending && (
                   <p className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
                     <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                     <span>{isEn ? "Translating..." : "翻译中……"}</span>

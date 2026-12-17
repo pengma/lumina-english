@@ -239,6 +239,12 @@ export default function ListeningPage() {
   const [translatePending, setTranslatePending] = useState(false);
   const [translateLockedNotice, setTranslateLockedNotice] = useState(false);
 
+  useEffect(() => {
+    if (!translateLockedNotice) return;
+    const timer = setTimeout(() => setTranslateLockedNotice(false), 5000);
+    return () => clearTimeout(timer);
+  }, [translateLockedNotice]);
+
   const [activeLineId, setActiveLineId] = useState<number | null>(null);
   const [lastPlayedLineId, setLastPlayedLineId] = useState<number>(0);
   const [loopLineId, setLoopLineId] = useState<number | null>(null);
@@ -1355,7 +1361,7 @@ export default function ListeningPage() {
                 </div>
               )}
 
-              {(translating || translatePending) && (
+              {!translating && translatePending && (
                 <div className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                   <span>{isEn ? "Translating..." : "翻译中……"}</span>

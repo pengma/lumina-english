@@ -131,6 +131,12 @@ export default function ReadingPage() {
   const [translatePending, setTranslatePending] = useState(false);
   const [translateLockedNotice, setTranslateLockedNotice] = useState(false);
 
+  useEffect(() => {
+    if (!translateLockedNotice) return;
+    const timer = setTimeout(() => setTranslateLockedNotice(false), 5000);
+    return () => clearTimeout(timer);
+  }, [translateLockedNotice]);
+
   const aiDraftKey = `lumina_ai_reading_draft_${user?.id || "guest"}_${stage}`;
   const readActiveRef = useRef(false);
   const readTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -988,7 +994,7 @@ export default function ReadingPage() {
           </div>
         )}
 
-        {(translating || translatePending) && (
+        {!translating && translatePending && (
           <div className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
             <span>{isEn ? "Translating..." : "翻译中……"}</span>
