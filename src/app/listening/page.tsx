@@ -52,6 +52,17 @@ import type { DataSource, LearningStage } from "@/types/learning";
 
 const LISTENING_TARGETS = [5, 7, 9];
 
+const LOCAL_LISTENING_TITLE_BY_ID = new Map(
+  LISTENING_DIALOGUES.map((d) => [d.id, d.title])
+);
+
+function resolveEnglishListeningTitle(item: ListeningItem, stage: LearningStage): string {
+  const localTitle = LOCAL_LISTENING_TITLE_BY_ID.get(item.id);
+  if (localTitle && !hasChinese(localTitle)) return localTitle;
+  if (item.title && !hasChinese(item.title)) return item.title;
+  return formatListeningTopic(item.topic, stage, "en");
+}
+
 type ListeningTab = "dictation" | "section1";
 type DictationStep = 1 | 2 | 3;
 
@@ -1087,7 +1098,7 @@ export default function ListeningPage() {
                       <option key={it.id} value={i}>
                         {completedSessionIds.includes(it.id) ? "✓ " : ""}
                         {isEn ? `Track ${i + 1}: ` : `第 ${i + 1} 篇：`}
-                        {it.title.slice(0, 22)}
+                        {resolveEnglishListeningTitle(it, stage).slice(0, 32)}
                       </option>
                     ))}
                   </select>
@@ -1205,7 +1216,9 @@ export default function ListeningPage() {
                     {!isEn && showZh && hasChinese(dialogue.topic) && (
                       <div className="mt-0.5 text-xs font-medium text-gray-500">{dialogue.topic}</div>
                     )}
-                    <h1 className="mt-1 font-serif text-xl font-bold text-gray-900">{dialogue.title}</h1>
+                    <h1 className="mt-1 font-serif text-xl font-bold text-gray-900">
+                      {resolveEnglishListeningTitle(dialogue, stage)}
+                    </h1>
                     <p className="mt-1 text-xs text-gray-500">
                       {dictationStep === 1
                         ? isEn
@@ -1426,7 +1439,7 @@ export default function ListeningPage() {
                                             addSavedWord({
                                               word: cleanBlank,
                                               ipa: "",
-                                              meaning: resolvedZh || dialogue.title,
+                                              meaning: resolvedZh || resolveEnglishListeningTitle(dialogue, stage),
                                             })
                                           }
                                           disabled={isWordSaved(cleanBlank)}
@@ -1502,7 +1515,7 @@ export default function ListeningPage() {
                         <button
                           onClick={() =>
                             handleHandoffToShadowing(
-                              dialogue.title,
+                              resolveEnglishListeningTitle(dialogue, stage),
                               dialogue.lines.map((l, idx) => ({
                                 speaker: l.speaker,
                                 text: l.text,
@@ -1725,7 +1738,7 @@ export default function ListeningPage() {
                       : "border-gray-200 bg-white/70 text-gray-600 hover:bg-white"
                   }`}
                 >
-                  {isEn ? task.titleEn : task.title}
+                  {task.titleEn}
                 </button>
               ))}
             </div>
@@ -1739,7 +1752,7 @@ export default function ListeningPage() {
                   {formatOralUnitBadge(currentS1.unitBadge, uiLang)} · {currentS1.accent === "en-GB" ? (isEn ? "UK Accent" : "英音") : isEn ? "US Accent" : "美音"}
                 </span>
                 <h2 className="mt-1.5 font-serif text-xl font-bold text-gray-900">
-                  {isEn ? currentS1.titleEn : currentS1.title}
+                  {currentS1.titleEn}
                 </h2>
                 <p className="mt-1 text-xs text-gray-500">
                   {isEn ? currentS1.contextEn : currentS1.context}
@@ -1857,7 +1870,7 @@ export default function ListeningPage() {
                     </button>
                     <button
                       onClick={() =>
-                        handleHandoffToShadowing(isEn ? currentS1.titleEn : currentS1.title, currentS1.lines, currentS1.accent)
+                        handleHandoffToShadowing(currentS1.titleEn, currentS1.lines, currentS1.accent)
                       }
                       className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                     >

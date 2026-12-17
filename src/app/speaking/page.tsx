@@ -793,9 +793,7 @@ export default function SpeakingPage() {
           mode: "conversation",
           scenarioTitle: isFreeMode
             ? activeFreeTopic || (isEn ? "Free English Conversation" : "自由英文对话")
-            : isEn
-            ? currentTopic.titleEn
-            : currentTopic.title,
+            : currentTopic.titleEn,
           isFreeMode,
           maxGrade: stage === "xiaoxue" ? activeXiaoxueGrade : undefined,
           lang: uiLang,
@@ -923,7 +921,7 @@ export default function SpeakingPage() {
           stage,
           track,
           mode: "part2",
-          scenarioTitle: isEn ? currentCue.titleEn : currentCue.title,
+          scenarioTitle: currentCue.titleEn,
           cuePrompt: currentCue.prompt,
           lang: uiLang,
         }),
@@ -999,7 +997,7 @@ export default function SpeakingPage() {
           stage,
           track,
           mode: "part3",
-          scenarioTitle: isEn ? currentCue.titleEn : currentCue.title,
+          scenarioTitle: currentCue.titleEn,
           lang: uiLang,
         }),
       });
@@ -1491,7 +1489,7 @@ export default function SpeakingPage() {
                     {formatOralUnitBadge(tp.unitBadge, uiLang)}
                   </span>
                   <div className="mt-1.5 text-xs font-semibold text-gray-900">
-                    {isEn ? tp.titleEn : tp.title}
+                    {tp.titleEn}
                   </div>
                   <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-gray-500">
                     {isEn ? tp.descriptionEn : tp.description}
@@ -1517,9 +1515,7 @@ export default function SpeakingPage() {
                 <h1 className="text-sm font-semibold text-gray-900 sm:text-base">
                   {isFreeMode
                     ? activeFreeTopic || (isEn ? "Free Conversation" : "自由英文对话")
-                    : isEn
-                    ? currentTopic.titleEn
-                    : currentTopic.title}
+                    : currentTopic.titleEn}
                 </h1>
               </div>
               <div className="flex items-center gap-2">
@@ -1991,7 +1987,7 @@ export default function SpeakingPage() {
                           </div>
                         </div>
                         <div className="mt-1.5 text-xs font-semibold text-gray-900">
-                          {isEn ? card.titleEn : card.title}
+                          {card.titleEn}
                         </div>
                         <div className="mt-1 text-[11px] text-gray-500">
                           {isEn

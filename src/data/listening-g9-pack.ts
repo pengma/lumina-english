@@ -6,7 +6,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-001",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U1 · 听力提分秘诀",
+    title: "PEP G9 Unit 1 · Tips for Better Listening",
     topic: "英语学习策略",
     lines: [
       { id: 1, speaker: "Emma", text: "You got full marks in the listening test! How do you practice every day?", zh: "你听力考试拿了满分！你每天是怎么练习的？", blankWord: "practice" },
@@ -19,7 +19,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-002",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U1 · 成立学习小组",
+    title: "PEP G9 Unit 1 · Forming a Study Group",
     topic: "小组互助",
     lines: [
       { id: 1, speaker: "Kevin", text: "Physics formulas are giving me a headache before the monthly exam.", zh: "月考前，物理公式让我头疼极了。", blankWord: "formulas" },
@@ -32,7 +32,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-003",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U2 · 中秋赏月计划",
+    title: "PEP G9 Unit 2 · Mid-Autumn Moon-Viewing Plan",
     topic: "传统节日",
     lines: [
       { id: 1, speaker: "Mom", text: "We are making handmade mooncakes with red bean paste this evening.", zh: "今晚我们要手工做红豆沙月饼。", blankWord: "handmade" },
@@ -45,7 +45,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-004",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U2 · 端午龙舟赛",
+    title: "PEP G9 Unit 2 · Dragon Boat Festival Race",
     topic: "节日活动",
     lines: [
       { id: 1, speaker: "Lucy", text: "Did you watch the dragon boat races along the river yesterday?", zh: "你昨天去河边看龙舟赛了吗？", blankWord: "races" },
@@ -58,7 +58,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-005",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U3 · 地铁站问路",
+    title: "PEP G9 Unit 3 · Asking for Directions to the Subway",
     topic: "礼貌问路",
     lines: [
       { id: 1, speaker: "Tourist", text: "Excuse me, could you please tell me how to get to the city museum?", zh: "打扰一下，请问您能告诉我怎么去市博物馆吗？", blankWord: "museum" },
@@ -71,7 +71,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-006",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U3 · 科技馆开放时间",
+    title: "PEP G9 Unit 3 · Science Museum Opening Hours",
     topic: "公共服务信息",
     lines: [
       { id: 1, speaker: "Sam", text: "Good morning! Could you tell me when the science center closes today?", zh: "早上好！请问科技中心今天几点闭馆？", blankWord: "closes" },
@@ -84,7 +84,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-007",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U4 · 老同学的变化",
+    title: "PEP G9 Unit 4 · How an Old Classmate Has Changed",
     topic: "成长变化",
     lines: [
       { id: 1, speaker: "Anna", text: "Is that David giving a speech on the stage? He has changed so much!", zh: "台上演讲的是大卫吗？他变化太大了！", blankWord: "stage" },
@@ -97,7 +97,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-008",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U4 · 家乡新地铁",
+    title: "PEP G9 Unit 4 · A New Subway Line in Our Hometown",
     topic: "城市变迁",
     lines: [
       { id: 1, speaker: "Uncle", text: "I haven't visited your neighborhood for three years. The streets look brand new!", zh: "我三年没来你们小区了。街道看起来焕然一新！", blankWord: "neighborhood" },
@@ -110,7 +110,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-009",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U5 · 剪纸艺术课",
+    title: "PEP G9 Unit 5 · Paper-Cutting Art Class",
     topic: "中国制造与非遗",
     lines: [
       { id: 1, speaker: "Teacher", text: "Today we will learn how traditional red paper cuttings are made by hand.", zh: "今天我们要学习传统红色剪纸是如何手工制作的。", blankWord: "cuttings" },
@@ -123,7 +123,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-010",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U5 · 龙井茶采摘",
+    title: "PEP G9 Unit 5 · Picking Longjing Tea Leaves",
     topic: "地方特产",
     lines: [
       { id: 1, speaker: "Sophie", text: "This green tea smells so fresh! Where is it produced?", zh: "这绿茶闻起来好清香！它是哪里产的？", blankWord: "produced" },
@@ -136,7 +136,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-011",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U6 · 校园科技展发明",
+    title: "PEP G9 Unit 6 · School Science Fair Inventions",
     topic: "科技与发明",
     lines: [
       { id: 1, speaker: "Mia", text: "Your smart plant pot won first prize at the science fair! How does it work?", zh: "你的智能花盆在科技节拿了一等奖！它是怎么工作的？", blankWord: "prize" },
@@ -149,7 +149,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-012",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U6 · 篮球的历史",
+    title: "PEP G9 Unit 6 · The History of Basketball",
     topic: "发明故事",
     lines: [
       { id: 1, speaker: "Coach", text: "Do you know when the game of basketball was first invented?", zh: "你知道篮球运动最早是什么时候发明的吗？", blankWord: "invented" },
@@ -162,7 +162,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-013",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U7 · 手机使用约定",
+    title: "PEP G9 Unit 7 · Family Rules on Smartphone Use",
     topic: "家庭规则",
     lines: [
       { id: 1, speaker: "Mom", text: "We agreed that phones shouldn't be taken into bedrooms after ten o'clock.", zh: "我们约定过十点以后不能把手机带进卧室。", blankWord: "agreed" },
@@ -175,7 +175,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-014",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U7 · 兼顾画画与复习",
+    title: "PEP G9 Unit 7 · Balancing Painting and Exam Review",
     topic: "爱好与学业",
     lines: [
       { id: 1, speaker: "Dad", text: "With the high school entrance exam coming, should you pause your drawing class?", zh: "中考快到了，你要不要暂停画画课？", blankWord: "pause" },
@@ -188,7 +188,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-015",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U8 · 失物招领推理",
+    title: "PEP G9 Unit 8 · Lost-and-Found Deduction",
     topic: "情态动词推理",
     lines: [
       { id: 1, speaker: "Lily", text: "Whose blue water bottle is sitting on the playground bench?", zh: "操场长椅上放着谁的蓝色水杯？", blankWord: "bench" },
@@ -201,7 +201,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-016",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U8 · 三星堆青铜面具",
+    title: "PEP G9 Unit 8 · Sanxingdui Bronze Masks",
     topic: "历史未解之谜",
     lines: [
       { id: 1, speaker: "Guide", text: "This giant bronze mask from Sanxingdui is over three thousand years old.", zh: "这件来自三星堆的巨型青铜面具已有三千多年历史。", blankWord: "bronze" },
@@ -214,7 +214,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-017",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U9 · 周末选电影",
+    title: "PEP G9 Unit 9 · Picking a Weekend Movie",
     topic: "音乐与电影偏好",
     lines: [
       { id: 1, speaker: "Hannah", text: "What kind of movie do you feel like watching after our mock exam?", zh: "模拟考之后你想看什么类型的电影？", blankWord: "mock" },
@@ -227,7 +227,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-018",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U9 · 校园民乐演奏",
+    title: "PEP G9 Unit 9 · School Folk Music Performance",
     topic: "传统音乐",
     lines: [
       { id: 1, speaker: "Max", text: "Did you hear the guzheng solo at the school art festival last night?", zh: "你昨晚在学校艺术节上听到古筝独奏了吗？", blankWord: "festival" },
@@ -240,7 +240,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-019",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U10 · 拜访外国朋友礼仪",
+    title: "PEP G9 Unit 10 · Etiquette for Visiting a Foreign Friend",
     topic: "跨文化习俗",
     lines: [
       { id: 1, speaker: "Lin", text: "I'm invited to my British teacher's home for afternoon tea. Any advice?", zh: "我受邀去英国老师家喝下午茶。有什么建议吗？", blankWord: "invited" },
@@ -253,7 +253,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-020",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U10 · 日本与法国礼仪对比",
+    title: "PEP G9 Unit 10 · Table Manners in Japan and France",
     topic: "文化差异",
     lines: [
       { id: 1, speaker: "Peter", text: "How do people greet each other for the first time in Japan?", zh: "在日本，人们初次见面通常怎么打招呼？", blankWord: "greet" },
@@ -266,7 +266,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-021",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U11 · 足球失利后的鼓励",
+    title: "PEP G9 Unit 11 · Encouragement After a Soccer Loss",
     topic: "团队精神",
     lines: [
       { id: 1, speaker: "Coach", text: "Why are you sitting alone after the match? Don't be too hard on yourself.", zh: "比赛后你怎么独自坐着？别对自己太苛刻了。", blankWord: "alone" },
@@ -279,7 +279,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-022",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U12 · 差点迟到的早晨",
+    title: "PEP G9 Unit 12 · A Morning I Almost Arrived Late",
     topic: "意外经历",
     lines: [
       { id: 1, speaker: "Ella", text: "You look out of breath! Did you run all the way to school?", zh: "你看起来气喘吁吁的！你一路跑来学校的吗？", blankWord: "breath" },
@@ -292,7 +292,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-023",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U13 · 减少塑料垃圾",
+    title: "PEP G9 Unit 13 · Cutting Down Plastic Waste",
     topic: "环境保护",
     lines: [
       { id: 1, speaker: "Nora", text: "Our class is starting a zero-plastic week next Monday. Want to help design posters?", zh: "我们班下周一要发起无塑周活动。想帮忙设计海报吗？", blankWord: "posters" },
@@ -305,7 +305,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-024",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U13 · 校园旧书义卖",
+    title: "PEP G9 Unit 13 · School Secondhand Book Charity Sale",
     topic: "旧物循环利用",
     lines: [
       { id: 1, speaker: "Ms. Liu", text: "How much money did your class raise at the secondhand book sale?", zh: "你们班在二手书义卖中筹到了多少钱？", blankWord: "secondhand" },
@@ -318,7 +318,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-025",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "人教九全 U14 · 毕业纪念册",
+    title: "PEP G9 Unit 14 · Making a Graduation Yearbook",
     topic: "毕业感恩",
     lines: [
       { id: 1, speaker: "Ruby", text: "I can't believe our three years of junior high are almost over.", zh: "真不敢相信我们三年的初中生活就要结束了。", blankWord: "almost" },
@@ -333,7 +333,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-026",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "北师大九年级 · 太空授课直播",
+    title: "BNU G9 · Live Science Lesson from Space",
     topic: "航天与科学",
     lines: [
       { id: 1, speaker: "Leo", text: "Did you watch the live physics class from the Tiangong space station?", zh: "你看天宫空间站的物理直播课了吗？", blankWord: "station" },
@@ -346,7 +346,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-027",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "北师大九年级 · 图书馆借阅名著",
+    title: "BNU G9 · Borrowing Classics from the Library",
     topic: "经典阅读",
     lines: [
       { id: 1, speaker: "Librarian", text: "Good afternoon. How can I help you today?", zh: "下午好，请问今天有什么可以帮您？", blankWord: "afternoon" },
@@ -359,7 +359,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-028",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "北师大九年级 · 化学实验安全",
+    title: "BNU G9 · Chemistry Lab Safety Rules",
     topic: "实验室规范",
     lines: [
       { id: 1, speaker: "Ms. Chen", text: "Before lighting the alcohol lamp, please put on your safety goggles.", zh: "点燃酒精灯之前，请先戴好护目镜。", blankWord: "goggles" },
@@ -372,7 +372,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-029",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "北师大九年级 · 考前心理减压",
+    title: "BNU G9 · Relieving Pre-Exam Stress",
     topic: "健康心态",
     lines: [
       { id: 1, speaker: "Counselor", text: "You seem a little tired this week. Are you feeling nervous about the exam?", zh: "你这周看起来有点累。你是在为考试感到紧张吗？", blankWord: "nervous" },
@@ -385,7 +385,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-030",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "北师大九年级 · 志愿敬老院之行",
+    title: "BNU G9 · Volunteering at a Nursing Home",
     topic: "社区志愿服务",
     lines: [
       { id: 1, speaker: "Jason", text: "What activities are we planning for our visit to Sunshine Nursing Home?", zh: "我们去阳光养老院探访计划安排哪些活动？", blankWord: "planning" },
@@ -398,7 +398,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-031",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九上 M1 · 游览黄山云海",
+    title: "FLTRP G9A M1 · Visiting the Sea of Clouds on Mount Huangshan",
     topic: "自然奇观",
     lines: [
       { id: 1, speaker: "Kate", text: "How was your family trip to Mount Huangshan during the autumn break?", zh: "你秋假和家人去黄山玩得怎么样？", blankWord: "autumn" },
@@ -411,7 +411,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-032",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九上 M2 · 国庆假期安排",
+    title: "FLTRP G9A M2 · National Day Holiday Plans",
     topic: "公共假期",
     lines: [
       { id: 1, speaker: "Oscar", text: "Do you have any travel plans for the seven-day National Day holiday?", zh: "国庆七天假你有什么出行计划吗？", blankWord: "holiday" },
@@ -424,7 +424,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-033",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九上 M3 · 致敬袁隆平院士",
+    title: "FLTRP G9A M3 · Honoring Academician Yuan Longping",
     topic: "榜样人物",
     lines: [
       { id: 1, speaker: "Eva", text: "Who are you writing about for our 'True Hero' English speech contest?", zh: "英语演讲比赛“真正的英雄”，你准备写谁？", blankWord: "contest" },
@@ -437,7 +437,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-034",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九上 M4 · 独自做晚餐",
+    title: "FLTRP G9A M4 · Cooking Dinner Home Alone",
     topic: "生活自理",
     lines: [
       { id: 1, speaker: "Mom", text: "Dad and I will be back late from a business meeting. Can you manage dinner?", zh: "爸爸和我出差开会要晚点回。晚饭你能自己搞定吗？", blankWord: "manage" },
@@ -450,7 +450,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-035",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九上 M5 · 博物馆参观守则",
+    title: "FLTRP G9A M5 · Museum Visiting Rules",
     topic: "公共规则",
     lines: [
       { id: 1, speaker: "Guard", text: "Excuse me, young man. Please turn off the flash on your camera.", zh: "打扰一下，小伙子。请关掉相机的闪光灯。", blankWord: "flash" },
@@ -463,7 +463,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-036",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九上 M6 · 弄坏好友吉他",
+    title: "FLTRP G9A M6 · Breaking a Friend's Guitar by Accident",
     topic: "诚实与道歉",
     lines: [
       { id: 1, speaker: "Caleb", text: "I accidentally broke a string on Ben's guitar. Should I hide it?", zh: "我不小心弄断了本的吉他弦。我要藏起来吗？", blankWord: "broke" },
@@ -476,7 +476,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-037",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九上 M8 · 校运会接力赛",
+    title: "FLTRP G9A M8 · School Sports Day Relay Race",
     topic: "体育竞技",
     lines: [
       { id: 1, speaker: "Olivia", text: "Our 400-meter relay race starts in ten minutes! Are you ready?", zh: "我们的400米接力赛十分钟后就开始了！你准备好了吗？", blankWord: "relay" },
@@ -489,7 +489,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-038",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九上 M9 · 纸质书还是电子书",
+    title: "FLTRP G9A M9 · Paper Books vs. E-Books",
     topic: "阅读方式",
     lines: [
       { id: 1, speaker: "Aaron", text: "Why do you carry two heavy paper novels instead of reading on an e-reader?", zh: "你为什么背两本沉甸甸的纸质小说，而不用电子书阅读器？", blankWord: "heavy" },
@@ -502,7 +502,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-039",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九上 M11 · 校园摄影大赛",
+    title: "FLTRP G9A M11 · Campus Photography Contest",
     topic: "摄影与艺术",
     lines: [
       { id: 1, speaker: "Teacher", text: "Congratulations, Lin! Your photo of the golden ginkgo avenue won best prize.", zh: "祝贺你，林！你拍的金色银杏大道获得了最佳奖。", blankWord: "golden" },
@@ -515,7 +515,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-040",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九上 M12 · 垃圾分类宣传",
+    title: "FLTRP G9A M12 · Waste Sorting Campaign",
     topic: "环保实践",
     lines: [
       { id: 1, speaker: "Mom", text: "Wait, don't throw that used battery into the kitchen waste bin!", zh: "等等，别把那节废电池扔进厨余垃圾桶！", blankWord: "battery" },
@@ -528,7 +528,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-041",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九下 M1 · 机场登机提醒",
+    title: "FLTRP G9B M1 · Airport Boarding Reminder",
     topic: "出行与交通",
     lines: [
       { id: 1, speaker: "Agent", text: "May I see your passport and boarding pass, please?", zh: "请出示您的护照和登机牌。", blankWord: "boarding" },
@@ -541,7 +541,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-042",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九下 M2 · 机器人社团招新",
+    title: "FLTRP G9B M2 · Robotics Club Recruitment",
     topic: "课外社团",
     lines: [
       { id: 1, speaker: "Cindy", text: "Does the robotics club accept beginners who haven't coded before?", zh: "机器人社团招收以前没学过编程的新手吗？", blankWord: "beginners" },
@@ -554,7 +554,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-043",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九下 M4 · 徒步天气突变",
+    title: "FLTRP G9B M4 · Sudden Weather Change on a Hike",
     topic: "户外安全",
     lines: [
       { id: 1, speaker: "Guide", text: "Dark clouds are gathering quickly over the peak. We should turn back now.", zh: "山顶乌云聚得很快，我们现在应该折返。", blankWord: "gathering" },
@@ -567,7 +567,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-044",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九下 M5 · 医务室看诊",
+    title: "FLTRP G9B M5 · Visiting the School Clinic",
     topic: "健康与就医",
     lines: [
       { id: 1, speaker: "Doctor", text: "What seems to be the matter? You have a slight fever.", zh: "哪里不舒服？你有点低烧。", blankWord: "fever" },
@@ -580,7 +580,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-045",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "外研九下 M5 · 拒绝垃圾食品",
+    title: "FLTRP G9B M5 · Saying No to Junk Food",
     topic: "营养均衡",
     lines: [
       { id: 1, speaker: "Mom", text: "You've had fried chicken twice this week. How about steamed fish tonight?", zh: "你这周吃了两次炸鸡了。今晚吃清蒸鱼怎么样？", blankWord: "steamed" },
@@ -593,7 +593,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-046",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "译林九上 U1 · 规划理想职业",
+    title: "Yilin G9A U1 · Planning an Ideal Career",
     topic: "性格与职业",
     lines: [
       { id: 1, speaker: "Ms. Wu", text: "Have you thought about what career suits your strengths best?", zh: "你有没有想过什么职业最适合你的优势？", blankWord: "career" },
@@ -606,7 +606,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-047",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "译林九上 U2 · 粉刷书房颜色",
+    title: "Yilin G9A U2 · Choosing a Paint Color for the Study",
     topic: "色彩心理学",
     lines: [
       { id: 1, speaker: "Dad", text: "We're repainting your study room this weekend. What color would you like?", zh: "这周末我们要重新粉刷你的书房。你想要什么颜色？", blankWord: "repainting" },
@@ -619,7 +619,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-048",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "译林九上 U3 · 制定复习清单",
+    title: "Yilin G9A U3 · Making an Exam Review Checklist",
     topic: "时间管理",
     lines: [
       { id: 1, speaker: "Tina", text: "There is so much homework tonight that I don't even know where to start.", zh: "今晚作业太多了，我甚至不知道从哪开始。", blankWord: "start" },
@@ -632,7 +632,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-049",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "译林九上 U5 · 参观美术馆",
+    title: "Yilin G9A U5 · Visiting an Art Gallery",
     topic: "艺术欣赏",
     lines: [
       { id: 1, speaker: "Rachel", text: "This ink painting of bamboo looks so simple, yet full of life.", zh: "这幅水墨竹画看起来如此简约，却充满生机。", blankWord: "bamboo" },
@@ -645,7 +645,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-050",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "译林九下 U3 · 智能家居体验",
+    title: "Yilin G9B U3 · Smart Home Experience",
     topic: "人工智能生活",
     lines: [
       { id: 1, speaker: "Grandpa", text: "Who turned on the curtains and music? Nobody touched the switch!", zh: "谁把窗帘和音乐打开了？没人碰开关呀！", blankWord: "curtains" },
@@ -660,7 +660,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-051",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 书店买教辅打折",
+    title: "Bookstore Discount on Study Guides",
     topic: "购物与价格",
     lines: [
       { id: 1, speaker: "Clerk", text: "Welcome to Star Bookstore. Are you looking for Grade 9 review books?", zh: "欢迎来到星光书店。您在找初三复习资料吗？", blankWord: "review" },
@@ -673,7 +673,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-052",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 周末天气与野餐",
+    title: "Weekend Weather & Picnic Plans",
     topic: "天气预报",
     lines: [
       { id: 1, speaker: "Sophie", text: "Did you check the weather forecast for our Sunday picnic?", zh: "你查周日野餐的天气预报了吗？", blankWord: "forecast" },
@@ -686,7 +686,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-053",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 餐厅点餐与光盘",
+    title: "Ordering at a Restaurant & Clear-Your-Plate",
     topic: "饮食与节约",
     lines: [
       { id: 1, speaker: "Waiter", text: "Are you ready to order, or do you need a few more minutes?", zh: "两位准备好点餐了吗，还是需要再看几分钟？", blankWord: "order" },
@@ -699,7 +699,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-054",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 体育中考长跑训练",
+    title: "PE Exam Long-Distance Running Training",
     topic: "体育锻炼",
     lines: [
       { id: 1, speaker: "Coach", text: "Your 1,000-meter time improved by twelve seconds this month!", zh: "你这个月的1000米成绩提高了十二秒！", blankWord: "improved" },
@@ -712,7 +712,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-055",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 保护视力检查",
+    title: "Eyesight Checkup & Vision Care",
     topic: "视力健康",
     lines: [
       { id: 1, speaker: "Doctor", text: "Your eyesight stayed completely stable this year. Good job!", zh: "你今年的视力完全稳定，没有加深。做得好！", blankWord: "stable" },
@@ -725,7 +725,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-056",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 动物园熊猫馆",
+    title: "Visiting the Zoo Panda House",
     topic: "野生动物保护",
     lines: [
       { id: 1, speaker: "Mia", text: "Look at that baby panda climbing the wooden frame! How old is it?", zh: "看那只爬木架的熊猫宝宝！它多大了？", blankWord: "climbing" },
@@ -738,7 +738,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-057",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 电话留言转达",
+    title: "Taking & Passing On a Phone Message",
     topic: "电话沟通",
     lines: [
       { id: 1, speaker: "Mrs. Li", text: "Hello, this is Mrs. Li speaking. May I speak to Mr. Zhang?", zh: "您好，我是李女士。请问张先生在吗？", blankWord: "speaking" },
@@ -751,7 +751,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-058",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 高铁改签车票",
+    title: "Changing a High-Speed Rail Ticket",
     topic: "交通与购票",
     lines: [
       { id: 1, speaker: "Passenger", text: "Excuse me, I missed the ten o'clock high-speed train to Nanjing. Can I change my ticket?", zh: "打扰一下，我错过了十点去南京的高铁。能改签吗？", blankWord: "change" },
@@ -764,7 +764,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-059",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 校园网络安全课",
+    title: "Campus Cybersecurity Lesson",
     topic: "信息安全",
     lines: [
       { id: 1, speaker: "Officer", text: "What should you do if a pop-up says you won a free smartphone?", zh: "如果网页弹窗说你免费中了一部智能手机，你应该怎么办？", blankWord: "free" },
@@ -777,7 +777,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-060",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 校园急救演练",
+    title: "School First-Aid Drill",
     topic: "安全与急救",
     lines: [
       { id: 1, speaker: "Nurse", text: "If a classmate gets a sudden nosebleed on the playground, should they tilt their head back?", zh: "如果同学在操场突然流鼻血，应该仰起头吗？", blankWord: "tilt" },
@@ -790,7 +790,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-061",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 传统汉服文化节",
+    title: "Traditional Hanfu Cultural Festival",
     topic: "中华文化",
     lines: [
       { id: 1, speaker: "Chloe", text: "You look wonderful in that light green Hanfu! Did you rent it for the festival?", zh: "你穿这身浅绿色汉服真好看！你是为文化节租的吗？", blankWord: "rent" },
@@ -803,7 +803,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-062",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 购买生日礼物",
+    title: "Shopping for a Birthday Gift",
     topic: "人际交往",
     lines: [
       { id: 1, speaker: "Max", text: "Mom's birthday is next Tuesday. Should I buy her a scarf or a cookbook?", zh: "妈妈下周二生日。我该给她买一条围巾还是一本菜谱？", blankWord: "scarf" },
@@ -816,7 +816,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-063",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 科学馆VR体验",
+    title: "Science Museum VR Experience",
     topic: "现代科技",
     lines: [
       { id: 1, speaker: "Ethan", text: "Have you tried the new virtual reality hall on the third floor?", zh: "你体验过三楼新开的虚拟现实展厅吗？", blankWord: "virtual" },
@@ -829,7 +829,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-064",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 校园植树活动",
+    title: "Campus Tree-Planting Activity",
     topic: "生态环保",
     lines: [
       { id: 1, speaker: "Mr. Zhou", text: "Dig the hole deep enough so the young tree's roots can spread comfortably.", zh: "把坑挖深一点，这样小树苗的根能舒展地伸开。", blankWord: "roots" },
@@ -842,7 +842,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-065",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 预约牙科检查",
+    title: "Booking a Dental Checkup",
     topic: "日常预约",
     lines: [
       { id: 1, speaker: "Receptionist", text: "Bright Smile Dental Clinic. How may I assist you?", zh: "灿烂微笑牙科诊所，请问有什么可以帮您？", blankWord: "assist" },
@@ -855,7 +855,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-066",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 校报征稿讨论",
+    title: "School Newspaper Submission Discussion",
     topic: "校园媒体",
     lines: [
       { id: 1, speaker: "Editor", text: "Our school newspaper needs two more articles for the May issue.", zh: "我们校报五月刊还需要两篇文章。", blankWord: "articles" },
@@ -868,7 +868,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-067",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 社区图书馆当义工",
+    title: "Volunteering at the Community Library",
     topic: "志愿服务",
     lines: [
       { id: 1, speaker: "Librarian", text: "Thank you for volunteering today! Could you sort these returned picture books?", zh: "谢谢你今天来做志愿者！能帮忙把这些归还的绘本分类吗？", blankWord: "sort" },
@@ -881,7 +881,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-068",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 英语配音小组排练",
+    title: "English Dubbing Group Rehearsal",
     topic: "英语实践",
     lines: [
       { id: 1, speaker: "Bella", text: "Let's rehearse our three-minute clip from Zootopia one more time.", zh: "我们再排练一遍《疯狂动物城》的三分钟片段吧。", blankWord: "rehearse" },
@@ -894,7 +894,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-069",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 领养流浪小猫",
+    title: "Adopting a Stray Kitten",
     topic: "关爱动物",
     lines: [
       { id: 1, speaker: "Iris", text: "My family adopted a gentle orange kitten from the animal shelter yesterday!", zh: "我家昨天从动物救助站领养了一只温柔的橘猫宝宝！", blankWord: "adopted" },
@@ -907,7 +907,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-070",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 规划压岁钱",
+    title: "Budgeting Lucky Money Wisely",
     topic: "财商启蒙",
     lines: [
       { id: 1, speaker: "Dad", text: "How do you plan to use the lucky money you received during Spring Festival?", zh: "你打算怎么安排春节收到的压岁钱？", blankWord: "received" },
@@ -920,7 +920,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-071",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 整理错题与考前冲刺",
+    title: "Reviewing Mistake Notebooks Before Exams",
     topic: "备考策略",
     lines: [
       { id: 1, speaker: "Ms. Wang", text: "With only thirty days left before the exam, focus on accuracy rather than new tricky questions.", zh: "距离考试只剩三十天了，重点放在准确率上，不要再刷偏题怪题。", blankWord: "accuracy" },
@@ -933,7 +933,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-072",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 校园屋顶菜园",
+    title: "School Rooftop Vegetable Garden",
     topic: "劳动教育",
     lines: [
       { id: 1, speaker: "Nathan", text: "Our class picked three baskets of cherry tomatoes from the rooftop garden!", zh: "我们班从屋顶菜园摘了三篮圣女果！", blankWord: "baskets" },
@@ -946,7 +946,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-073",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 公园练八段锦",
+    title: "Practicing Baduanjin in the Park",
     topic: "传统养生",
     lines: [
       { id: 1, speaker: "Frank", text: "Why are so many young people practicing slow movements by the lake?", zh: "为什么湖边有这么多年轻人在练缓慢的动作？", blankWord: "movements" },
@@ -959,7 +959,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-074",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 地铁让座与文明",
+    title: "Offering a Seat on the Subway",
     topic: "社会公德",
     lines: [
       { id: 1, speaker: "Grandma", text: "Thank you for offering me your seat, young lady. You're so polite!", zh: "谢谢你给我让座，小姑娘。你真有礼貌！", blankWord: "offering" },
@@ -972,7 +972,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-075",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 二十四节气展板",
+    title: "24 Solar Terms Display Board",
     topic: "传统文化",
     lines: [
       { id: 1, speaker: "Tyler", text: "Which Chinese solar term falls in early April when people fly kites and sweep tombs?", zh: "四月初人们放风筝、扫墓的是哪个中国节气？", blankWord: "kites" },
@@ -985,7 +985,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-076",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 英语角聊家乡美食",
+    title: "English Corner: Hometown Specialties",
     topic: "饮食文化",
     lines: [
       { id: 1, speaker: "Foreigner", text: "I'm visiting Chengdu next week. What local dish must I try?", zh: "我下周要去成都旅游。哪道当地菜我一定要尝尝？", blankWord: "local" },
@@ -998,7 +998,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-077",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 修理旧自行车",
+    title: "Repairing an Old Bicycle",
     topic: "节俭与环保",
     lines: [
       { id: 1, speaker: "Gavin", text: "My bike chain keeps slipping off. Should I ask for a brand-new bicycle?", zh: "我的自行车链条老掉。我要不要换辆全新的？", blankWord: "chain" },
@@ -1011,7 +1011,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-078",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 校园跳蚤市场",
+    title: "Campus Flea Market",
     topic: "校园活动",
     lines: [
       { id: 1, speaker: "Cindy", text: "Are you setting up a stall at Friday's campus flea market?", zh: "周五的校园跳蚤市场你打算摆摊吗？", blankWord: "stall" },
@@ -1024,7 +1024,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-079",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 音乐厅购票",
+    title: "Buying Concert Hall Tickets",
     topic: "艺术演出",
     lines: [
       { id: 1, speaker: "Kelly", text: "Are there any tickets left for the youth symphony concert on Sunday?", zh: "周日的青少年交响乐音乐会还有余票吗？", blankWord: "concert" },
@@ -1037,7 +1037,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-080",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 家庭无手机晚餐",
+    title: "Phone-Free Family Dinner",
     topic: "家庭关系",
     lines: [
       { id: 1, speaker: "Mom", text: "Let's put everyone's phones into this wooden basket before we eat.", zh: "吃饭前我们把每个人的手机都放进这个木篮子里吧。", blankWord: "basket" },
@@ -1050,7 +1050,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-081",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 讨论人工智能写作文",
+    title: "Debating AI Essay Writing",
     topic: "科技伦理",
     lines: [
       { id: 1, speaker: "Alice", text: "Some students ask AI to write their entire English essays. What do you think?", zh: "有些同学让AI帮他们写整篇英语作文。你怎么看？", blankWord: "entire" },
@@ -1063,7 +1063,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-082",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 寻找走失的小狗",
+    title: "Looking for a Lost Puppy",
     topic: "互助与友善",
     lines: [
       { id: 1, speaker: "Ray", text: "Have you seen a small white dog with a blue collar near the park gate?", zh: "你在公园门口附近见过一只戴蓝色项圈的小白狗吗？", blankWord: "collar" },
@@ -1076,7 +1076,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-083",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 校园气象站观测",
+    title: "Campus Weather Station Observation",
     topic: "科学实践",
     lines: [
       { id: 1, speaker: "George", text: "What did the school weather station show for today's humidity?", zh: "学校气象站今天测出的空气湿度是多少？", blankWord: "humidity" },
@@ -1089,7 +1089,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-084",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 游泳馆办卡咨询",
+    title: "Swimming Pool Membership Inquiry",
     topic: "运动健身",
     lines: [
       { id: 1, speaker: "Staff", text: "Welcome to City Aquatic Center. Are you interested in swimming lessons?", zh: "欢迎来到市水上运动中心。您对游泳课感兴趣吗？", blankWord: "lessons" },
@@ -1102,7 +1102,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-085",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 准备英语演讲稿",
+    title: "Preparing an English Speech Draft",
     topic: "演讲技巧",
     lines: [
       { id: 1, speaker: "Anna", text: "My speech draft is ready, but I always speak too fast when I get nervous.", zh: "我的演讲稿写好了，但一紧张语速就太快。", blankWord: "nervous" },
@@ -1115,7 +1115,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-086",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 参观故宫钟表馆",
+    title: "Visiting the Palace Museum Clock Gallery",
     topic: "历史文化",
     lines: [
       { id: 1, speaker: "Sarah", text: "The mechanical clocks in the Palace Museum are centuries old, yet they still chime!", zh: "故宫里的机械钟表已有几百年历史，竟然还能报时！", blankWord: "centuries" },
@@ -1128,7 +1128,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-087",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 共享单车规范停放",
+    title: "Proper Parking for Shared Bikes",
     topic: "绿色出行",
     lines: [
       { id: 1, speaker: "Ben", text: "Wait, don't lock your shared bike on the blind path!", zh: "等等，别把共享单车锁在盲道上！", blankWord: "path" },
@@ -1141,7 +1141,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-088",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 校园节水倡议",
+    title: "Campus Water-Saving Initiative",
     topic: "节约资源",
     lines: [
       { id: 1, speaker: "Mei", text: "Did you notice that tap in the washroom was dripping all morning?", zh: "你注意到洗手间那个水龙头滴了一上午水吗？", blankWord: "dripping" },
@@ -1154,7 +1154,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-089",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 了解新能源公交",
+    title: "Learning About New-Energy Buses",
     topic: "环保科技",
     lines: [
       { id: 1, speaker: "Grandpa", text: "This new Bus 28 runs so quietly! I can barely hear the engine.", zh: "这辆新28路公交车开起来真安静！几乎听不到发动机声音。", blankWord: "quietly" },
@@ -1167,7 +1167,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-090",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 暑假社会实践计划",
+    title: "Summer Social Practice Plan",
     topic: "假期规划",
     lines: [
       { id: 1, speaker: "Emma", text: "What's the first thing you want to do after the high school entrance exam finishes?", zh: "中考结束后你最想做的第一件事是什么？", blankWord: "finishes" },
@@ -1180,7 +1180,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-091",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 校园读书漂流角",
+    title: "Campus Book-Sharing Corner",
     topic: "阅读推广",
     lines: [
       { id: 1, speaker: "Nora", text: "Have you checked out the new open bookshelf in the hallway?", zh: "你看过走廊里新设的开放书架了吗？", blankWord: "hallway" },
@@ -1193,7 +1193,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-092",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 物理浮力小实验",
+    title: "Physics Buoyancy Mini-Experiment",
     topic: "科学原理",
     lines: [
       { id: 1, speaker: "Teacher", text: "Why does this fresh egg sink in plain water yet float when we stir in salt?", zh: "为什么这个新鲜鸡蛋在清水里会下沉，加盐搅拌后却浮起来了？", blankWord: "sink" },
@@ -1206,7 +1206,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-093",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 帮外婆学用手机挂号",
+    title: "Helping Grandma Book a Hospital Visit Online",
     topic: "敬老爱老",
     lines: [
       { id: 1, speaker: "Grandma", text: "The hospital app has so many tiny buttons. I'm afraid I'll tap the wrong one.", zh: "医院小程序按钮太多太小了，我怕点错了。", blankWord: "buttons" },
@@ -1219,7 +1219,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-094",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 失物招领处找校卡",
+    title: "Finding a Lost Student ID at Lost & Found",
     topic: "校园日常",
     lines: [
       { id: 1, speaker: "Eric", text: "Excuse me, did anyone turn in a student meal card this morning?", zh: "打扰一下，今天早上有人交来一张校园饭卡吗？", blankWord: "morning" },
@@ -1232,7 +1232,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-095",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 班会课谈减压方法",
+    title: "Class Meeting: Managing Exam Stress",
     topic: "心理调适",
     lines: [
       { id: 1, speaker: "Claire", text: "What's your favorite ten-minute way to relax between evening study sessions?", zh: "晚上两段自习之间，你最喜欢的十分钟放松方式是什么？", blankWord: "between" },
@@ -1245,7 +1245,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-096",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 参观非遗皮影戏",
+    title: "Visiting Intangible Heritage Shadow Puppetry",
     topic: "非遗文化",
     lines: [
       { id: 1, speaker: "Amy", text: "Look how smoothly the shadow puppet moves its sword behind the white screen!", zh: "看幕布后面那个皮影人物舞剑的动作多流畅！", blankWord: "screen" },
@@ -1258,7 +1258,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-097",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 制定周末家务分工",
+    title: "Dividing Weekend Household Chores",
     topic: "家庭责任",
     lines: [
       { id: 1, speaker: "Dad", text: "Mom worked overtime all week. Let's surprise her by cleaning the whole apartment!", zh: "妈妈这周加了一周班。我们把家里彻底打扫一遍给她个惊喜吧！", blankWord: "surprise" },
@@ -1271,7 +1271,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-098",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 选修高中社团憧憬",
+    title: "Looking Forward to High School Clubs",
     topic: "升学展望",
     lines: [
       { id: 1, speaker: "Henry", text: "I heard the senior high school we're aiming for has an astronomy club with real telescopes.", zh: "我听说我们目标高中有一个配真望远镜的天文社团。", blankWord: "telescopes" },
@@ -1284,7 +1284,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-099",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 考前检查文具袋",
+    title: "Checking the Pencil Case Before Exams",
     topic: "考试准备",
     lines: [
       { id: 1, speaker: "Mom", text: "Let's double-check your clear exam pouch tonight so tomorrow morning is stress-free.", zh: "今晚我们再核对一遍透明考试袋，这样明天早上就不会慌乱。", blankWord: "pouch" },
@@ -1297,7 +1297,7 @@ export const G9_LISTENING_PACK: ListeningItem[] = [
     id: "g9-l-100",
     stage: "zhongkao",
     gradeLevel: 9,
-    title: "中考场景 · 毕业典礼互道珍重",
+    title: "Farewell Wishes at the Graduation Ceremony",
     topic: "青春与感恩",
     lines: [
       { id: 1, speaker: "Mia", text: "Thank you for being my deskmate and study partner throughout Grade Nine.", zh: "谢谢你在整个初三做我的同桌和学习搭档。", blankWord: "partner" },
