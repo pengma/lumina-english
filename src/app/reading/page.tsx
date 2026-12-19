@@ -938,43 +938,6 @@ export default function ReadingPage() {
               moduleLabelZh="阅读理解"
               moduleLabelEn="Reading"
             />
-            <div className="inline-flex overflow-hidden rounded-full border border-gray-200 bg-[#f7f7f8] text-xs">
-              {(["en-US", "en-GB"] as const).map((a) => (
-                <button
-                  key={a}
-                  onClick={() => setReadAccent(a)}
-                  className={`px-2.5 py-1 font-medium ${
-                    readAccent === a ? "bg-white text-gray-900" : "text-gray-500"
-                  }`}
-                >
-                  {a === "en-US" ? (isEn ? "US" : "美音") : isEn ? "UK" : "英音"}
-                </button>
-              ))}
-            </div>
-
-            <button
-              onClick={() => (isReadingArticle ? stopArticleReading() : startArticleReading())}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                isReadingArticle
-                  ? "border-rose-400 bg-rose-50 text-rose-700"
-                  : "border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/70"
-              }`}
-            >
-              {isReadingArticle ? (
-                <>
-                  <Square className="h-3 w-3 fill-current" />
-                  <span>
-                    {isEn ? "Stop" : "停止朗读"}
-                    {readStep ? ` (${readStep.current}/${readStep.total})` : ""}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Volume2 className="h-3.5 w-3.5" />
-                  <span>{isEn ? "Read Aloud" : "一键朗读全文"}</span>
-                </>
-              )}
-            </button>
 
             {!isEn && (
               <button
@@ -1190,18 +1153,62 @@ export default function ReadingPage() {
           </span>
         </div>
 
-        <h1
-          className={`mt-1.5 rounded-xl font-sans text-2xl font-bold tracking-tight leading-snug text-slate-900 transition-colors ${
-            activeParaId === "__title__" ? "-mx-3 bg-indigo-50/55 px-3 py-1.5" : ""
-          }`}
-        >
-          {passage.title}
-        </h1>
-        {!isEn && canUseTranslation && showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
-          <p className="mt-1 text-base font-bold text-gray-900">
-            {passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh}
-          </p>
-        )}
+        <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+          <div className="min-w-0 flex-1">
+            <h1
+              className={`rounded-xl font-sans text-2xl font-bold tracking-tight leading-snug text-slate-900 transition-colors ${
+                activeParaId === "__title__" ? "-mx-3 bg-indigo-50/55 px-3 py-1.5" : ""
+              }`}
+            >
+              {passage.title}
+            </h1>
+            {!isEn && canUseTranslation && showTranslation && (passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh) && (
+              <p className="mt-1 text-base font-bold text-gray-900">
+                {passage.titleZh?.trim() || passageTranslations[passage.id]?.titleZh}
+              </p>
+            )}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:pt-0.5">
+            <button
+              type="button"
+              onClick={() => (isReadingArticle ? stopArticleReading() : startArticleReading())}
+              className={`inline-flex min-h-[38px] touch-manipulation items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-semibold shadow-sm transition sm:min-h-[34px] ${
+                isReadingArticle
+                  ? "border-rose-400 bg-rose-50 text-rose-700 hover:bg-rose-100/70"
+                  : "border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700"
+              }`}
+            >
+              {isReadingArticle ? (
+                <>
+                  <Square className="h-3 w-3 fill-current" />
+                  <span>
+                    {isEn ? "Stop Reading" : "停止朗读"}
+                    {readStep ? ` (${readStep.current}/${readStep.total})` : ""}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>{isEn ? "Read Aloud" : "朗读全文"}</span>
+                </>
+              )}
+            </button>
+            <div className="inline-flex overflow-hidden rounded-full border border-gray-200 bg-[#f7f7f8] text-xs">
+              {(["en-US", "en-GB"] as const).map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  onClick={() => setReadAccent(a)}
+                  className={`min-h-[34px] touch-manipulation px-2.5 py-1 font-medium transition sm:min-h-0 ${
+                    readAccent === a ? "bg-white text-gray-900 shadow-xs" : "text-gray-500 hover:text-gray-700"
+                  }`}
+                >
+                  {a === "en-US" ? (isEn ? "US" : "美音") : isEn ? "UK" : "英音"}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
         <p className="mt-2 mb-6 text-xs text-gray-400">
           {isEn
             ? `Words: ~${passage.wordCount} · Est. ${passage.estimatedMinutes} min · Click dashed words to look up & save`

@@ -10,9 +10,12 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Eye,
+  EyeOff,
   HelpCircle,
   Lightbulb,
   Loader2,
+  MessageSquare,
   Mic,
   MicOff,
   Play,
@@ -21,6 +24,7 @@ import {
   Shuffle,
   Sparkles,
   Square,
+  Users,
   Volume2,
   Waves,
 } from "lucide-react";
@@ -32,6 +36,11 @@ import {
   type OralTrack,
   type ShadowingSentence,
 } from "@/data/speaking-ielts";
+import {
+  DIALOGUE_CATEGORY_META,
+  JUNIOR_ROLEPLAY_DIALOGUES,
+  type DialogueCategory,
+} from "@/data/speaking-junior-dialogues";
 import { DailyCompletedReview } from "@/components/DailyCompletedReview";
 import {
   getLocalTimeHHMM,
@@ -146,7 +155,8 @@ export default function SpeakingPage() {
   } = useLearning();
   const isEn = uiLang === "en";
 
-  const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
+  const isXiaoxueStage = stage === "xiaoxue";
+  const activeMaxGrade = isXiaoxueStage ? activeXiaoxueGrade : undefined;
   const [track, setTrack] = useState<OralTrack>(
     stage === "ielts" ? "ielts" : stage === "xiaoxue" ? "xiaoxue" : "pep9"
   );
@@ -164,6 +174,9 @@ export default function SpeakingPage() {
       stage === "ielts" ? "ielts" : stage === "xiaoxue" ? "xiaoxue" : "pep9";
     setTrack(nextTrack);
     setAccent(stage === "ielts" ? "en-GB" : "en-US");
+    if (stage === "xiaoxue") {
+      setActiveTab((prev) => (prev === "part2" ? "part1" : prev));
+    }
   }, [stage]);
 
   // Strict 3-part daily check-in counters (persisted per account & date)
@@ -382,9 +395,59 @@ export default function SpeakingPage() {
     audioOnlyFallback?: boolean;
   } | null>(null);
 
+  // --- Junior High Multi-Turn Roleplay Dialogue Shadowing ---
+  const [shadowMode, setShadowMode] = useState<"dialogue" | "sentence">(
+    track === "pep9" ? "dialogue" : "sentence"
+  );
+  const [rpCategoryFilter, setRpCategoryFilter] = useState<"all" | DialogueCategory>("all");
+  const [rpDialogueIdx, setRpDialogueIdx] = useState(0);
+  const [rpStep, setRpStep] = useState(0);
+  const [rpResponses, setRpResponses] = useState<
+    Record<number, { text: string; audioUrl?: string; durationSec?: number }>
+  >({});
+  const [rpCurrentText, setRpCurrentText] = useState("");
+  const [rpCurrentAudioUrl, setRpCurrentAudioUrl] = useState<string | null>(null);
+  const [rpBlindMode, setRpBlindMode] = useState(false);
+  const [rpResult, setRpResult] = useState<{
+    overallScore: number;
+    avgWpm: number;
+    turnScores: Array<{
+      turnIdx: number;
+      score: number;
+      missedWords: string[];
+      audioOnlyFallback?: boolean;
+    }>;
+  } | null>(null);
+
+  const roleplayDialogues = useMemo(() => {
+    return JUNIOR_ROLEPLAY_DIALOGUES.filter((d) => {
+      if (shadowGradeFilter !== "all" && d.gradeTag !== shadowGradeFilter) return false;
+      if (rpCategoryFilter !== "all" && d.category !== rpCategoryFilter) return false;
+      return true;
+    });
+  }, [shadowGradeFilter, rpCategoryFilter]);
+
+  const currentRoleplay =
+    roleplayDialogues[Math.min(rpDialogueIdx, Math.max(0, roleplayDialogues.length - 1))] ??
+    JUNIOR_ROLEPLAY_DIALOGUES[0];
+
+  const rpStudentTurnIndices = useMemo(
+    () =>
+      currentRoleplay.turns
+        .map((t, i) => (t.speaker === "student" ? i : -1))
+        .filter((i) => i >= 0),
+    [currentRoleplay]
+  );
+
+  const rpAllRecorded = rpStep >= rpStudentTurnIndices.length;
+  const rpActiveTurnIdx = rpAllRecorded ? -1 : rpStudentTurnIndices[rpStep];
+  const isRoleplayActive = track === "pep9" && !handoff && shadowMode === "dialogue";
+
   // --- Shared Audio Recorder + Speech Recognition ---
   const [recording, setRecording] = useState(false);
-  const [recordingTarget, setRecordingTarget] = useState<"part1" | "part2" | "shadow" | "part3" | null>(null);
+  const [recordingTarget, setRecordingTarget] = useState<
+    "part1" | "part2" | "shadow" | "part3" | "roleplay" | null
+  >(null);
   const [micHint, setMicHint] = useState("");
   const [pendingAudioUrl, setPendingAudioUrl] = useState<string | null>(null);
   const [pendingRecordSec, setPendingRecordSec] = useState<number>(0);
@@ -416,13 +479,16 @@ export default function SpeakingPage() {
       setAccent(imported.accent);
       setActiveTab("shadowing");
       setShadowIdx(0);
-    } else if (modeParam === "shadowing" || modeParam === "part2" || modeParam === "part1") {
+    } else if (modeParam === "shadowing" || modeParam === "part1") {
       setActiveTab(modeParam);
+    } else if (modeParam === "part2" && !isXiaoxueStage) {
+      setActiveTab("part2");
     }
-  }, []);
+  }, [isXiaoxueStage]);
 
   // Reset track-scoped selections ONLY when `track` actually changes (not on free-mode or handoff toggles!)
   useEffect(() => {
+    setShadowMode(track === "pep9" ? "dialogue" : "sentence");
     const firstTopic = SPEAKING_PART1_TOPICS.find((t) => t.track === track);
     if (firstTopic && !isFreeModeRef.current) {
       setScenarioId(firstTopic.id);
@@ -632,7 +698,7 @@ export default function SpeakingPage() {
   );
 
   const startRecording = useCallback(
-    async (target: "part1" | "part2" | "shadow" | "part3") => {
+    async (target: "part1" | "part2" | "shadow" | "part3" | "roleplay") => {
       if (recording) {
         stopRecording();
         return;
@@ -642,6 +708,9 @@ export default function SpeakingPage() {
       setSpeakingStarted();
       if (target === "shadow") {
         setShadowResult(null);
+      }
+      if (target === "roleplay") {
+        setRpResult(null);
       }
       if (target === "part2") {
         setPart2Error(null);
@@ -662,6 +731,7 @@ export default function SpeakingPage() {
         if (target === "part1") setInput(clean);
         else if (target === "part2") setPart2Transcript(clean);
         else if (target === "shadow") setShadowSpoken(clean);
+        else if (target === "roleplay") setRpCurrentText(clean);
         else if (target === "part3") setPart3Input(clean);
       };
 
@@ -725,6 +795,11 @@ export default function SpeakingPage() {
               });
             } else if (target === "shadow") {
               setShadowAudioUrl((prev) => {
+                revokeBlobUrl(prev);
+                return url;
+              });
+            } else if (target === "roleplay") {
+              setRpCurrentAudioUrl((prev) => {
                 revokeBlobUrl(prev);
                 return url;
               });
@@ -901,12 +976,16 @@ export default function SpeakingPage() {
         stopRecording();
         return;
       }
-      if (activeTab === "part2") {
+      if (activeTab === "part2" && !isXiaoxueStage) {
         if (cuePhase === "idle" || cuePhase === "prep") {
           setCuePhase("speaking");
           setSpeakElapsed(0);
         }
         void startRecording("part2");
+      } else if (activeTab === "shadowing" && isRoleplayActive) {
+        if (!rpAllRecorded) {
+          void startRecording("roleplay");
+        }
       } else {
         const target = activeTab === "part1" ? "part1" : "shadow";
         void startRecording(target);
@@ -914,7 +993,7 @@ export default function SpeakingPage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeTab, cuePhase, recording, startRecording, stopRecording]);
+  }, [activeTab, cuePhase, isXiaoxueStage, isRoleplayActive, rpAllRecorded, recording, startRecording, stopRecording]);
 
   // Save expression to vocabulary book
   const isPhraseSaved = useCallback(
@@ -1395,6 +1474,185 @@ export default function SpeakingPage() {
     }
   };
 
+  // --- Roleplay Dialogue Shadowing Actions (Junior High) ---
+  const resetRoleplayProgress = useCallback(() => {
+    stopReplySpeech();
+    if (recording) stopRecording();
+    setRpStep(0);
+    setRpCurrentText("");
+    setRpCurrentAudioUrl((prev) => {
+      revokeBlobUrl(prev);
+      return null;
+    });
+    setRpResponses((prev) => {
+      Object.values(prev).forEach((r) => revokeBlobUrl(r.audioUrl));
+      return {};
+    });
+    setRpResult(null);
+  }, [recording, stopRecording, stopReplySpeech, revokeBlobUrl]);
+
+  useEffect(() => {
+    setRpDialogueIdx(0);
+    resetRoleplayProgress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shadowGradeFilter, rpCategoryFilter]);
+
+  const selectRoleplayIdx = (nextIdx: number) => {
+    resetRoleplayProgress();
+    setRpDialogueIdx(nextIdx);
+  };
+
+  const pickRandomRoleplay = () => {
+    if (roleplayDialogues.length <= 1) return;
+    const masteredSet = new Set(shadowMasteredIds);
+    const unmastered = roleplayDialogues
+      .map((d, idx) => (idx !== rpDialogueIdx && !masteredSet.has(d.id) ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (unmastered.length > 0) {
+      selectRoleplayIdx(unmastered[Math.floor(Math.random() * unmastered.length)]);
+      return;
+    }
+    let next = rpDialogueIdx;
+    while (next === rpDialogueIdx) {
+      next = Math.floor(Math.random() * roleplayDialogues.length);
+    }
+    selectRoleplayIdx(next);
+  };
+
+  const confirmRoleplayTurn = () => {
+    if (rpActiveTurnIdx < 0) return;
+    if (recording) stopRecording();
+    const cleanText = rpCurrentText.trim();
+    if (!cleanText && !rpCurrentAudioUrl) return;
+
+    const savedTurnIdx = rpActiveTurnIdx;
+    setRpResponses((prev) => {
+      if (prev[savedTurnIdx]?.audioUrl && prev[savedTurnIdx]?.audioUrl !== rpCurrentAudioUrl) {
+        revokeBlobUrl(prev[savedTurnIdx].audioUrl);
+      }
+      return {
+        ...prev,
+        [savedTurnIdx]: {
+          text: cleanText,
+          audioUrl: rpCurrentAudioUrl || undefined,
+          durationSec: pendingRecordSec || undefined,
+        },
+      };
+    });
+    setRpCurrentText("");
+    setRpCurrentAudioUrl(null);
+    setPendingRecordSec(0);
+    setSpeakingStarted();
+
+    const nextStep = rpStep + 1;
+    setRpStep(nextStep);
+
+    const nextAiTurn = currentRoleplay.turns[savedTurnIdx + 1];
+    if (nextAiTurn && nextAiTurn.speaker === "ai") {
+      setTimeout(() => {
+        speak(nextAiTurn.text, shadowRate);
+      }, 280);
+    }
+  };
+
+  const evaluateRoleplayDialogue = () => {
+    if (!rpAllRecorded || rpStudentTurnIndices.length === 0) return;
+    if (recording) stopRecording();
+
+    const turnScores: Array<{
+      turnIdx: number;
+      score: number;
+      missedWords: string[];
+      audioOnlyFallback?: boolean;
+    }> = [];
+    let totalWords = 0;
+    let totalWpm = 0;
+    let wpmCount = 0;
+
+    for (const turnIdx of rpStudentTurnIndices) {
+      const targetTurn = currentRoleplay.turns[turnIdx];
+      const resp = rpResponses[turnIdx];
+      const spoken = resp?.text?.trim() || "";
+      const isAudioOnly = !spoken && Boolean(resp?.audioUrl);
+      const fluency = analyzeSpeechFluency(spoken, resp?.durationSec);
+      totalWords += fluency.wordCount;
+      if (fluency.wpm > 0) {
+        totalWpm += fluency.wpm;
+        wpmCount += 1;
+      }
+      const match = spoken
+        ? scoreShadowingMatch(targetTurn.text, spoken)
+        : { score: isAudioOnly ? 80 : 0, matchedCount: 0, totalCount: 0, missedWords: [] };
+      turnScores.push({
+        turnIdx,
+        score: match.score,
+        missedWords: match.missedWords,
+        audioOnlyFallback: isAudioOnly,
+      });
+    }
+
+    const overallScore = Math.round(
+      turnScores.reduce((acc, t) => acc + t.score, 0) / Math.max(1, turnScores.length)
+    );
+    const avgWpm = wpmCount > 0 ? Math.round(totalWpm / wpmCount) : 0;
+
+    setRpResult({ overallScore, avgWpm, turnScores });
+    setSpeakingStarted();
+
+    recordSpeakingMetric(
+      {
+        mode: "shadowing",
+        track,
+        wordCount: totalWords,
+        wpm: avgWpm,
+        fillerCount: 0,
+        shadowScore: overallScore,
+      },
+      user?.id
+    );
+
+    if (overallScore >= 70) {
+      const newTurnIds = rpStudentTurnIndices.map((idx) => `${currentRoleplay.id}-t${idx}`);
+      setShadowPassedIds((prev) => {
+        const merged = Array.from(new Set([...prev, ...newTurnIds]));
+        if (merged.length >= TARGET_SHADOWING_LINES) {
+          setShadowDoneStored(true);
+        }
+        return merged;
+      });
+
+      setDailyReviewRecords(
+        upsertDailyReviewRecord(user?.id, stage, "speaking", {
+          id: `roleplay_${currentRoleplay.id}`,
+          title: isEn
+            ? `Roleplay · ${currentRoleplay.titleEn}`
+            : `角色扮演 · ${currentRoleplay.title}`,
+          subtitle: formatOralUnitBadge(currentRoleplay.unitBadge, uiLang),
+          completedAt: getLocalTimeHHMM(),
+          summary: isEn ? `Dialogue Match ${overallScore}%` : `整段匹配度 ${overallScore}%`,
+          items: rpStudentTurnIndices.map((turnIdx) => {
+            const targetTurn = currentRoleplay.turns[turnIdx];
+            const resp = rpResponses[turnIdx];
+            return {
+              prompt: targetTurn.text,
+              userAnswer:
+                resp?.text?.trim() ||
+                (isEn ? "(Voice recording submitted)" : "（已提交跟读录音）"),
+              correctAnswer: targetTurn.text,
+              isCorrect: true,
+            };
+          }),
+        })
+      );
+
+      const updatedShadow = addMasteredIds("speaking_shadow", [currentRoleplay.id], user?.id, trackStage);
+      setShadowMasteredIds(updatedShadow);
+      if (user?.id) {
+        void upsertCloudMasteredIds(user.id, "speaking_shadow", trackStage, [currentRoleplay.id]);
+      }
+    }
+  };
+
   // Overall track mastery metrics (ID-based so future additions never affect completed items)
   const cueMasteredSet = useMemo(() => new Set(cueMasteredIds), [cueMasteredIds]);
   const allTrackCueCards = useMemo(() => {
@@ -1464,9 +1722,14 @@ export default function SpeakingPage() {
   const part1DoneToday = part1DoneStored || validTurns >= TARGET_CONVERSATION_TURNS;
   const part2DoneToday = part2Completed;
   const shadowDoneToday = shadowDoneStored || shadowPassedIds.length >= shadowDailyTarget;
+  const requiredPartsCount = isXiaoxueStage ? 2 : 3;
   const completedSubtasksCount =
-    (part1DoneToday ? 1 : 0) + (part2DoneToday ? 1 : 0) + (shadowDoneToday ? 1 : 0);
-  const checkinReady = part1DoneToday && part2DoneToday && shadowDoneToday;
+    (part1DoneToday ? 1 : 0) +
+    (!isXiaoxueStage && part2DoneToday ? 1 : 0) +
+    (shadowDoneToday ? 1 : 0);
+  const checkinReady = isXiaoxueStage
+    ? part1DoneToday && shadowDoneToday
+    : part1DoneToday && part2DoneToday && shadowDoneToday;
 
   // Persist today's 3-part check-in progress per account and mark overall AI Speaking done ONLY when all 3 parts pass
   useEffect(() => {
@@ -1569,17 +1832,21 @@ export default function SpeakingPage() {
             <CheckCircle2 className="h-3.5 w-3.5" />
             {checkinReady
               ? isEn
-                ? "Today's Speaking Complete (3/3)"
-                : "今日口语打卡已完成（3/3）"
+                ? `Today's Speaking Complete (${requiredPartsCount}/${requiredPartsCount})`
+                : `今日口语打卡已完成（${requiredPartsCount}/${requiredPartsCount}）`
               : isEn
-              ? `Daily Check-in: ${completedSubtasksCount}/3 parts done`
-              : `今日口语打卡：${completedSubtasksCount}/3 项已达标`}
+              ? `Daily Check-in: ${completedSubtasksCount}/${requiredPartsCount} parts done`
+              : `今日口语打卡：${completedSubtasksCount}/${requiredPartsCount} 项已达标`}
           </span>
         </div>
       </div>
 
-      {/* 3-Tab Mode Switcher with per-part check-in status badges */}
-      <div className="mb-4 grid min-w-0 grid-cols-3 gap-1.5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-1.5 sm:gap-2">
+      {/* Tab Mode Switcher (2 tabs for Primary School, 3 tabs for Junior/High/IELTS) */}
+      <div
+        className={`mb-4 grid min-w-0 gap-1.5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-1.5 sm:gap-2 ${
+          isXiaoxueStage ? "grid-cols-2" : "grid-cols-3"
+        }`}
+      >
         {[
           {
             id: "part1" as const,
@@ -1590,17 +1857,37 @@ export default function SpeakingPage() {
               ? `${Math.min(validTurns, TARGET_CONVERSATION_TURNS)}/${TARGET_CONVERSATION_TURNS} turns`
               : `${Math.min(validTurns, TARGET_CONVERSATION_TURNS)}/${TARGET_CONVERSATION_TURNS} 轮`,
           },
-          {
-            id: "part2" as const,
-            label: isEn ? "Part 2 - Cue Card" : "Part 2 - 题卡陈述",
-            sub: isEn ? "60s Prep + Timed Speech" : "60秒构思 · 计时独白",
-            done: part2DoneToday,
-            progress: isEn ? "0/1 card" : "0/1 题",
-          },
+          ...(!isXiaoxueStage
+            ? [
+                {
+                  id: "part2" as const,
+                  label: isEn ? "Part 2 - Cue Card" : "Part 2 - 题卡陈述",
+                  sub: isEn ? "60s Prep + Timed Speech" : "60秒构思 · 计时独白",
+                  done: part2DoneToday,
+                  progress: isEn ? "0/1 card" : "0/1 题",
+                },
+              ]
+            : []),
           {
             id: "shadowing" as const,
-            label: isEn ? "Part 3 - Shadowing" : "Part 3 - 影子跟读",
-            sub: isEn ? "Record & Compare Audio" : "原声录音对比 · 精听联动",
+            label: isXiaoxueStage
+              ? isEn
+                ? "Part 2 - Shadowing"
+                : "Part 2 - 影子跟读"
+              : isEn
+              ? "Part 3 - Shadowing"
+              : "Part 3 - 影子跟读",
+            sub: isXiaoxueStage
+              ? isEn
+                ? "Listen, Record & Imitate"
+                : "原声录音模仿 · 跟读达标"
+              : track === "pep9"
+              ? isEn
+                ? "Roleplay Dialogues & Shadowing"
+                : "角色扮演对话 · 原声录音对比"
+              : isEn
+              ? "Record & Compare Audio"
+              : "原声录音对比 · 精听联动",
             done: shadowDoneToday,
             progress: isEn
               ? `${Math.min(shadowPassedIds.length, shadowDailyTarget)}/${shadowDailyTarget} lines`
@@ -1724,13 +2011,23 @@ export default function SpeakingPage() {
                       <>
                         <strong>Daily Check-in Rule: </strong>
                         Complete <strong>{TARGET_CONVERSATION_TURNS} valid turns</strong> (at least <strong>5 English words</strong> per turn) to pass this part.{" "}
-                        <strong>All 3 tabs (Conversation, Cue Card, Shadowing)</strong> must pass to mark today&apos;s Speaking check-in complete.
+                        {isXiaoxueStage ? (
+                          <strong>Both tabs (Scenario Q&amp;A &amp; Shadowing)</strong>
+                        ) : (
+                          <strong>All 3 tabs (Conversation, Cue Card, Shadowing)</strong>
+                        )}{" "}
+                        must pass to mark today&apos;s Speaking check-in complete.
                       </>
                     ) : (
                       <>
                         <strong>今日最低打卡要求：</strong>
                         完成 <strong>{TARGET_CONVERSATION_TURNS} 轮有效对话</strong>（每轮英文回答不少于 <strong>5 个单词</strong>），即可点亮本项「已达标」。
-                        <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
+                        {isXiaoxueStage ? (
+                          <strong>情景问答、影子跟读 2 项全部达标后</strong>
+                        ) : (
+                          <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>
+                        )}
+                        ，今日 AI 对话学习进度才会显示已完成。
                       </>
                     )}
                   </span>
@@ -2038,7 +2335,7 @@ export default function SpeakingPage() {
       )}
 
       {/* ================= TAB 2: PART 2 & 3 CUE CARDS ================= */}
-      {activeTab === "part2" && (
+      {!isXiaoxueStage && activeTab === "part2" && (
         <div className="space-y-4">
           {/* Kid-friendly Chinese Usage Guide for Cue Cards */}
           <div
@@ -2651,7 +2948,7 @@ export default function SpeakingPage() {
       )}
 
       {/* ================= TAB 3: SHADOWING STUDIO ================= */}
-      {activeTab === "shadowing" && currentShadow && (
+      {activeTab === "shadowing" && (isRoleplayActive || currentShadow) && (
         <div className="space-y-4">
           {/* Kid-friendly Chinese Usage Guide for Shadowing */}
           <div
@@ -2668,7 +2965,11 @@ export default function SpeakingPage() {
               <span className="flex items-center gap-1.5 font-semibold text-sky-800">
                 <BookOpen className="h-4 w-4 shrink-0" />
                 <span>
-                  {isEn
+                  {isRoleplayActive
+                    ? isEn
+                      ? "Usage Guide & Check-in Rule (Roleplay Dialogue Shadowing)"
+                      : "使用说明与今日打卡要求（角色扮演多轮对话跟读）"
+                    : isEn
                     ? "Usage Guide & Check-in Rule (Shadowing)"
                     : "使用说明与今日打卡要求（影子跟读）"}
                 </span>
@@ -2690,7 +2991,17 @@ export default function SpeakingPage() {
             {showShadowGuide && (
               <div className="mt-2.5 space-y-2">
                 <p className="text-[11px] leading-relaxed text-sky-900/90">
-                  {isEn ? (
+                  {isRoleplayActive ? (
+                    isEn ? (
+                      <>
+                        <strong>Roleplay Dialogue Shadowing</strong> puts you inside real-life scenarios (daily life, travel, hotel, study). AI plays one role and speaks first; you record your reply turn by turn until the whole conversation finishes.
+                      </>
+                    ) : (
+                      <>
+                        <strong>角色扮演多轮对话跟读</strong>模拟真实生活、旅游、酒店与学习场景：AI 扮演对话搭档先说一句，你必须录制下一句回应并推进剧情，<strong>整段对话全部录完</strong>后才能解锁「检测整段对话匹配度」。
+                      </>
+                    )
+                  ) : isEn ? (
                     <>
                       <strong>Shadowing</strong> means closely imitating native pronunciation, word stress, linking, and intonation to build both <strong>spoken fluency</strong> and <strong>listening speed</strong>.
                     </>
@@ -2703,10 +3014,22 @@ export default function SpeakingPage() {
                 <div className="grid gap-2 sm:grid-cols-3">
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
                     <div className="font-semibold text-sky-700">
-                      {isEn ? "1. Listen & Read Tip" : "① 听原声 + 看连读提示"}
+                      {isRoleplayActive
+                        ? isEn
+                          ? "1. Listen to AI Partner"
+                          : "① 听搭档说上一句"
+                        : isEn
+                        ? "1. Listen & Read Tip"
+                        : "① 听原声 + 看连读提示"}
                     </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      {isEn ? (
+                      {isRoleplayActive ? (
+                        isEn ? (
+                          <>Listen to AI&apos;s line first (adjust <code className="rounded bg-gray-100 px-1">0.8x/1.0x</code> speed anytime) and get into character.</>
+                        ) : (
+                          <>先听 AI 搭档说上一句（可随时调 <code className="rounded bg-gray-100 px-1">0.8x/1.0x</code> 语速），理解语境并准备回应。</>
+                        )
+                      ) : isEn ? (
                         <>
                           Click Listen Native first (switch to <code className="rounded bg-gray-100 px-1">0.8x</code> if needed) and check the yellow stress & linking tip.
                         </>
@@ -2719,10 +3042,22 @@ export default function SpeakingPage() {
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
                     <div className="font-semibold text-sky-700">
-                      {isEn ? "2. Record & Compare" : "② 录音模仿 + 回放对比"}
+                      {isRoleplayActive
+                        ? isEn
+                          ? "2. Record Turn by Turn"
+                          : "② 逐轮录音回应（支持盲说）"
+                        : isEn
+                        ? "2. Record & Compare"
+                        : "② 录音模仿 + 回放对比"}
                     </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      {isEn ? (
+                      {isRoleplayActive ? (
+                        isEn ? (
+                          <>Record your line and tap Confirm to unlock AI&apos;s next reply. Toggle <strong>Blind Mode</strong> to hide English text for a real speaking challenge!</>
+                        ) : (
+                          <>录制你的下一句后点「确认进入下一轮」，AI 会自动接话；进阶可开启<strong>「遮盖英文 · 盲说挑战」</strong>，只看中文和关键词脱稿说！</>
+                        )
+                      ) : isEn ? (
                         <>
                           Click Record Shadowing and speak aloud, then play back <strong>your own recording</strong> to compare with the native voice.
                         </>
@@ -2735,10 +3070,22 @@ export default function SpeakingPage() {
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
                     <div className="font-semibold text-sky-700">
-                      {isEn ? "3. Score Match (5 Lines)" : "③ 检测过关（5 句达标）"}
+                      {isRoleplayActive
+                        ? isEn
+                          ? "3. Full-Dialogue Check"
+                          : "③ 整段结束后统一检测"
+                        : isEn
+                        ? "3. Score Match (5 Lines)"
+                        : "③ 检测过关（5 句达标）"}
                     </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      {isEn ? (
+                      {isRoleplayActive ? (
+                        isEn ? (
+                          <>Only after finishing <strong>all turns</strong> does <strong>Check Full Dialogue Match</strong> unlock. Score <strong>70%+</strong> to pass and credit all turns!</>
+                        ) : (
+                          <>完成<strong>全部对话轮次</strong>后解锁「检测整段对话匹配度」，整段平均达 <strong>70%</strong> 即过关，且本段所有学生轮次均计入今日打卡！</>
+                        )
+                      ) : isEn ? (
                         <>
                           Click Check Match to highlight missed words. Reach <strong>70%</strong> to pass a line; finish <strong>5 lines</strong> to pass today&apos;s shadowing.
                         </>
@@ -2756,14 +3103,24 @@ export default function SpeakingPage() {
                     {isEn ? (
                       <>
                         <strong>Daily Check-in Rule: </strong>
-                        Pass <strong>{TARGET_SHADOWING_LINES} distinct sentences</strong> at <strong>70%+ match</strong> (or all lines if an imported listening set has fewer; if speech-to-text is unavailable on your network, checking after recording audio also counts).{" "}
-                        <strong>All 3 tabs (Conversation, Cue Card, Shadowing)</strong> must pass to mark today&apos;s Speaking check-in complete.
+                        Pass <strong>{TARGET_SHADOWING_LINES} lines</strong> at <strong>70%+ match</strong> (finishing 1–2 full roleplay dialogues counts all student turns).{" "}
+                        {isXiaoxueStage ? (
+                          <strong>Both tabs (Scenario Q&amp;A &amp; Shadowing)</strong>
+                        ) : (
+                          <strong>All 3 tabs (Conversation, Cue Card, Shadowing)</strong>
+                        )}{" "}
+                        must pass to mark today&apos;s Speaking check-in complete.
                       </>
                     ) : (
                       <>
                         <strong>今日最低打卡要求：</strong>
-                        累计完成 <strong>{TARGET_SHADOWING_LINES} 句</strong>不同句子的跟读检测（若导入的听力对话不足 {TARGET_SHADOWING_LINES} 句，则完成该组全部句子），每句匹配度达 <strong>70% 及以上</strong>（当前网络若无法自动转文字，录完原声后点检测也计为达标），即可点亮本项「已达标」。
-                        <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>，今日 AI 对话学习进度才会显示已完成。
+                        累计完成 <strong>{TARGET_SHADOWING_LINES} 句</strong>跟读检测且匹配度达 <strong>70% 及以上</strong>（完成 1–2 段完整角色扮演对话即可累计达标；若网络不支持自动转文字，录完原声后点检测也计为达标），即可点亮本项「已达标」。
+                        {isXiaoxueStage ? (
+                          <strong>情景问答、影子跟读 2 项全部达标后</strong>
+                        ) : (
+                          <strong>情景问答、题卡陈述、影子跟读 3 项全部达标后</strong>
+                        )}
+                        ，今日 AI 对话学习进度才会显示已完成。
                       </>
                     )}
                   </span>
@@ -2772,6 +3129,564 @@ export default function SpeakingPage() {
             )}
           </div>
 
+          {/* Junior High Mode Switcher: Multi-Turn Roleplay Dialogue vs Single-Sentence */}
+          {track === "pep9" && !handoff && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200/80 bg-indigo-50/50 px-3.5 py-2.5">
+              <div className="inline-flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopReplySpeech();
+                    if (recording) stopRecording();
+                    setShadowMode("dialogue");
+                  }}
+                  className={`inline-flex min-h-[36px] touch-manipulation items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                    shadowMode === "dialogue"
+                      ? "bg-indigo-600 text-white shadow-sm"
+                      : "bg-white text-gray-700 hover:bg-indigo-50"
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>{isEn ? "Roleplay Dialogue (Multi-Turn)" : "角色扮演对话（多轮互动）"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopReplySpeech();
+                    if (recording) stopRecording();
+                    setShadowMode("sentence");
+                  }}
+                  className={`inline-flex min-h-[36px] touch-manipulation items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                    shadowMode === "sentence"
+                      ? "bg-indigo-600 text-white shadow-sm"
+                      : "bg-white text-gray-700 hover:bg-indigo-50"
+                  }`}
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  <span>{isEn ? "Single Sentence" : "单句精练"}</span>
+                </button>
+              </div>
+              <span className="text-[11px] text-indigo-700/90">
+                {shadowMode === "dialogue"
+                  ? isEn
+                    ? "AI speaks → You record reply → Score full dialogue at the end"
+                    : "AI 说上一句 → 你录下一句 → 整段结束后统一检测匹配度"
+                  : isEn
+                  ? "Practice single high-frequency exam sentences"
+                  : "单句模仿连读、重音与升降调"}
+              </span>
+            </div>
+          )}
+
+          {isRoleplayActive ? (
+            <div className="space-y-4">
+              {/* Roleplay Overall Progress Bar */}
+              {(() => {
+                const rpTotal = JUNIOR_ROLEPLAY_DIALOGUES.length;
+                const rpDone = JUNIOR_ROLEPLAY_DIALOGUES.filter((d) => shadowMasteredSet.has(d.id)).length;
+                const rpPct = rpTotal > 0 ? Math.round((rpDone / rpTotal) * 100) : 0;
+                return (
+                  <div className="rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-gray-900">
+                          {isEn
+                            ? `Roleplay Dialogue Progress: ${rpDone} / ${rpTotal} dialogues (${rpPct}%)`
+                            : `角色扮演对话进度：已通关 ${rpDone} / ${rpTotal} 段（${rpPct}%）`}
+                        </span>
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                          {user?.id ? (isEn ? "Cloud Synced" : "账号云端已同步") : isEn ? "Saved Locally" : "本地保存"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={pickRandomRoleplay}
+                        className="inline-flex min-h-[32px] touch-manipulation items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                      >
+                        <Shuffle className="h-3.5 w-3.5" />
+                        <span>{isEn ? "Random Dialogue" : "随机换一段"}</span>
+                      </button>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all"
+                        style={{ width: `${rpPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Grade + Category Filters & Dialogue Selector */}
+              <div className="space-y-3 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {JUNIOR_GRADE_OPTIONS.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => setShadowGradeFilter(g.id)}
+                        className={`min-h-[34px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                          shadowGradeFilter === g.id
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "bg-white text-gray-600 hover:bg-gray-100"
+                        }`}
+                      >
+                        {isEn ? g.labelEn : g.labelZh}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setRpCategoryFilter("all")}
+                      className={`min-h-[34px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                        rpCategoryFilter === "all"
+                          ? "bg-gray-900 text-white shadow-sm"
+                          : "bg-white text-gray-600 hover:bg-gray-100"
+                      }`}
+                    >
+                      {isEn ? "All Topics" : "全部场景"}
+                    </button>
+                    {(["life", "travel", "hotel", "study"] as DialogueCategory[]).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setRpCategoryFilter(cat)}
+                        className={`min-h-[34px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                          rpCategoryFilter === cat
+                            ? "bg-gray-900 text-white shadow-sm"
+                            : "bg-white text-gray-600 hover:bg-gray-100"
+                        }`}
+                      >
+                        {isEn ? DIALOGUE_CATEGORY_META[cat].labelEn : DIALOGUE_CATEGORY_META[cat].labelZh}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {roleplayDialogues.map((dlg, idx) => {
+                    const isSelected = dlg.id === currentRoleplay.id;
+                    const isDone = shadowMasteredSet.has(dlg.id);
+                    const meta = DIALOGUE_CATEGORY_META[dlg.category];
+                    return (
+                      <button
+                        key={dlg.id}
+                        type="button"
+                        onClick={() => selectRoleplayIdx(idx)}
+                        className={`w-56 shrink-0 touch-manipulation rounded-xl border p-2.5 text-left transition sm:w-64 ${
+                          isSelected
+                            ? "border-indigo-500 bg-white shadow-sm ring-1 ring-indigo-200"
+                            : isDone
+                            ? "border-emerald-200 bg-emerald-50/50 hover:bg-white"
+                            : "border-gray-200 bg-white/80 hover:bg-white"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.badgeClass}`}>
+                            {formatOralUnitBadge(dlg.unitBadge, uiLang)}
+                          </span>
+                          {isDone && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              <Check className="h-2.5 w-2.5" />
+                              {isEn ? "Done" : "已练"}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 truncate text-xs font-semibold text-gray-900">
+                          {isEn ? dlg.titleEn : dlg.title}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-gray-500">
+                          {isEn
+                            ? `${dlg.turns.length} turns · ${dlg.turns.filter((t) => t.speaker === "student").length} replies`
+                            : `共 ${dlg.turns.length} 句对话 · 需你回应 ${dlg.turns.filter((t) => t.speaker === "student").length} 轮`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Active Multi-Turn Roleplay Dialogue Card */}
+              <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
+                {/* Header: Badges, Roles, Speed & Blind Challenge Toggle */}
+                <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-4">
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                        {formatOralUnitBadge(currentRoleplay.unitBadge, uiLang)}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${DIALOGUE_CATEGORY_META[currentRoleplay.category].badgeClass}`}
+                      >
+                        {isEn
+                          ? DIALOGUE_CATEGORY_META[currentRoleplay.category].labelEn
+                          : DIALOGUE_CATEGORY_META[currentRoleplay.category].labelZh}
+                      </span>
+                      {shadowMasteredSet.has(currentRoleplay.id) && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          <Check className="h-3 w-3" />
+                          {isEn ? "Completed" : "已通关"}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="text-base font-bold text-gray-900 sm:text-lg">
+                      {isEn ? currentRoleplay.titleEn : currentRoleplay.title}
+                    </h2>
+                    <p className="text-xs leading-relaxed text-gray-600">
+                      {isEn ? currentRoleplay.scenarioEn : currentRoleplay.scenarioZh}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                      <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
+                        {isEn ? `AI Role: ${currentRoleplay.aiRoleEn}` : `AI 扮演：${currentRoleplay.aiRoleZh}`}
+                      </span>
+                      <span className="rounded-lg bg-indigo-50 px-2.5 py-1 font-medium text-indigo-700">
+                        {isEn ? `Your Role: ${currentRoleplay.studentRoleEn}` : `你扮演：${currentRoleplay.studentRoleZh}`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setRpBlindMode((v) => !v)}
+                      className={`inline-flex min-h-[34px] touch-manipulation items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                        rpBlindMode
+                          ? "border-amber-300 bg-amber-50 text-amber-800"
+                          : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                      }`}
+                    >
+                      {rpBlindMode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      <span>
+                        {rpBlindMode
+                          ? isEn
+                            ? "Blind Mode: ON"
+                            : "盲说挑战：已遮盖英文"
+                          : isEn
+                          ? "Blind Mode"
+                          : "遮盖英文 · 盲说挑战"}
+                      </span>
+                    </button>
+
+                    <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
+                      {[0.8, 0.92, 1.05].map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setShadowRate(r)}
+                          className={`px-2.5 py-1 font-mono ${shadowRate === r ? "bg-white font-semibold text-gray-900" : "text-gray-500"}`}
+                        >
+                          {r === 0.8 ? "0.8x" : r === 0.92 ? "1.0x" : "1.1x"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mb-4 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-xs text-amber-900">
+                  <strong>{isEn ? "Speaking Tip: " : "表达与连读提示："}</strong>
+                  {isEn ? currentRoleplay.tipEn : currentRoleplay.tip}
+                </div>
+
+                {/* Turn-by-Turn Interactive Dialogue Stream */}
+                <div className="space-y-3">
+                  {currentRoleplay.turns.map((turn, idx) => {
+                    const maxVisibleIdx = rpAllRecorded
+                      ? currentRoleplay.turns.length - 1
+                      : rpActiveTurnIdx;
+                    if (idx > maxVisibleIdx) return null;
+
+                    if (turn.speaker === "ai") {
+                      return (
+                        <div key={idx} className="flex justify-start">
+                          <div className="w-full max-w-2xl rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
+                            <div className="mb-1.5 flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-slate-600">
+                                {turn.speakerName} · {isEn ? `Line ${idx + 1}` : `第 ${idx + 1} 句`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => speak(turn.text, shadowRate)}
+                                className="inline-flex min-h-[32px] touch-manipulation items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-indigo-400 hover:text-indigo-700"
+                              >
+                                <Volume2 className="h-3.5 w-3.5" />
+                                <span>{isEn ? "Play" : "听这句"}</span>
+                              </button>
+                            </div>
+                            <p className="break-words font-serif text-base font-semibold leading-relaxed text-gray-900 sm:text-lg">
+                              {turn.text}
+                            </p>
+                            {!isEn && turn.zh && (
+                              <p className="mt-1 text-xs text-gray-500">{turn.zh}</p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const savedResp = rpResponses[idx];
+                    const turnScoreObj = rpResult?.turnScores.find((t) => t.turnIdx === idx);
+
+                    if (savedResp) {
+                      return (
+                        <div key={idx} className="flex justify-end">
+                          <div className="w-full max-w-2xl rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3.5 sm:p-4">
+                            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-indigo-700">
+                                {isEn ? `Your Reply · Line ${idx + 1}` : `你的回应 · 第 ${idx + 1} 句`}
+                              </span>
+                              {turnScoreObj && (
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    turnScoreObj.score >= 70
+                                      ? "bg-emerald-100 text-emerald-700"
+                                      : "bg-amber-100 text-amber-800"
+                                  }`}
+                                >
+                                  {turnScoreObj.audioOnlyFallback
+                                    ? isEn
+                                      ? "✓ Recorded"
+                                      : "✓ 已录音"
+                                    : `${turnScoreObj.score}%`}
+                                </span>
+                              )}
+                            </div>
+                            <p className="break-words text-sm font-medium text-gray-900">
+                              {savedResp.text ||
+                                (isEn ? "(Voice recording submitted)" : "（已提交原声录音）")}
+                            </p>
+                            {savedResp.audioUrl && (
+                              <audio controls playsInline src={savedResp.audioUrl} className="mt-2 h-8 w-full" />
+                            )}
+                            <div className="mt-2 rounded-lg bg-white/90 px-3 py-2 text-xs text-gray-600">
+                              <span className="font-semibold text-gray-500">
+                                {isEn ? "Target: " : "参考原句："}
+                              </span>
+                              <span className="font-serif text-gray-800">{turn.text}</span>
+                            </div>
+                            {turnScoreObj && turnScoreObj.missedWords.length > 0 && (
+                              <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-rose-700">
+                                <span>{isEn ? "Missed:" : "漏读/模糊词："}</span>
+                                {turnScoreObj.missedWords.slice(0, 6).map((w) => (
+                                  <span
+                                    key={w}
+                                    className="rounded bg-white px-1.5 py-0.5 font-mono ring-1 ring-rose-200"
+                                  >
+                                    {w}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    // Active student turn waiting for recording
+                    return (
+                      <div key={idx} className="flex justify-end">
+                        <div className="w-full max-w-2xl rounded-2xl border-2 border-indigo-400 bg-white p-4 shadow-sm sm:p-5">
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                              {isEn
+                                ? `Your Turn (${rpStep + 1}/${rpStudentTurnIndices.length})`
+                                : `轮到你回应（第 ${rpStep + 1} / ${rpStudentTurnIndices.length} 轮）`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => speak(turn.text, shadowRate)}
+                              className="inline-flex min-h-[32px] touch-manipulation items-center gap-1 rounded-lg border border-gray-200 bg-[#f7f7f8] px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-indigo-400 hover:text-indigo-700"
+                            >
+                              <Play className="h-3.5 w-3.5" />
+                              <span>{isEn ? "Play Reference" : "听参考示范"}</span>
+                            </button>
+                          </div>
+
+                          {rpBlindMode ? (
+                            <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/60 p-3">
+                              <div className="text-xs font-semibold text-amber-800">
+                                {isEn ? "Blind Challenge — Speak from meaning & cues:" : "盲说挑战（已遮盖英文，看中文与关键词开口说）："}
+                              </div>
+                              {!isEn && turn.zh && (
+                                <p className="mt-1 text-sm font-medium text-gray-900">{turn.zh}</p>
+                              )}
+                              {(turn.hint || turn.hintEn) && (
+                                <p className="mt-1 font-mono text-xs text-indigo-700">
+                                  {isEn ? `Keywords: ${turn.hintEn || turn.hint}` : `关键词提示：${turn.hint || turn.hintEn}`}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <div>
+                              <p className="break-words font-serif text-lg font-semibold leading-relaxed text-gray-900 sm:text-xl">
+                                {turn.text}
+                              </p>
+                              {!isEn && turn.zh && (
+                                <p className="mt-1 text-xs text-gray-600">{turn.zh}</p>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void startRecording("roleplay")}
+                              className={`inline-flex min-h-[42px] touch-manipulation items-center gap-2 rounded-xl px-4 text-xs font-semibold transition sm:text-sm ${
+                                recording && recordingTarget === "roleplay"
+                                  ? "animate-pulse bg-rose-600 text-white"
+                                  : "bg-indigo-600 text-white hover:bg-indigo-700"
+                              }`}
+                            >
+                              {recording && recordingTarget === "roleplay" ? (
+                                <>
+                                  <Square className="h-4 w-4 fill-current" />
+                                  <span>{isEn ? "Stop Recording" : "停止录音"}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Mic className="h-4 w-4" />
+                                  <span>{isEn ? "Record Reply" : "录音回应本句"}</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={confirmRoleplayTurn}
+                              disabled={!rpCurrentText.trim() && !rpCurrentAudioUrl}
+                              className="inline-flex min-h-[42px] touch-manipulation items-center gap-1.5 rounded-xl bg-gray-900 px-4 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-40 sm:text-sm"
+                            >
+                              <Check className="h-4 w-4" />
+                              <span>
+                                {rpStep + 1 < rpStudentTurnIndices.length
+                                  ? isEn
+                                    ? "Confirm & Next Turn →"
+                                    : "确认本句 · 下一轮 →"
+                                  : isEn
+                                  ? "Finish Last Line ✓"
+                                  : "确认最后一句 ✓"}
+                              </span>
+                            </button>
+                          </div>
+
+                          {micHint && <p className="mt-2 text-xs text-amber-700">{micHint}</p>}
+
+                          {rpCurrentAudioUrl && (
+                            <audio controls playsInline src={rpCurrentAudioUrl} className="mt-2.5 h-9 w-full" />
+                          )}
+
+                          <input
+                            type="text"
+                            value={rpCurrentText}
+                            onChange={(e) => setRpCurrentText(e.target.value)}
+                            placeholder={
+                              isEn
+                                ? "Recognized speech appears here (you can also edit)..."
+                                : "录音识别的英文将显示在这里（也可手动微调）..."
+                            }
+                            className="mt-2.5 h-10 w-full rounded-lg border border-gray-200 bg-[#f7f7f8] px-3 text-base outline-none focus:border-indigo-500 focus:bg-white sm:h-9 sm:text-sm"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Full-Dialogue Match Check Bar (Unlocks ONLY after all turns complete) */}
+                <div className="mt-5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-gray-700">
+                      {rpAllRecorded ? (
+                        <span className="font-semibold text-emerald-700">
+                          {isEn
+                            ? "All dialogue turns recorded! Ready to check your full-dialogue match score."
+                            : "整段对话已全部录完！现在可以检测整段对话匹配度。"}
+                        </span>
+                      ) : (
+                        <span>
+                          {isEn
+                            ? `${rpStudentTurnIndices.length - rpStep} turn(s) left — finish the entire dialogue to unlock match checking.`
+                            : `还差 ${rpStudentTurnIndices.length - rpStep} 轮回应，完成整段对话后即可解锁「检测整段对话匹配度」。`}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={evaluateRoleplayDialogue}
+                      disabled={!rpAllRecorded}
+                      className="inline-flex min-h-[42px] touch-manipulation items-center gap-2 rounded-xl bg-emerald-600 px-5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-500 sm:text-sm"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>{isEn ? "Check Full Dialogue Match" : "检测整段对话匹配度"}</span>
+                    </button>
+                  </div>
+
+                  {rpResult && (
+                    <div
+                      className={`mt-3 rounded-xl border p-3.5 text-xs ${
+                        rpResult.overallScore >= 70
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                          : "border-amber-200 bg-amber-50 text-amber-900"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                        <span>
+                          {isEn
+                            ? `Full Dialogue Match: ${rpResult.overallScore}%${rpResult.avgWpm > 0 ? ` · ${rpResult.avgWpm} WPM` : ""}`
+                            : `整段对话匹配度：${rpResult.overallScore}%${rpResult.avgWpm > 0 ? ` · 平均语速 ${rpResult.avgWpm} WPM` : ""}`}
+                        </span>
+                        <span>
+                          {rpResult.overallScore >= 70
+                            ? isEn
+                              ? `✓ Passed! (${rpStudentTurnIndices.length} turns credited)`
+                              : `✓ 整段通关！已计入 ${rpStudentTurnIndices.length} 句今日跟读打卡`
+                            : isEn
+                            ? "Aim for 70%+ — retry this dialogue once more!"
+                            : "整段达 70% 即通关，点击下方「重练本段对话」再来一遍吧！"}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Dialogue Footer Navigation */}
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => selectRoleplayIdx(Math.max(0, rpDialogueIdx - 1))}
+                    disabled={rpDialogueIdx === 0}
+                    className="min-h-[38px] touch-manipulation rounded-lg border border-gray-200 px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+                  >
+                    {isEn ? "← Previous Dialogue" : "← 上一段对话"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={resetRoleplayProgress}
+                    className="inline-flex min-h-[38px] touch-manipulation items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>{isEn ? "Restart Dialogue" : "重练本段对话"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      selectRoleplayIdx(Math.min(roleplayDialogues.length - 1, rpDialogueIdx + 1))
+                    }
+                    disabled={rpDialogueIdx >= roleplayDialogues.length - 1}
+                    className="min-h-[38px] touch-manipulation rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                  >
+                    {isEn ? "Next Dialogue →" : "下一段对话 →"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : currentShadow ? (
+            <>
           {handoff ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900">
               <span>
@@ -3085,6 +4000,8 @@ export default function SpeakingPage() {
               </button>
             </div>
           </div>
+            </>
+          ) : null}
         </div>
       )}
     </div>

@@ -504,6 +504,21 @@ const ORAL_BADGE_MAP: Array<[string, string]> = [
   ["梦想与未来", "Future & Dreams"],
   ["社区活动", "Community"],
   ["日常对话", "Daily Dialogue"],
+  ["七年级", "Grade 7"],
+  ["八年级", "Grade 8"],
+  ["九年级", "Grade 9"],
+  ["日常点餐", "Ordering Food"],
+  ["校园学习", "Campus Study"],
+  ["旅游问路", "Travel Directions"],
+  ["酒店入住", "Hotel Check-in"],
+  ["酒店服务", "Hotel Service"],
+  ["高铁出行", "Train Travel"],
+  ["日常购物", "Daily Shopping"],
+  ["学习合作", "Study Teamwork"],
+  ["国际机场", "International Airport"],
+  ["酒店礼宾", "Hotel Concierge"],
+  ["中考备考", "Exam Prep"],
+  ["绿色生活", "Green Living"],
 ];
 
 export function formatOralUnitBadge(raw: string, lang: UiLanguage): string {
