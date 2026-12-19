@@ -115,9 +115,9 @@ function writeCachedReadingSession(
 }
 
 export default function ReadingPage() {
-  const { user, stage, uiLang, activeXiaoxueGrade, savedWords, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
+  const { user, stage, uiLang, activeGradeLevel, savedWords, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
   const isEn = uiLang === "en";
-  const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
+  const activeMaxGrade = activeGradeLevel;
 
   const [totalCount, setTotalCount] = useState(1);
   const [sessionPassages, setSessionPassages] = useState<ReadingPassage[]>([SEED_READING_PASSAGE]);
@@ -598,7 +598,7 @@ export default function ReadingPage() {
           stage,
           topic: aiTopic,
           count: dailyTarget,
-          maxGrade: stage === "xiaoxue" ? activeXiaoxueGrade : undefined,
+          maxGrade: activeMaxGrade,
         }),
       });
       const data = await res.json();
@@ -881,24 +881,25 @@ export default function ReadingPage() {
   if (!passage) return null;
 
   return (
-    <div className="min-h-full w-full min-w-0 lg:grid lg:h-full lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-      {/* Left: Article */}
-      <article id="reading-article-panel" className="min-w-0 border-b border-gray-200 bg-white px-4 py-5 sm:px-7 sm:py-6 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-10">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3.5">
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="flex min-h-full w-full min-w-0 flex-col lg:h-full">
+      {/* Full-width Responsive Top Command Bar */}
+      <div className="shrink-0 border-b border-gray-200 bg-white px-4 py-3 sm:px-6 lg:px-8">
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Link
               href="/"
-              className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              className="inline-flex min-h-[36px] shrink-0 touch-manipulation items-center rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 sm:min-h-[34px]"
             >
               {isEn ? "← Dashboard" : "← 返回首页"}
             </Link>
-            <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+            <div className="inline-flex min-h-[36px] shrink-0 items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs sm:min-h-[34px]">
               <span className="px-2 text-gray-400">{isEn ? "Passages" : "篇数"}</span>
               {READING_TARGETS.map((num) => (
                 <button
                   key={num}
+                  type="button"
                   onClick={() => handleTargetChange(num)}
-                  className={`rounded-md px-2 py-0.5 font-mono font-medium ${
+                  className={`min-h-[28px] touch-manipulation rounded-md px-2 py-0.5 font-mono font-medium ${
                     dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
                   }`}
                 >
@@ -919,20 +920,20 @@ export default function ReadingPage() {
                   setTranslatePending(false);
                   setTranslateLockedNotice(false);
                 }}
-                className="min-h-[36px] max-w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-base text-gray-700 sm:min-h-0 sm:text-xs"
+                className="min-h-[36px] w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-base text-gray-700 sm:min-h-[34px] sm:w-auto sm:max-w-[280px] sm:text-xs lg:max-w-[340px]"
               >
                 {sessionPassages.map((p, idx) => (
                   <option key={p.id} value={idx}>
                     {completedSessionIds.includes(p.id) ? "✓ " : ""}
                     {isEn ? `Passage ${idx + 1}: ` : `篇目 ${idx + 1}：`}
-                    {p.title.slice(0, 24)}
+                    {p.title.slice(0, 32)}
                   </option>
                 ))}
               </select>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <DailyCompletedReview
               records={dailyReviewRecords}
               moduleLabelZh="阅读理解"
@@ -952,7 +953,7 @@ export default function ReadingPage() {
                     ? "Sorry, one-click Chinese translation is unavailable before submitting your answers."
                     : "抱歉，在提交答案之前一键中文翻译不可用。"
                 }
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold transition ${
+                className={`inline-flex min-h-[36px] touch-manipulation items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold transition sm:min-h-[34px] ${
                   !canUseTranslation
                     ? "cursor-not-allowed border-gray-200 bg-[#f7f7f8] text-gray-400 hover:bg-gray-100"
                     : showTranslation
@@ -988,11 +989,12 @@ export default function ReadingPage() {
             )}
 
             <button
+              type="button"
               onClick={() => setShowGrammar((v) => !v)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+              className={`inline-flex min-h-[36px] touch-manipulation items-center rounded-full border px-3.5 py-1 text-xs font-medium transition sm:min-h-[34px] ${
                 showGrammar
                   ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                  : "border-gray-200 text-gray-600 hover:bg-gray-50"
+                  : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
               }`}
             >
               {showGrammar
@@ -1007,7 +1009,7 @@ export default function ReadingPage() {
         </div>
 
         {translateLockedNotice && !canUseTranslation && (
-          <div className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
             <Lock className="h-3.5 w-3.5 shrink-0" />
             <span>
               {isEn
@@ -1018,11 +1020,16 @@ export default function ReadingPage() {
         )}
 
         {!translating && translatePending && (
-          <div className="mb-4 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
             <span>{isEn ? "Translating..." : "翻译中……"}</span>
           </div>
         )}
+      </div>
+
+      <div className="min-h-0 w-full min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      {/* Left: Article */}
+      <article id="reading-article-panel" className="min-w-0 border-b border-gray-200 bg-white px-4 py-5 sm:px-7 sm:py-6 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-10">
 
         {/* Mastery Progress Bar (Countdown) + Session Progress Bar (L->R) */}
         <div className="mb-5 rounded-xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-3 text-xs">
@@ -1647,6 +1654,7 @@ export default function ReadingPage() {
           </div>
         )}
       </aside>
+      </div>
     </div>
   );
 }

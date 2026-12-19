@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BookmarkPlus,
@@ -58,10 +58,11 @@ import {
 } from "@/lib/oral-metrics";
 import { addMasteredIds, getMasteredIds } from "@/lib/mastery";
 import { fetchCloudMasteredIds, upsertCloudMasteredIds } from "@/lib/repository";
+import { SHADOWING_GLOSSARY } from "@/data/shadowing-glossary";
 import { speakEnglish, stopSpeaking, type EnglishAccent } from "@/lib/speech";
-import { formatOralUnitBadge, localizeApiError } from "@/lib/i18n";
+import { formatOralUnitBadge, hasChinese, localizeApiError, stripChineseAnnotations } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
-import type { LearningStage } from "@/types/learning";
+import type { LearningStage, SavedWord } from "@/types/learning";
 
 type LabTab = "part1" | "part2" | "shadowing";
 type JuniorFilter = "all" | "g7" | "g8" | "g9";
@@ -145,7 +146,7 @@ export default function SpeakingPage() {
     user,
     stage,
     uiLang,
-    activeXiaoxueGrade,
+    activeGradeLevel,
     speakingJuniorGrade,
     setSpeakingJuniorGrade,
     savedWords,
@@ -156,7 +157,7 @@ export default function SpeakingPage() {
   const isEn = uiLang === "en";
 
   const isXiaoxueStage = stage === "xiaoxue";
-  const activeMaxGrade = isXiaoxueStage ? activeXiaoxueGrade : undefined;
+  const activeMaxGrade = activeGradeLevel;
   const [track, setTrack] = useState<OralTrack>(
     stage === "ielts" ? "ielts" : stage === "xiaoxue" ? "xiaoxue" : "pep9"
   );
@@ -1077,7 +1078,7 @@ export default function SpeakingPage() {
             ? activeFreeTopic || (isEn ? "Free English Conversation" : "自由英文对话")
             : currentTopic.titleEn,
           isFreeMode,
-          maxGrade: stage === "xiaoxue" ? activeXiaoxueGrade : undefined,
+          maxGrade: activeMaxGrade,
           lang: uiLang,
         }),
       });
@@ -1372,12 +1373,109 @@ export default function SpeakingPage() {
 
   // --- Tab 3 actions (Shadowing) ---
   const currentShadow = shadowingList[Math.min(shadowIdx, Math.max(0, shadowingList.length - 1))];
+  const [activeShadowWord, setActiveShadowWord] = useState<SavedWord | null>(null);
+
+  const renderAnnotatedShadowText = useCallback(
+    (text: string, keyPrefix: string) => {
+      const parts = text.split(/([A-Za-z]+(?:'[A-Za-z]+)?)/g);
+      return parts.map((part, idx) => {
+        if (!part) return null;
+        const lower = part.toLowerCase();
+        const entry = SHADOWING_GLOSSARY[lower];
+        if (entry) {
+          return (
+            <button
+              key={`${keyPrefix}-sw-${idx}`}
+              type="button"
+              onClick={() => {
+                setSpeakingStarted();
+                setActiveShadowWord({
+                  word: lower,
+                  ipa: entry.ipa,
+                  meaning: entry.meaning,
+                });
+              }}
+              className="border-b border-dashed border-indigo-400 text-indigo-700 transition hover:bg-indigo-50"
+            >
+              {part}
+            </button>
+          );
+        }
+        return <React.Fragment key={`${keyPrefix}-st-${idx}`}>{part}</React.Fragment>;
+      });
+    },
+    [setSpeakingStarted]
+  );
+
+  const renderShadowWordCard = () => {
+    if (!activeShadowWord) return null;
+    const isSaved = savedWords.some(
+      (w) => w.word.trim().toLowerCase() === activeShadowWord.word.trim().toLowerCase()
+    );
+    return (
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <strong className="font-sans text-base font-semibold text-slate-900">
+            {activeShadowWord.word}
+          </strong>
+          <button
+            type="button"
+            onClick={() => speakEnglish(activeShadowWord.word, accent)}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50"
+            title={isEn ? "Pronounce word" : "朗读单词"}
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+          </button>
+          {activeShadowWord.ipa && (
+            <span className="font-mono text-gray-500">{activeShadowWord.ipa}</span>
+          )}
+          <span className="ml-1 text-gray-700">
+            {isEn && hasChinese(activeShadowWord.meaning)
+              ? stripChineseAnnotations(activeShadowWord.meaning) || "Key vocabulary from shadowing"
+              : activeShadowWord.meaning}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={isSaved}
+            onClick={() => {
+              if (isSaved) return;
+              addSavedWord(activeShadowWord);
+            }}
+            className={`inline-flex min-h-[30px] touch-manipulation items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+              isSaved
+                ? "border border-emerald-500 bg-emerald-50 text-emerald-700"
+                : "bg-gray-900 text-white hover:bg-gray-800"
+            }`}
+          >
+            {isSaved ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                <span>{isEn ? "Saved" : "已加入生词本"}</span>
+              </>
+            ) : (
+              <span>{isEn ? "+ Save Word" : "+ 加入生词本"}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveShadowWord(null)}
+            className="min-h-[30px] touch-manipulation rounded-md border border-gray-200 bg-white px-2.5 py-1 text-gray-600 hover:bg-gray-50"
+          >
+            {isEn ? "Close" : "关闭"}
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const jumpToShadowIdx = (nextIdx: number) => {
     stopReplySpeech();
     if (recording) stopRecording();
     setShadowIdx(nextIdx);
     setShadowSpoken("");
+    setActiveShadowWord(null);
     setShadowAudioUrl((prev) => {
       revokeBlobUrl(prev);
       return null;
@@ -1480,6 +1578,7 @@ export default function SpeakingPage() {
     if (recording) stopRecording();
     setRpStep(0);
     setRpCurrentText("");
+    setActiveShadowWord(null);
     setRpCurrentAudioUrl((prev) => {
       revokeBlobUrl(prev);
       return null;
@@ -1797,6 +1896,26 @@ export default function SpeakingPage() {
                 : isEn
                 ? "Primary School (G1–G6)"
                 : "小学全阶段（1–6 年级）"
+              : stage === "gaokao"
+              ? activeMaxGrade
+                ? isEn
+                  ? activeMaxGrade === 10
+                    ? "High School (G10)"
+                    : `High School (G10–G${activeMaxGrade})`
+                  : activeMaxGrade === 10
+                  ? "高中（高一）"
+                  : `高中（高一–高${activeMaxGrade === 11 ? "二" : "三"}）`
+                : isEn
+                ? "High School (G10–G12)"
+                : "高中全阶段（高一–高三）"
+              : activeMaxGrade
+              ? isEn
+                ? activeMaxGrade === 7
+                  ? "Junior High (G7)"
+                  : `Junior High (G7–G${activeMaxGrade})`
+                : activeMaxGrade === 7
+                ? "初中七年级"
+                : `初中（7–${activeMaxGrade} 年级）`
               : isEn
               ? "Junior High (G7–G9)"
               : "初中全阶段（七–九年级）"}
@@ -3385,10 +3504,16 @@ export default function SpeakingPage() {
                   </div>
                 </div>
 
-                <div className="mb-4 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-xs text-amber-900">
+                <div className="mb-3 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-xs text-amber-900">
                   <strong>{isEn ? "Speaking Tip: " : "表达与连读提示："}</strong>
                   {isEn ? currentRoleplay.tipEn : currentRoleplay.tip}
                 </div>
+                <p className="mb-3 text-[11px] text-gray-400">
+                  {isEn
+                    ? "Tip: Click any dashed word in the dialogue to check its meaning & save to your vocab book."
+                    : "提示：点击对话中的虚线重难点词汇，可随时查看音标与释义并加入生词本。"}
+                </p>
+                {renderShadowWordCard()}
 
                 {/* Turn-by-Turn Interactive Dialogue Stream */}
                 <div className="space-y-3">
@@ -3416,7 +3541,7 @@ export default function SpeakingPage() {
                               </button>
                             </div>
                             <p className="break-words font-serif text-base font-semibold leading-relaxed text-gray-900 sm:text-lg">
-                              {turn.text}
+                              {renderAnnotatedShadowText(turn.text, `rp-ai-${currentRoleplay.id}-${idx}`)}
                             </p>
                             {!isEn && turn.zh && (
                               <p className="mt-1 text-xs text-gray-500">{turn.zh}</p>
@@ -3464,7 +3589,9 @@ export default function SpeakingPage() {
                               <span className="font-semibold text-gray-500">
                                 {isEn ? "Target: " : "参考原句："}
                               </span>
-                              <span className="font-serif text-gray-800">{turn.text}</span>
+                              <span className="font-serif text-gray-800">
+                                {renderAnnotatedShadowText(turn.text, `rp-saved-${currentRoleplay.id}-${idx}`)}
+                              </span>
                             </div>
                             {turnScoreObj && turnScoreObj.missedWords.length > 0 && (
                               <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-rose-700">
@@ -3521,7 +3648,7 @@ export default function SpeakingPage() {
                           ) : (
                             <div>
                               <p className="break-words font-serif text-lg font-semibold leading-relaxed text-gray-900 sm:text-xl">
-                                {turn.text}
+                                {renderAnnotatedShadowText(turn.text, `rp-cur-${currentRoleplay.id}-${idx}`)}
                               </p>
                               {!isEn && turn.zh && (
                                 <p className="mt-1 text-xs text-gray-600">{turn.zh}</p>
@@ -3834,15 +3961,21 @@ export default function SpeakingPage() {
             </div>
 
             <p className="break-words font-serif text-xl leading-relaxed font-semibold text-gray-900 sm:text-2xl">
-              {currentShadow.sentence}
+              {renderAnnotatedShadowText(currentShadow.sentence, `sh-${currentShadow.id}`)}
+            </p>
+            <p className="mt-1.5 text-[11px] text-gray-400">
+              {isEn
+                ? "Click any dashed word above to look up its meaning & save to your vocab book."
+                : "点击句中虚线重难点词汇，可查看音标与释义并加入生词本。"}
             </p>
             {!isEn && currentShadow.zh && (
               <p className="mt-2 text-sm text-gray-600">{currentShadow.zh}</p>
             )}
-            <div className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-xs text-amber-900">
+            <div className="mt-3 mb-3 rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-xs text-amber-900">
               <strong>{isEn ? "Pronunciation Tip: " : "连读与语调提示："}</strong>
               {isEn ? currentShadow.tipEn : currentShadow.tip}
             </div>
+            {renderShadowWordCard()}
 
             {/* Controls: Listen Native -> Record Yourself -> Score */}
             <div className="mt-5 flex flex-wrap items-center gap-2.5">

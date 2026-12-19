@@ -72,7 +72,10 @@ function getGrammarSessionKey(
   category: string,
   maxGrade?: number
 ): string {
-  const gradeSuffix = stage === "xiaoxue" ? `_g${maxGrade ?? "all"}` : "";
+  const gradeSuffix =
+    stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao"
+      ? `_g${maxGrade ?? "all"}`
+      : "";
   return `lumina_grammar_session_${userId || "guest"}_${stage}${gradeSuffix}_${encodeURIComponent(category)}`;
 }
 
@@ -204,9 +207,9 @@ function writeCachedGrammarBlankTrans(stage: LearningStage, map: Record<string, 
 }
 
 export default function GrammarPage() {
-  const { user, stage, uiLang, activeXiaoxueGrade, getGrammarCategory, setGrammarCategory, setGrammarDone, setGrammarStarted } = useLearning();
+  const { user, stage, uiLang, activeGradeLevel, getGrammarCategory, setGrammarCategory, setGrammarDone, setGrammarStarted } = useLearning();
   const isEn = uiLang === "en";
-  const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
+  const activeMaxGrade = activeGradeLevel;
   const selectedCategory = getGrammarCategory(stage);
 
   const [dailyTarget, setDailyTarget] = useState(10);

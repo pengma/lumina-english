@@ -224,14 +224,14 @@ export default function ListeningPage() {
     user,
     stage,
     uiLang,
-    activeXiaoxueGrade,
+    activeGradeLevel,
     savedWords,
     addSavedWord,
     setListeningDone,
     setListeningStarted,
   } = useLearning();
   const isEn = uiLang === "en";
-  const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
+  const activeMaxGrade = activeGradeLevel;
 
   const [activeTab, setActiveTab] = useState<ListeningTab>("dictation");
   const [examMode, setExamMode] = useState(false);
@@ -1895,9 +1895,29 @@ export default function ListeningPage() {
                   : isEn
                   ? "Primary G1–G6 (Info Capture)"
                   : "小学 1–6 年级（信息捕捉）"
+                : stage === "gaokao"
+                ? activeMaxGrade
+                  ? isEn
+                    ? activeMaxGrade === 10
+                      ? "High School G10 (Info Capture)"
+                      : `High School G10–G${activeMaxGrade} (Info Capture)`
+                    : activeMaxGrade === 10
+                    ? "高一（信息捕捉）"
+                    : `高中（高一–高${activeMaxGrade === 11 ? "二" : "三"} · 信息捕捉）`
+                  : isEn
+                  ? "High School G10–G12 (Info Capture)"
+                  : "高中全阶段（信息捕捉）"
+                : activeMaxGrade
+                ? isEn
+                  ? activeMaxGrade === 7
+                    ? "Junior High G7 (Info Capture)"
+                    : `Junior High G7–G${activeMaxGrade} (Info Capture)`
+                  : activeMaxGrade === 7
+                  ? "初中七年级（中考信息捕捉）"
+                  : `初中 7–${activeMaxGrade} 年级（中考信息捕捉）`
                 : isEn
-                ? "PEP Grade 9 (Zhongkao)"
-                : "人教九年级（中考信息捕捉）"}
+                ? "Junior High G7–G9 (Zhongkao)"
+                : "初中七–九年级（中考信息捕捉）"}
             </span>
 
             <div className="flex flex-wrap gap-1.5">

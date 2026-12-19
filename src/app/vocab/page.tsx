@@ -80,7 +80,10 @@ function getTodayDateStr(): string {
 }
 
 function getSessionKey(userId: string | null | undefined, stage: LearningStage, maxGrade?: number): string {
-  const gradeSuffix = stage === "xiaoxue" ? `_g${maxGrade ?? "all"}` : "";
+  const gradeSuffix =
+    stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao"
+      ? `_g${maxGrade ?? "all"}`
+      : "";
   return `lumina_vocab_session_${userId || "guest"}_${stage}${gradeSuffix}`;
 }
 
@@ -224,11 +227,11 @@ function savedWordsToVocabWords(items: SavedWord[], stage: LearningStage): Vocab
 }
 
 export default function VocabPage() {
-  const { user, stage, uiLang, activeXiaoxueGrade, savedWords, addSavedWord, removeSavedWord, setVocabDone, setVocabStarted } =
+  const { user, stage, uiLang, activeGradeLevel, savedWords, addSavedWord, removeSavedWord, setVocabDone, setVocabStarted } =
     useLearning();
   const isEn = uiLang === "en";
   const stageMeta = getStageMeta(stage, uiLang);
-  const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
+  const activeMaxGrade = activeGradeLevel;
 
   const [dailyTarget, setDailyTarget] = useState(30);
   const [includeMastered, setIncludeMastered] = useState(false);

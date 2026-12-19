@@ -41,7 +41,8 @@ async function fetchCachedPoolMeta(
   maxGrade?: number
 ): Promise<CachedPoolMeta | null> {
   if (typeof window === "undefined") return null;
-  const gradeParam = stage === "xiaoxue" && typeof maxGrade === "number" ? String(maxGrade) : "";
+  const isGradeStage = stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao";
+  const gradeParam = isGradeStage && typeof maxGrade === "number" ? String(maxGrade) : "";
   const cacheKey = `${mod}:${stage}:${gradeParam || "all"}`;
   const hit = poolMetaCache.get(cacheKey);
   if (hit && hit.expiresAt > Date.now()) {
@@ -167,7 +168,9 @@ export async function fetchVocabPoolForPractice(params: {
   const supabase = createClient();
   const localSet = new Set(params.localMasteredIds);
   const excludeSet = new Set(params.excludeIds ?? []);
-  const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
+  const isXiaoxueFiltered =
+    (params.stage === "xiaoxue" || params.stage === "zhongkao" || params.stage === "gaokao") &&
+    typeof params.maxGrade === "number";
 
   const filterLocal = () => {
     const stageSeed = SEED_VOCAB.filter((w) => w.stage === params.stage);
@@ -779,7 +782,9 @@ export async function fetchReadingPoolForPractice(params: {
 }> {
   const supabase = createClient();
   const localSet = new Set(params.localMasteredIds);
-  const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
+  const isXiaoxueFiltered =
+    (params.stage === "xiaoxue" || params.stage === "zhongkao" || params.stage === "gaokao") &&
+    typeof params.maxGrade === "number";
 
   if (!supabase) {
     const all = [SEED_READING_PASSAGE];
@@ -1108,7 +1113,9 @@ export async function fetchGrammarPoolForPractice(params: {
 }> {
   const supabase = createClient();
   const localSet = new Set(params.localMasteredIds);
-  const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
+  const isXiaoxueFiltered =
+    (params.stage === "xiaoxue" || params.stage === "zhongkao" || params.stage === "gaokao") &&
+    typeof params.maxGrade === "number";
 
   const fallbackAll = GRAMMAR_QUESTIONS.filter(
     (q) => q.stage === params.stage && (!isXiaoxueFiltered || (q.gradeLevel ?? 3) === params.maxGrade!)
@@ -1257,9 +1264,20 @@ export async function fetchListeningPoolForPractice(params: {
 }> {
   const supabase = createClient();
   const localSet = new Set(params.localMasteredIds);
-  const isXiaoxueFiltered = params.stage === "xiaoxue" && typeof params.maxGrade === "number";
+  const isXiaoxueFiltered =
+    (params.stage === "xiaoxue" || params.stage === "zhongkao" || params.stage === "gaokao") &&
+    typeof params.maxGrade === "number";
   const fallbackAll = LISTENING_DIALOGUES.filter(
-    (d) => d.stage === params.stage && (!isXiaoxueFiltered || (d.gradeLevel ?? 3) === params.maxGrade!)
+    (d) =>
+      d.stage === params.stage &&
+      (!isXiaoxueFiltered ||
+        (d.gradeLevel !== undefined
+          ? d.gradeLevel === params.maxGrade!
+          : params.stage === "xiaoxue"
+          ? 3 === params.maxGrade!
+          : params.stage === "zhongkao"
+          ? 9 === params.maxGrade!
+          : true))
   );
   const localById = new Map(fallbackAll.map((d) => [d.id, d]));
 
@@ -1393,7 +1411,7 @@ export async function fetchCloudVocabMasteredIds(
         .eq("state", "review")
         .eq("vocab_words.stage", stage)
         .limit(10000);
-      if (stage === "xiaoxue" && typeof maxGrade === "number") {
+      if ((stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && typeof maxGrade === "number") {
         joinedQuery = joinedQuery.eq("vocab_words.grade_level", maxGrade);
       }
       const joinedRes = await joinedQuery;
@@ -1417,7 +1435,7 @@ export async function fetchCloudVocabMasteredIds(
     for (let i = 0; i < rawIds.length; i += 300) {
       const chunk = rawIds.slice(i, i + 300);
       let q = supabase.from("vocab_words").select("id").in("id", chunk).eq("stage", stage);
-      if (stage === "xiaoxue" && typeof maxGrade === "number") {
+      if ((stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && typeof maxGrade === "number") {
         q = q.eq("grade_level", maxGrade);
       }
       chunkPromises.push(q);

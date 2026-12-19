@@ -501,7 +501,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {stage === "xiaoxue" && pathname !== "/admin" && (
+        {(stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && pathname !== "/admin" && (
           <div className="shrink-0 border-b border-indigo-100/90 bg-white/95 px-2.5 py-2 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:px-4 md:px-5 lg:px-6">
             <XiaoxueGradeControl className="mx-auto max-w-6xl" />
           </div>

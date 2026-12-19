@@ -33,9 +33,18 @@ export async function GET(req: Request) {
   const mod = rawModule as PoolModule;
   const stage = rawStage as LearningStage;
   const rawGradeNum =
-    stage === "xiaoxue" && rawGrade && /^\d+$/.test(rawGrade) ? Number(rawGrade) : undefined;
+    (stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") &&
+    rawGrade &&
+    /^\d+$/.test(rawGrade)
+      ? Number(rawGrade)
+      : undefined;
   const parsedGrade =
-    typeof rawGradeNum === "number" && rawGradeNum >= 1 && rawGradeNum <= 6 ? rawGradeNum : undefined;
+    typeof rawGradeNum === "number" &&
+    ((stage === "xiaoxue" && rawGradeNum >= 1 && rawGradeNum <= 6) ||
+      (stage === "zhongkao" && rawGradeNum >= 7 && rawGradeNum <= 9) ||
+      (stage === "gaokao" && rawGradeNum >= 10 && rawGradeNum <= 12))
+      ? rawGradeNum
+      : undefined;
 
   const cacheKey = `${mod}:${stage}:${parsedGrade ?? "all"}`;
   const hit = memoryCache.get(cacheKey);

@@ -1,6 +1,7 @@
 import { STAGE_CONFIG } from "@/data/seed";
 import type { LearningStage, StageMeta } from "@/types/learning";
-import type { XiaoxueGrade } from "@/lib/xiaoxue-grade";
+import type { StageGrade } from "@/lib/xiaoxue-grade";
+
 
 export type UiLanguage = "zh" | "en";
 
@@ -56,24 +57,36 @@ export function getStageMeta(stage: LearningStage, lang: UiLanguage): StageMeta 
   return STAGE_CONFIG[stage];
 }
 
-export const XIAOXUE_GRADE_LABELS_EN: Record<XiaoxueGrade, string> = {
+export const STAGE_GRADE_LABELS_EN: Record<StageGrade, string> = {
   1: "Grade 1",
   2: "Grade 2",
   3: "Grade 3",
   4: "Grade 4",
   5: "Grade 5",
   6: "Grade 6",
+  7: "Grade 7",
+  8: "Grade 8",
+  9: "Grade 9",
+  10: "Grade 10 (Senior 1)",
+  11: "Grade 11 (Senior 2)",
+  12: "Grade 12 (Senior 3)",
 };
 
-export function getGradeLabel(grade: XiaoxueGrade, lang: UiLanguage): string {
-  if (lang === "en") return XIAOXUE_GRADE_LABELS_EN[grade];
-  const zh: Record<XiaoxueGrade, string> = {
+export function getGradeLabel(grade: StageGrade, lang: UiLanguage): string {
+  if (lang === "en") return STAGE_GRADE_LABELS_EN[grade];
+  const zh: Record<StageGrade, string> = {
     1: "一年级",
     2: "二年级",
     3: "三年级",
     4: "四年级",
     5: "五年级",
     6: "六年级",
+    7: "七年级",
+    8: "八年级",
+    9: "九年级",
+    10: "高一",
+    11: "高二",
+    12: "高三",
   };
   return zh[grade];
 }
