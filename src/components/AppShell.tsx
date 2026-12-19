@@ -35,6 +35,7 @@ import {
 import { AccountSecurityModal } from "@/components/AccountSecurityModal";
 import { StageOnboardingGate } from "@/components/StageOnboardingGate";
 import { VictoryReportModal } from "@/components/VictoryReportModal";
+import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
 import type { LearningStage } from "@/types/learning";
 
 const NAV_ITEMS = [
@@ -499,6 +500,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
+
+        {stage === "xiaoxue" && pathname !== "/admin" && (
+          <div className="shrink-0 border-b border-indigo-100/90 bg-white/95 px-2.5 py-2 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:px-4 md:px-5 lg:px-6">
+            <XiaoxueGradeControl className="mx-auto max-w-6xl" />
+          </div>
+        )}
 
         <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pb-[env(safe-area-inset-bottom)] md:pl-0">
           {children}

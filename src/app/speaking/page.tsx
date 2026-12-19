@@ -146,7 +146,10 @@ export default function SpeakingPage() {
   } = useLearning();
   const isEn = uiLang === "en";
 
-  const [track, setTrack] = useState<OralTrack>(stage === "ielts" ? "ielts" : "pep9");
+  const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
+  const [track, setTrack] = useState<OralTrack>(
+    stage === "ielts" ? "ielts" : stage === "xiaoxue" ? "xiaoxue" : "pep9"
+  );
   const [activeTab, setActiveTab] = useState<LabTab>("part1");
   const [accent, setAccent] = useState<EnglishAccent>(stage === "ielts" ? "en-GB" : "en-US");
 
@@ -157,7 +160,8 @@ export default function SpeakingPage() {
 
   // Sync default track & accent when global stage changes
   useEffect(() => {
-    const nextTrack: OralTrack = stage === "ielts" ? "ielts" : "pep9";
+    const nextTrack: OralTrack =
+      stage === "ielts" ? "ielts" : stage === "xiaoxue" ? "xiaoxue" : "pep9";
     setTrack(nextTrack);
     setAccent(stage === "ielts" ? "en-GB" : "en-US");
   }, [stage]);
@@ -190,7 +194,8 @@ export default function SpeakingPage() {
   }, [user?.id]);
 
   // Persistent account-synced overall mastery IDs (by stable item ID, safe when adding future questions)
-  const trackStage: LearningStage = track === "ielts" ? "ielts" : "zhongkao";
+  const trackStage: LearningStage =
+    track === "ielts" ? "ielts" : track === "xiaoxue" ? "xiaoxue" : "zhongkao";
   const [cueMasteredIds, setCueMasteredIds] = useState<string[]>([]);
   const [shadowMasteredIds, setShadowMasteredIds] = useState<string[]>([]);
   // 默认隐藏已完成题卡，避免手动选题后重复刷到已做题目
@@ -251,10 +256,16 @@ export default function SpeakingPage() {
   }, []);
 
   // --- Tab 1: Part 1 / Scenario Chat ---
-  const trackPart1Topics = useMemo(
-    () => SPEAKING_PART1_TOPICS.filter((t) => t.track === track),
-    [track]
-  );
+  const trackPart1Topics = useMemo(() => {
+    const byTrack = SPEAKING_PART1_TOPICS.filter((t) => t.track === track);
+    if (track === "xiaoxue" && activeMaxGrade !== undefined) {
+      const filtered = byTrack.filter(
+        (t) => t.gradeLevel === undefined || t.gradeLevel <= activeMaxGrade
+      );
+      return filtered.length > 0 ? filtered : byTrack;
+    }
+    return byTrack;
+  }, [track, activeMaxGrade]);
   const [scenarioId, setScenarioId] = useState<string>(SPEAKING_PART1_TOPICS[0].id);
   const [customTopic, setCustomTopic] = useState("");
   const [activeFreeTopic, setActiveFreeTopic] = useState("");
@@ -274,14 +285,21 @@ export default function SpeakingPage() {
   const cueGradeFilter: JuniorFilter = speakingJuniorGrade;
   const setCueGradeFilter = setSpeakingJuniorGrade;
   const trackCueCards = useMemo(() => {
-    return SPEAKING_CUE_CARDS.filter((c) => {
+    const byTrack = SPEAKING_CUE_CARDS.filter((c) => {
       if (c.track !== track) return false;
       if (track === "pep9" && cueGradeFilter !== "all") {
         return c.gradeTag === (cueGradeFilter as JuniorGradeTag);
       }
       return true;
     });
-  }, [track, cueGradeFilter]);
+    if (track === "xiaoxue" && activeMaxGrade !== undefined) {
+      const filtered = byTrack.filter(
+        (c) => c.gradeLevel === undefined || c.gradeLevel <= activeMaxGrade
+      );
+      return filtered.length > 0 ? filtered : byTrack;
+    }
+    return byTrack;
+  }, [track, cueGradeFilter, activeMaxGrade]);
 
   const [cueCardId, setCueCardId] = useState<string>(SPEAKING_CUE_CARDS[0].id);
   const currentCue =
@@ -315,7 +333,7 @@ export default function SpeakingPage() {
       return handoff.lines.map((l, idx) => ({
         id: `handoff-${idx}`,
         track,
-        gradeTag: track === "ielts" ? "ielts" : "g9",
+        gradeTag: track === "ielts" ? "ielts" : track === "xiaoxue" ? "xiaoxue" : "g9",
         unitBadge: isEn ? `Listening Import · ${l.speaker}` : `精听联动 · ${l.speaker}`,
         sentence: l.text,
         zh: l.zh || "",
@@ -323,14 +341,21 @@ export default function SpeakingPage() {
         tipEn: "Listen to the stress and pauses first, then record and compare.",
       }));
     }
-    return SHADOWING_SENTENCES.filter((s) => {
+    const byTrack = SHADOWING_SENTENCES.filter((s) => {
       if (s.track !== track) return false;
       if (track === "pep9" && shadowGradeFilter !== "all") {
         return s.gradeTag === (shadowGradeFilter as JuniorGradeTag);
       }
       return true;
     });
-  }, [handoff, track, shadowGradeFilter, isEn]);
+    if (track === "xiaoxue" && activeMaxGrade !== undefined) {
+      const filtered = byTrack.filter(
+        (s) => s.gradeLevel === undefined || s.gradeLevel <= activeMaxGrade
+      );
+      return filtered.length > 0 ? filtered : byTrack;
+    }
+    return byTrack;
+  }, [handoff, track, shadowGradeFilter, activeMaxGrade, isEn]);
 
   const [shadowIdx, setShadowIdx] = useState(0);
   const [shadowRate, setShadowRate] = useState(0.92);
@@ -456,6 +481,20 @@ export default function SpeakingPage() {
     }
   }, [trackCueCards, cueCardId, revokeBlobUrl]);
 
+  // Keep selected Part 1 topic in sync when grade filter changes
+  useEffect(() => {
+    if (
+      !isFreeModeRef.current &&
+      trackPart1Topics.length > 0 &&
+      !trackPart1Topics.some((t) => t.id === scenarioId)
+    ) {
+      const next = trackPart1Topics[0];
+      setScenarioId(next.id);
+      setMessages([{ role: "ai", text: next.opening }]);
+      setIdeaKeywords(next.ideaKeywords);
+    }
+  }, [trackPart1Topics, scenarioId]);
+
   // Keep shadowIdx valid when grade filter changes
   useEffect(() => {
     setShadowIdx(0);
@@ -465,7 +504,7 @@ export default function SpeakingPage() {
       return null;
     });
     setShadowResult(null);
-  }, [shadowGradeFilter, revokeBlobUrl]);
+  }, [shadowGradeFilter, activeMaxGrade, revokeBlobUrl]);
 
   // Prep countdown timer for Part 2
   useEffect(() => {
@@ -1116,6 +1155,7 @@ export default function SpeakingPage() {
           mode: "part2",
           scenarioTitle: currentCue.titleEn,
           cuePrompt: currentCue.prompt,
+          maxGrade: activeMaxGrade,
           lang: uiLang,
         }),
       });
@@ -1215,6 +1255,7 @@ export default function SpeakingPage() {
           track,
           mode: "part3",
           scenarioTitle: currentCue.titleEn,
+          maxGrade: activeMaxGrade,
           lang: uiLang,
         }),
       });
@@ -1356,10 +1397,16 @@ export default function SpeakingPage() {
 
   // Overall track mastery metrics (ID-based so future additions never affect completed items)
   const cueMasteredSet = useMemo(() => new Set(cueMasteredIds), [cueMasteredIds]);
-  const allTrackCueCards = useMemo(
-    () => SPEAKING_CUE_CARDS.filter((c) => c.track === track),
-    [track]
-  );
+  const allTrackCueCards = useMemo(() => {
+    const byTrack = SPEAKING_CUE_CARDS.filter((c) => c.track === track);
+    if (track === "xiaoxue" && activeMaxGrade !== undefined) {
+      const filtered = byTrack.filter(
+        (c) => c.gradeLevel === undefined || c.gradeLevel <= activeMaxGrade
+      );
+      return filtered.length > 0 ? filtered : byTrack;
+    }
+    return byTrack;
+  }, [track, activeMaxGrade]);
   const cueTotalCount = allTrackCueCards.length;
   const cueDoneCount = useMemo(
     () => allTrackCueCards.filter((c) => cueMasteredSet.has(c.id)).length,
@@ -1392,10 +1439,16 @@ export default function SpeakingPage() {
   }, [onlyUnmasteredCue, cuePhase, part2Transcript, part2Feedback, visibleCueCards, cueMasteredSet, currentCue.id]);
 
   const shadowMasteredSet = useMemo(() => new Set(shadowMasteredIds), [shadowMasteredIds]);
-  const allTrackShadowSentences = useMemo(
-    () => SHADOWING_SENTENCES.filter((s) => s.track === track),
-    [track]
-  );
+  const allTrackShadowSentences = useMemo(() => {
+    const byTrack = SHADOWING_SENTENCES.filter((s) => s.track === track);
+    if (track === "xiaoxue" && activeMaxGrade !== undefined) {
+      const filtered = byTrack.filter(
+        (s) => s.gradeLevel === undefined || s.gradeLevel <= activeMaxGrade
+      );
+      return filtered.length > 0 ? filtered : byTrack;
+    }
+    return byTrack;
+  }, [track, activeMaxGrade]);
   const shadowTotalCount = allTrackShadowSentences.length;
   const shadowDoneCount = useMemo(
     () => allTrackShadowSentences.filter((s) => shadowMasteredSet.has(s.id)).length,
@@ -1464,6 +1517,8 @@ export default function SpeakingPage() {
             className={`inline-flex items-center rounded-xl border px-3 py-1.5 text-xs font-semibold ${
               stage === "ielts"
                 ? "border-violet-200 bg-violet-50 text-violet-700"
+                : stage === "xiaoxue"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                 : "border-indigo-200 bg-indigo-50 text-indigo-700"
             }`}
           >
@@ -1471,6 +1526,14 @@ export default function SpeakingPage() {
               ? isEn
                 ? "IELTS Track"
                 : "雅思 IELTS 进阶"
+              : stage === "xiaoxue"
+              ? activeMaxGrade
+                ? isEn
+                  ? `Primary School (G1–G${activeMaxGrade})`
+                  : `小学英语（1–${activeMaxGrade} 年级）`
+                : isEn
+                ? "Primary School (G1–G6)"
+                : "小学全阶段（1–6 年级）"
               : isEn
               ? "Junior High (G7–G9)"
               : "初中全阶段（七–九年级）"}
@@ -1697,7 +1760,13 @@ export default function SpeakingPage() {
                   value={customTopic}
                   onChange={(e) => setCustomTopic(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && startFreeChat()}
-                  placeholder={isEn ? "e.g. Weekend / Movies" : "如：中考志愿 / 喜欢的运动"}
+                  placeholder={
+                    isEn
+                      ? "e.g. Weekend / Pets"
+                      : stage === "xiaoxue"
+                      ? "如：我的宠物 / 周末去公园"
+                      : "如：中考志愿 / 喜欢的运动"
+                  }
                   className="h-10 min-w-0 flex-1 rounded-lg border border-gray-200 px-2.5 text-base outline-none focus:border-indigo-500 sm:h-9 sm:text-xs"
                 />
                 <button
@@ -2146,6 +2215,14 @@ export default function SpeakingPage() {
                         : onlyUnmasteredCue
                         ? "初中待练题卡"
                         : "初中题卡库"
+                      : track === "xiaoxue"
+                      ? isEn
+                        ? onlyUnmasteredCue
+                          ? "Pending Primary"
+                          : "Primary Cards"
+                        : onlyUnmasteredCue
+                        ? "小学待练题卡"
+                        : "小学题卡库"
                       : isEn
                       ? onlyUnmasteredCue
                         ? "Pending IELTS"
@@ -2773,9 +2850,17 @@ export default function SpeakingPage() {
                       </button>
                     ))
                   ) : (
+                    track === "xiaoxue" ? (
+                    <span className="text-xs font-semibold text-emerald-700">
+                      {isEn
+                        ? `Primary Shadowing Pack (${shadowingList.length} sentences)`
+                        : `小学英语跟读句库（共 ${shadowingList.length} 句）`}
+                    </span>
+                  ) : (
                     <span className="text-xs font-semibold text-violet-700">
                       {isEn ? `IELTS Band 7+ Pack (${shadowingList.length} sentences)` : `雅思 Band 7+ 地道句库（共 ${shadowingList.length} 句）`}
                     </span>
+                  )
                   )}
                 </div>
 

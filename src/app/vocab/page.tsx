@@ -50,7 +50,6 @@ import {
   saveModulePrefs,
 } from "@/lib/mastery";
 import { prefetchEnglish, speakEnglish, stopSpeaking } from "@/lib/speech";
-import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, FSRSRating, LearningStage, SavedWord, VocabWord } from "@/types/learning";
 
@@ -1579,7 +1578,6 @@ export default function VocabPage() {
         </div>
       </div>
 
-      {!savedReviewMode && <XiaoxueGradeControl className="mb-3.5 sm:mb-4" />}
 
       {savedReviewMode ? (
         <div className="mb-4 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 via-violet-50/60 to-white p-3.5 sm:mb-5 sm:p-4">

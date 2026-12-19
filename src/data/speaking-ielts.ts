@@ -1,13 +1,19 @@
 import { G9_CUE_CARDS_PACK } from "./speaking-g9-cue-pack";
 import { G9_SHADOWING_PACK } from "./speaking-g9-shadow-pack";
+import {
+  XIAOXUE_CUE_CARDS,
+  XIAOXUE_PART1_TOPICS,
+  XIAOXUE_SHADOWING_PACK,
+} from "./speaking-xiaoxue-pack";
 
-export type OralTrack = "pep9" | "ielts";
-export type JuniorGradeTag = "g7" | "g8" | "g9" | "ielts";
+export type OralTrack = "xiaoxue" | "pep9" | "ielts";
+export type JuniorGradeTag = "xiaoxue" | "g7" | "g8" | "g9" | "ielts";
 
 export interface SpeakingPart1Topic {
   id: string;
   track: OralTrack;
   gradeTag?: JuniorGradeTag;
+  gradeLevel?: number;
   unitBadge: string;
   title: string;
   titleEn: string;
@@ -24,6 +30,7 @@ export interface SpeakingCueCard {
   id: string;
   track: OralTrack;
   gradeTag: JuniorGradeTag;
+  gradeLevel?: number;
   unitBadge: string;
   title: string;
   titleEn: string;
@@ -40,6 +47,7 @@ export interface ShadowingSentence {
   id: string;
   track: OralTrack;
   gradeTag: JuniorGradeTag;
+  gradeLevel?: number;
   unitBadge: string;
   sentence: string;
   zh: string;
@@ -282,6 +290,7 @@ export const SPEAKING_PART1_TOPICS: SpeakingPart1Topic[] = [
       "Reading helps me broaden my horizons because...",
     ],
   },
+  ...XIAOXUE_PART1_TOPICS,
 ];
 
 export const SPEAKING_CUE_CARDS: SpeakingCueCard[] = [
@@ -1193,6 +1202,7 @@ export const SPEAKING_CUE_CARDS: SpeakingCueCard[] = [
     ],
   },
   ...G9_CUE_CARDS_PACK,
+  ...XIAOXUE_CUE_CARDS,
 ];
 
 export const SHADOWING_SENTENCES: ShadowingSentence[] = [
@@ -1804,4 +1814,5 @@ export const SHADOWING_SENTENCES: ShadowingSentence[] = [
     tipEn: "Pause briefly after 'All things considered' and link 'turned out to be'.",
   },
   ...G9_SHADOWING_PACK,
+  ...XIAOXUE_SHADOWING_PACK,
 ];

@@ -56,8 +56,12 @@ function getTodayDateStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function getReadingSessionKey(userId: string | null | undefined, stage: LearningStage): string {
-  return `lumina_reading_session_${userId || "guest"}_${stage}`;
+function getReadingSessionKey(
+  userId: string | null | undefined,
+  stage: LearningStage,
+  maxGrade?: number
+): string {
+  return `lumina_reading_session_${userId || "guest"}_${stage}_${maxGrade ?? "all"}`;
 }
 
 function hasBrokenReadingTitle(title: string): boolean {
@@ -76,11 +80,12 @@ function hasBrokenReadingOptions(passage: ReadingPassage): boolean {
 
 function readCachedReadingSession(
   userId: string | null | undefined,
-  stage: LearningStage
+  stage: LearningStage,
+  maxGrade?: number
 ): CachedReadingSession | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(getReadingSessionKey(userId, stage));
+    const raw = localStorage.getItem(getReadingSessionKey(userId, stage, maxGrade));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CachedReadingSession;
     if (parsed.date !== getTodayDateStr() || parsed.stage !== stage) return null;
@@ -98,11 +103,12 @@ function readCachedReadingSession(
 
 function writeCachedReadingSession(
   userId: string | null | undefined,
-  session: CachedReadingSession
+  session: CachedReadingSession,
+  maxGrade?: number
 ): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(getReadingSessionKey(userId, session.stage), JSON.stringify(session));
+    localStorage.setItem(getReadingSessionKey(userId, session.stage, maxGrade), JSON.stringify(session));
   } catch {
     // ignore storage errors
   }
@@ -111,6 +117,7 @@ function writeCachedReadingSession(
 export default function ReadingPage() {
   const { user, stage, uiLang, activeXiaoxueGrade, savedWords, addSavedWord, setReadingDone, setReadingStarted } = useLearning();
   const isEn = uiLang === "en";
+  const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
 
   const [totalCount, setTotalCount] = useState(1);
   const [sessionPassages, setSessionPassages] = useState<ReadingPassage[]>([SEED_READING_PASSAGE]);
@@ -200,6 +207,7 @@ export default function ReadingPage() {
         includeMastered: includeOld,
         localMasteredIds: localIds,
         userId: user?.id,
+        maxGrade: activeMaxGrade,
       });
       if (reqSeq !== loadSeqRef.current) return;
       if (user?.id) {
@@ -233,25 +241,29 @@ export default function ReadingPage() {
       setTranslateLockedNotice(false);
       setLoading(false);
 
-      writeCachedReadingSession(user?.id, {
-        date: getTodayDateStr(),
-        stage,
-        dailyTarget: target,
-        includeMastered: includeOld,
-        passages: res.passages,
-        selectedIdx: 0,
-        answers: {},
-        submitted: false,
-        totalCount: res.totalCount,
-        masteredIds: res.masteredIds,
-        source: res.source,
-        isAiMode: false,
-        aiModelName: null,
-        completedSessionIds: [],
-        submittedPassageIds: [],
-      });
+      writeCachedReadingSession(
+        user?.id,
+        {
+          date: getTodayDateStr(),
+          stage,
+          dailyTarget: target,
+          includeMastered: includeOld,
+          passages: res.passages,
+          selectedIdx: 0,
+          answers: {},
+          submitted: false,
+          totalCount: res.totalCount,
+          masteredIds: res.masteredIds,
+          source: res.source,
+          isAiMode: false,
+          aiModelName: null,
+          completedSessionIds: [],
+          submittedPassageIds: [],
+        },
+        activeMaxGrade
+      );
     },
-    [user?.id, stage, stopArticleReading]
+    [user?.id, stage, activeMaxGrade, stopArticleReading]
   );
 
   useEffect(() => {
@@ -277,7 +289,7 @@ export default function ReadingPage() {
     setDailyTarget(effectiveTarget);
     setIncludeMastered(prefs.includeMastered);
 
-    const cached = readCachedReadingSession(user?.id, stage);
+    const cached = readCachedReadingSession(user?.id, stage, activeMaxGrade);
     if (
       cached &&
       cached.dailyTarget === effectiveTarget &&
@@ -332,31 +344,36 @@ export default function ReadingPage() {
     }
 
     void loadPool(effectiveTarget, prefs.includeMastered);
-  }, [stage, user?.id, loadPool, setReadingStarted]);
+  }, [stage, activeMaxGrade, user?.id, loadPool, setReadingStarted]);
 
   useEffect(() => {
     if (loading || sessionPassages.length === 0) return;
-    writeCachedReadingSession(user?.id, {
-      date: getTodayDateStr(),
-      stage,
-      dailyTarget,
-      includeMastered,
-      passages: sessionPassages,
-      selectedIdx,
-      answers,
-      submitted,
-      totalCount,
-      masteredIds,
-      source,
-      isAiMode,
-      aiModelName,
-      completedSessionIds,
-      submittedPassageIds,
-    });
+    writeCachedReadingSession(
+      user?.id,
+      {
+        date: getTodayDateStr(),
+        stage,
+        dailyTarget,
+        includeMastered,
+        passages: sessionPassages,
+        selectedIdx,
+        answers,
+        submitted,
+        totalCount,
+        masteredIds,
+        source,
+        isAiMode,
+        aiModelName,
+        completedSessionIds,
+        submittedPassageIds,
+      },
+      activeMaxGrade
+    );
   }, [
     loading,
     user?.id,
     stage,
+    activeMaxGrade,
     dailyTarget,
     includeMastered,
     sessionPassages,

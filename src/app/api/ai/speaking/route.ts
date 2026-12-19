@@ -182,8 +182,10 @@ export async function POST(req: Request) {
     : [];
 
   const isEn = lang === "en";
-  const effectiveTrack: OralTrack = track ?? (stage === "ielts" ? "ielts" : "pep9");
+  const effectiveTrack: OralTrack =
+    track ?? (stage === "ielts" ? "ielts" : stage === "xiaoxue" ? "xiaoxue" : "pep9");
   const isIelts = effectiveTrack === "ielts";
+  const isXiaoxue = effectiveTrack === "xiaoxue" || stage === "xiaoxue";
   const wordCount = message.split(/\s+/).length;
   const fallbackScores = estimateLocalScores(message, isIelts);
 
@@ -193,9 +195,13 @@ export async function POST(req: Request) {
       mode === "part2"
         ? isIelts
           ? "Thank you for sharing such a detailed story! Moving on to a broader question: why do you think young people today find this topic so important in their daily lives?"
+          : isXiaoxue
+          ? "Great job! You spoke so clearly! One fun question: would you like to do this again with your best friend?"
           : "Well done on your mini-speech! Let's think a bit deeper: what advice would you give to another Grade 9 student facing a similar situation?"
         : isIelts
         ? "That's a very clear point! Could you give me a specific example from your recent experience, or explain how it has changed over the past few years?"
+        : isXiaoxue
+        ? "Nice try! I like your answer! Can you tell me one more thing about it?"
         : "Great answer! That sounds really helpful. Why do you think it works so well for you, and how often do you do it?";
 
     return NextResponse.json({
@@ -206,27 +212,37 @@ export async function POST(req: Request) {
       reply: demoReply,
       ideaKeywords: isIelts
         ? ["for instance", "in the long run", "compared with the past", "broaden horizons"]
+        : isXiaoxue
+        ? ["I like...", "because it is fun", "every day", "with my family"]
         : ["for example", "used to", "make steady progress", "in my opinion"],
       feedback: {
         clarity: isEn
-          ? wordCount >= 12
+          ? wordCount >= (isXiaoxue ? 6 : 12)
             ? "Fluent & Clear (Demo)"
             : "Try Longer Sentences (Demo)"
-          : wordCount >= 12
+          : wordCount >= (isXiaoxue ? 6 : 12)
           ? "流畅清晰（演示模式）"
           : "可适当拉长句子（演示模式）",
         tip: isEn
           ? isIelts
             ? "Local demo mode. Try adding an example with 'for instance' and contrasting ideas with 'although' or 'however'. Configure AI_API_KEY for live sentence-by-sentence feedback."
+            : isXiaoxue
+            ? "Local demo mode. Great effort! Try saying a complete sentence with 'I like...' or 'because...'."
             : "Local demo mode. Try expanding your answer with a reason clause ('because ...') or a past comparison ('used to ...')."
           : isIelts
           ? "当前为本地演示模式。建议用 for instance 举例并用 although / however 增加逻辑层次；配置 AI_API_KEY 后可获得实时逐句批改。"
+          : isXiaoxue
+          ? "当前为本地演示模式。说得很棒！试着用完整的小句子加上 because 说明原因，表达会更完整哦。"
           : "当前为本地演示模式。九年级中考口语建议补一个原因从句（because ...）或过去对比（used to ...）让回答更饱满。",
         upgradedExpression: isIelts
           ? "Taking a brief stroll in a nearby park really helps me unwind after an intense study session."
+          : isXiaoxue
+          ? "I like reading English storybooks after school because they are fun and easy."
           : "Practicing aloud for ten minutes every evening helps me build confidence and improve my pronunciation.",
         keyPhrase: isIelts
           ? { phrase: "unwind after", meaning: isEn ? "to relax after a stressful period" : "在……之后放松身心" }
+          : isXiaoxue
+          ? { phrase: "after school", meaning: isEn ? "when classes finish for the day" : "放学后" }
           : { phrase: "build confidence", meaning: isEn ? "to gradually become more self-assured" : "建立自信" },
         scores: fallbackScores,
       },

@@ -24,7 +24,6 @@ import {
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
-import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
 import { DailyCompletedReview } from "@/components/DailyCompletedReview";
 import {
   getLocalTimeHHMM,
@@ -1102,7 +1101,6 @@ export default function GrammarPage() {
         />
       </div>
 
-      <XiaoxueGradeControl className="mb-4" />
 
       {weakSpots.topGrammarWeakSpot && (
         <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-amber-200/90 bg-gradient-to-r from-amber-50/90 via-orange-50/50 to-white px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">

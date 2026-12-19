@@ -96,17 +96,22 @@ function getTodayDateStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function getListeningSessionKey(userId: string | null | undefined, stage: LearningStage): string {
-  return `lumina_listening_session_${userId || "guest"}_${stage}`;
+function getListeningSessionKey(
+  userId: string | null | undefined,
+  stage: LearningStage,
+  maxGrade?: number
+): string {
+  return `lumina_listening_session_${userId || "guest"}_${stage}_${maxGrade ?? "all"}`;
 }
 
 function readCachedListeningSession(
   userId: string | null | undefined,
-  stage: LearningStage
+  stage: LearningStage,
+  maxGrade?: number
 ): CachedListeningSession | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(getListeningSessionKey(userId, stage));
+    const raw = localStorage.getItem(getListeningSessionKey(userId, stage, maxGrade));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CachedListeningSession;
     if (parsed.date !== getTodayDateStr() || parsed.stage !== stage) return null;
@@ -118,11 +123,12 @@ function readCachedListeningSession(
 
 function writeCachedListeningSession(
   userId: string | null | undefined,
-  session: CachedListeningSession
+  session: CachedListeningSession,
+  maxGrade?: number
 ): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(getListeningSessionKey(userId, session.stage), JSON.stringify(session));
+    localStorage.setItem(getListeningSessionKey(userId, session.stage, maxGrade), JSON.stringify(session));
   } catch {
     // ignore storage errors
   }
@@ -214,9 +220,18 @@ function isValidChineseTranslation(zh?: string): boolean {
 
 export default function ListeningPage() {
   const router = useRouter();
-  const { user, stage, uiLang, savedWords, addSavedWord, setListeningDone, setListeningStarted } =
-    useLearning();
+  const {
+    user,
+    stage,
+    uiLang,
+    activeXiaoxueGrade,
+    savedWords,
+    addSavedWord,
+    setListeningDone,
+    setListeningStarted,
+  } = useLearning();
   const isEn = uiLang === "en";
+  const activeMaxGrade = stage === "xiaoxue" ? activeXiaoxueGrade : undefined;
 
   const [activeTab, setActiveTab] = useState<ListeningTab>("dictation");
   const [examMode, setExamMode] = useState(false);
@@ -277,11 +292,19 @@ export default function ListeningPage() {
   const activeDialogueIdRef = useRef<string | null>(null);
 
   // --- Tab 2: Section 1 Info-Capture Form State ---
-  const [s1Track, setS1Track] = useState<OralTrack>(stage === "ielts" ? "ielts" : "pep9");
-  const s1Tasks = useMemo(
-    () => LISTENING_SECTION1_TASKS.filter((t) => t.track === s1Track),
-    [s1Track]
+  const [s1Track, setS1Track] = useState<OralTrack>(
+    stage === "ielts" ? "ielts" : stage === "xiaoxue" ? "xiaoxue" : "pep9"
   );
+  const s1Tasks = useMemo(() => {
+    const byTrack = LISTENING_SECTION1_TASKS.filter((t) => t.track === s1Track);
+    if (s1Track === "xiaoxue" && activeMaxGrade !== undefined) {
+      const filtered = byTrack.filter(
+        (t) => t.gradeLevel === undefined || t.gradeLevel <= activeMaxGrade
+      );
+      return filtered.length > 0 ? filtered : byTrack;
+    }
+    return byTrack;
+  }, [s1Track, activeMaxGrade]);
   const [s1TaskId, setS1TaskId] = useState<string>(LISTENING_SECTION1_TASKS[0].id);
   const currentS1 = s1Tasks.find((t) => t.id === s1TaskId) ?? s1Tasks[0] ?? LISTENING_SECTION1_TASKS[0];
   const [s1Inputs, setS1Inputs] = useState<Record<string, string>>({});
@@ -290,12 +313,12 @@ export default function ListeningPage() {
   const [s1ShowScript, setS1ShowScript] = useState(false);
 
   useEffect(() => {
-    setS1Track(stage === "ielts" ? "ielts" : "pep9");
+    setS1Track(stage === "ielts" ? "ielts" : stage === "xiaoxue" ? "xiaoxue" : "pep9");
     setAccent(stage === "ielts" ? "en-GB" : "en-US");
   }, [stage]);
 
   useEffect(() => {
-    const first = LISTENING_SECTION1_TASKS.find((t) => t.track === s1Track);
+    const first = s1Tasks[0];
     if (first) {
       setS1TaskId(first.id);
       setS1Inputs({});
@@ -303,7 +326,7 @@ export default function ListeningPage() {
       setS1PlayedOnce(false);
       setS1ShowScript(false);
     }
-  }, [s1Track]);
+  }, [s1Track, activeMaxGrade, s1Tasks]);
 
   // Enforce IELTS Exam mode constraints
   useEffect(() => {
@@ -325,6 +348,7 @@ export default function ListeningPage() {
         includeMastered: includeOld,
         localMasteredIds: localIds,
         userId: user?.id,
+        maxGrade: activeMaxGrade,
       });
       if (reqSeq !== loadSeqRef.current) return;
       if (user?.id) {
@@ -354,23 +378,27 @@ export default function ListeningPage() {
       setTranslateLockedNotice(false);
       setLoadingPool(false);
 
-      writeCachedListeningSession(user?.id, {
-        date: getTodayDateStr(),
-        stage,
-        dailyTarget: target,
-        includeMastered: includeOld,
-        items: res.items,
-        selectedIdx: 0,
-        inputs: {},
-        verified: false,
-        totalCount: res.totalCount,
-        masteredIds: res.masteredIds,
-        source: res.source,
-        completedSessionIds: [],
-        checkedDialogueIds: [],
-      });
+      writeCachedListeningSession(
+        user?.id,
+        {
+          date: getTodayDateStr(),
+          stage,
+          dailyTarget: target,
+          includeMastered: includeOld,
+          items: res.items,
+          selectedIdx: 0,
+          inputs: {},
+          verified: false,
+          totalCount: res.totalCount,
+          masteredIds: res.masteredIds,
+          source: res.source,
+          completedSessionIds: [],
+          checkedDialogueIds: [],
+        },
+        activeMaxGrade
+      );
     },
-    [user?.id, stage]
+    [user?.id, stage, activeMaxGrade]
   );
 
   useEffect(() => {
@@ -386,7 +414,7 @@ export default function ListeningPage() {
     setDailyTarget(effectiveTarget);
     setIncludeMastered(prefs.includeMastered);
 
-    const cached = readCachedListeningSession(user?.id, stage);
+    const cached = readCachedListeningSession(user?.id, stage, activeMaxGrade);
     const localStageCount = LISTENING_DIALOGUES.filter((d) => d.stage === stage).length;
     if (
       cached &&
@@ -441,29 +469,34 @@ export default function ListeningPage() {
     }
 
     void loadSession(effectiveTarget, prefs.includeMastered);
-  }, [stage, user?.id, loadSession, setListeningStarted]);
+  }, [stage, activeMaxGrade, user?.id, loadSession, setListeningStarted]);
 
   useEffect(() => {
     if (loadingPool || sessionItems.length === 0) return;
-    writeCachedListeningSession(user?.id, {
-      date: getTodayDateStr(),
-      stage,
-      dailyTarget,
-      includeMastered,
-      items: sessionItems,
-      selectedIdx,
-      inputs,
-      verified,
-      totalCount,
-      masteredIds,
-      source,
-      completedSessionIds,
-      checkedDialogueIds,
-    });
+    writeCachedListeningSession(
+      user?.id,
+      {
+        date: getTodayDateStr(),
+        stage,
+        dailyTarget,
+        includeMastered,
+        items: sessionItems,
+        selectedIdx,
+        inputs,
+        verified,
+        totalCount,
+        masteredIds,
+        source,
+        completedSessionIds,
+        checkedDialogueIds,
+      },
+      activeMaxGrade
+    );
   }, [
     loadingPool,
     user?.id,
     stage,
+    activeMaxGrade,
     dailyTarget,
     includeMastered,
     sessionItems,
@@ -1845,6 +1878,8 @@ export default function ListeningPage() {
               className={`inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold ${
                 stage === "ielts"
                   ? "bg-violet-600 text-white"
+                  : stage === "xiaoxue"
+                  ? "bg-emerald-600 text-white"
                   : "bg-indigo-600 text-white"
               }`}
             >
@@ -1852,6 +1887,14 @@ export default function ListeningPage() {
                 ? isEn
                   ? "IELTS Section 1"
                   : "雅思 IELTS Section 1"
+                : stage === "xiaoxue"
+                ? activeMaxGrade
+                  ? isEn
+                    ? `Primary G1–G${activeMaxGrade} (Info Capture)`
+                    : `小学 1–${activeMaxGrade} 年级（信息捕捉）`
+                  : isEn
+                  ? "Primary G1–G6 (Info Capture)"
+                  : "小学 1–6 年级（信息捕捉）"
                 : isEn
                 ? "PEP Grade 9 (Zhongkao)"
                 : "人教九年级（中考信息捕捉）"}
