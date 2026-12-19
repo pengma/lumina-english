@@ -25,6 +25,13 @@ import {
   saveModulePrefs,
 } from "@/lib/mastery";
 import { XiaoxueGradeControl } from "@/components/XiaoxueGradeControl";
+import { DailyCompletedReview } from "@/components/DailyCompletedReview";
+import {
+  getLocalTimeHHMM,
+  readDailyReviewRecords,
+  upsertDailyReviewRecord,
+  type DailyReviewRecord,
+} from "@/lib/daily-review";
 import { useLearning } from "@/context/LearningContext";
 
 const GRAMMAR_TARGETS = [10, 20, 30];
@@ -212,7 +219,12 @@ export default function GrammarPage() {
   const [batchTotalCount, setBatchTotalCount] = useState(0);
   const [passedIds, setPassedIds] = useState<string[]>([]);
   const [checkedQuestionIds, setCheckedQuestionIds] = useState<string[]>([]);
+  const [dailyReviewRecords, setDailyReviewRecords] = useState<DailyReviewRecord[]>([]);
   const [loadingPool, setLoadingPool] = useState(true);
+
+  useEffect(() => {
+    setDailyReviewRecords(readDailyReviewRecords(user?.id, stage, "grammar"));
+  }, [user?.id, stage]);
 
   const [selected, setSelected] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
@@ -532,6 +544,26 @@ export default function GrammarPage() {
       setPassedIds(nextPassedIds);
       nextScore = nextPassedIds.length;
       setScore(nextScore);
+      setDailyReviewRecords(
+        upsertDailyReviewRecord(user?.id, stage, "grammar", {
+          id: q.id,
+          title: formatGrammarCategory(q.category, uiLang),
+          subtitle: isEn && hasChinese(q.topic) ? undefined : q.topic,
+          completedAt: getLocalTimeHHMM(),
+          summary: isEn ? "Correct" : "答对通过",
+          items: [
+            {
+              prompt: displaySentenceParts.map((p) => (p.role === "blank" ? "______" : p.text)).join(""),
+              userAnswer: `${letters[selected]}. ${q.options[selected] ?? ""}`,
+              correctAnswer: `${letters[q.answer]}. ${q.options[q.answer] ?? ""}`,
+              isCorrect: true,
+              options: q.options,
+              userOptionIndex: selected,
+              correctOptionIndex: q.answer,
+            },
+          ],
+        })
+      );
       const wasMastered = masteredIds.includes(q.id);
       const updated = addMasteredIds("grammar", [q.id], user?.id, stage);
       nextMasteredIds = updated;
@@ -1054,6 +1086,11 @@ export default function GrammarPage() {
             </button>
           ))}
         </div>
+        <DailyCompletedReview
+          records={dailyReviewRecords}
+          moduleLabelZh="语法专项"
+          moduleLabelEn="Grammar"
+        />
       </div>
 
       <XiaoxueGradeControl className="mb-4" />
@@ -1281,6 +1318,12 @@ export default function GrammarPage() {
             )}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <DailyCompletedReview
+              records={dailyReviewRecords}
+              moduleLabelZh="语法专项"
+              moduleLabelEn="Grammar"
+              buttonVariant="prominent"
+            />
             <button
               onClick={() => loadSession(dailyTarget, selectedCategory, includeMastered)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"

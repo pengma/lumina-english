@@ -33,6 +33,13 @@ import {
 } from "@/data/listening-s1";
 import type { OralTrack } from "@/data/speaking-ielts";
 import { recordListeningMetric, saveShadowingHandoff } from "@/lib/oral-metrics";
+import { DailyCompletedReview } from "@/components/DailyCompletedReview";
+import {
+  getLocalTimeHHMM,
+  readDailyReviewRecords,
+  upsertDailyReviewRecord,
+  type DailyReviewRecord,
+} from "@/lib/daily-review";
 import {
   clearCloudMasteredIds,
   fetchCloudMasteredIds,
@@ -221,6 +228,11 @@ export default function ListeningPage() {
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [completedSessionIds, setCompletedSessionIds] = useState<string[]>([]);
   const [checkedDialogueIds, setCheckedDialogueIds] = useState<string[]>([]);
+  const [dailyReviewRecords, setDailyReviewRecords] = useState<DailyReviewRecord[]>([]);
+
+  useEffect(() => {
+    setDailyReviewRecords(readDailyReviewRecords(user?.id, stage, "listening"));
+  }, [user?.id, stage]);
   const [totalCount, setTotalCount] = useState(0);
   const [source, setSource] = useState<DataSource>("seed");
   const [sessionItems, setSessionItems] = useState<ListeningItem[]>([]);
@@ -752,6 +764,42 @@ export default function ListeningPage() {
         ? completedSessionIds
         : [...completedSessionIds, dialogue.id];
       setCompletedSessionIds(nextCompleted);
+      setDailyReviewRecords(
+        upsertDailyReviewRecord(user?.id, stage, "listening", {
+          id: `dict_${dialogue.id}`,
+          title: resolveEnglishListeningTitle(dialogue, stage),
+          subtitle: isEn ? "Intensive Dictation" : "精听填空",
+          completedAt: getLocalTimeHHMM(),
+          summary:
+            requiredLineIndices.length > 0
+              ? isEn
+                ? `${correctCount}/${requiredLineIndices.length} correct`
+                : `${correctCount}/${requiredLineIndices.length} 空全对`
+              : isEn
+              ? "Completed"
+              : "已完成",
+          items:
+            requiredLineIndices.length > 0
+              ? requiredLineIndices.map((idx) => {
+                  const line = dialogue.lines[idx];
+                  const escaped = line.blankWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                  const blanked = line.text.replace(new RegExp(escaped, "i"), "______");
+                  return {
+                    prompt: `${line.speaker}: ${blanked}`,
+                    userAnswer: (inputs[idx] || "").trim(),
+                    correctAnswer: line.blankWord,
+                    isCorrect: true,
+                  };
+                })
+              : [
+                  {
+                    prompt: resolveEnglishListeningTitle(dialogue, stage),
+                    userAnswer: isEn ? "Completed listening" : "已完成精听打卡",
+                    isCorrect: true,
+                  },
+                ],
+        })
+      );
       if (sessionItems.every((it) => nextCompleted.includes(it.id))) {
         setListeningDone(true);
       }
@@ -866,6 +914,23 @@ export default function ListeningPage() {
     );
     if (s1CorrectCount === currentS1.fields.length) {
       setListeningDone(true);
+      setDailyReviewRecords(
+        upsertDailyReviewRecord(user?.id, stage, "listening", {
+          id: `s1_${currentS1.id}`,
+          title: currentS1.title,
+          subtitle: isEn ? "Section 1 Form Completion" : "表格信息填空",
+          completedAt: getLocalTimeHHMM(),
+          summary: isEn
+            ? `${s1CorrectCount}/${currentS1.fields.length} correct`
+            : `${s1CorrectCount}/${currentS1.fields.length} 空全对`,
+          items: currentS1.fields.map((f) => ({
+            prompt: f.label,
+            userAnswer: (s1Inputs[f.id] || "").trim(),
+            correctAnswer: f.acceptedAnswers[0] || "",
+            isCorrect: true,
+          })),
+        })
+      );
     }
   };
 
@@ -918,6 +983,11 @@ export default function ListeningPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <DailyCompletedReview
+            records={dailyReviewRecords}
+            moduleLabelZh="听力精听"
+            moduleLabelEn="Listening"
+          />
           {activeTab === "dictation" && (
             <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
               <span className="px-2 text-gray-400">{isEn ? "Tracks" : "篇数"}</span>

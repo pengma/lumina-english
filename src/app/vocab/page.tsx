@@ -20,6 +20,13 @@ import {
 } from "lucide-react";
 import { scheduleNextReview } from "@/lib/fsrs";
 import { buildCompletionSlots, type CompletionSlot } from "@/lib/vocabCompletion";
+import { DailyCompletedReview } from "@/components/DailyCompletedReview";
+import {
+  getLocalTimeHHMM,
+  readDailyReviewRecords,
+  upsertDailyReviewRecord,
+  type DailyReviewRecord,
+} from "@/lib/daily-review";
 import {
   formatGradeUnitLabel,
   getStageMeta,
@@ -231,7 +238,12 @@ export default function VocabPage() {
   const [completionQueue, setCompletionQueue] = useState<VocabWord[]>([]);
   const [todayStudiedIds, setTodayStudiedIds] = useState<string[]>([]);
   const [todayCompletionIds, setTodayCompletionIds] = useState<string[]>([]);
+  const [dailyReviewRecords, setDailyReviewRecords] = useState<DailyReviewRecord[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+
+  useEffect(() => {
+    setDailyReviewRecords(readDailyReviewRecords(user?.id, stage, "vocab"));
+  }, [user?.id, stage]);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [source, setSource] = useState<DataSource>("seed");
   const [loading, setLoading] = useState(true);
@@ -1132,6 +1144,26 @@ export default function VocabPage() {
         nextCompIds = [...todayCompletionIds, current.id];
         setTodayCompletionIds(nextCompIds);
       }
+      const enDef = enDefinitions[current.word.toLowerCase()];
+      setDailyReviewRecords(
+        upsertDailyReviewRecord(user?.id, stage, "vocab", {
+          id: `comp_${current.id}`,
+          title: current.word,
+          subtitle: [current.ipa, isEn ? enDef : current.meaning].filter(Boolean).join(" · "),
+          completedAt: getLocalTimeHHMM(),
+          summary: isEn ? "Word Fill" : "单词补全",
+          items: [
+            {
+              prompt: isEn
+                ? `Word Fill${enDef ? ` (${enDef})` : ""}`
+                : `单词拼写补全（${current.meaning}）`,
+              userAnswer: current.word,
+              correctAnswer: current.word,
+              isCorrect: true,
+            },
+          ],
+        })
+      );
       setNotice(
         isEn
           ? `First-try match! Word Fill: ${Math.min(nextCompIds.length, effectiveBatchTarget)}/${effectiveBatchTarget}`
@@ -1285,6 +1317,32 @@ export default function VocabPage() {
         nextFlashIds = [...todayStudiedIds, current.id];
         setTodayStudiedIds(nextFlashIds);
       }
+      const enDef = enDefinitions[current.word.toLowerCase()];
+      setDailyReviewRecords(
+        upsertDailyReviewRecord(user?.id, stage, "vocab", {
+          id: `flash_${current.id}`,
+          title: current.word,
+          subtitle: [current.ipa, isEn ? enDef : current.meaning].filter(Boolean).join(" · "),
+          completedAt: getLocalTimeHHMM(),
+          summary: isEn ? "Flashcard" : "记忆卡片",
+          items: [
+            {
+              prompt: isEn
+                ? `Flashcard recall: ${current.word}`
+                : `记忆卡片：${current.word}（${current.meaning}）`,
+              userAnswer:
+                rating === "easy"
+                  ? isEn
+                    ? "Easy"
+                    : "太简单"
+                  : isEn
+                  ? "Good"
+                  : "认识",
+              isCorrect: true,
+            },
+          ],
+        })
+      );
       setNotice(
         isEn
           ? `Mastered "${current.word}" · Flashcards: ${Math.min(nextFlashIds.length, effectiveBatchTarget)}/${effectiveBatchTarget}`
@@ -1464,6 +1522,11 @@ export default function VocabPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-start md:justify-end">
+          <DailyCompletedReview
+            records={dailyReviewRecords}
+            moduleLabelZh="词汇打卡"
+            moduleLabelEn="Vocabulary"
+          />
           {!savedReviewMode && savedWords.length > 0 && (
             <button
               type="button"
@@ -1764,6 +1827,12 @@ export default function VocabPage() {
               : `今天你已完成记忆卡片（${todayStudiedIds.length} 词）与单词补全（${todayCompletionIds.length} 词）全部打卡任务！精力充沛可以再加练一批新词。`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <DailyCompletedReview
+              records={dailyReviewRecords}
+              moduleLabelZh="词汇打卡"
+              moduleLabelEn="Vocabulary"
+              buttonVariant="prominent"
+            />
             <button
               onClick={() =>
                 drawBatchWords({

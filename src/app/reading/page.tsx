@@ -21,6 +21,13 @@ import {
 } from "@/lib/mastery";
 import { formatReadingKicker, formatReadingQuestionType, hasChinese, localizeApiError, stripChineseAnnotations } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
+import { DailyCompletedReview, renderPromptWithLongBlanks } from "@/components/DailyCompletedReview";
+import {
+  getLocalTimeHHMM,
+  readDailyReviewRecords,
+  upsertDailyReviewRecord,
+  type DailyReviewRecord,
+} from "@/lib/daily-review";
 import type { DataSource, LearningStage, ReadingParagraph, ReadingPassage, SavedWord } from "@/types/learning";
 
 const READING_TARGETS = [3, 5, 7];
@@ -115,6 +122,11 @@ export default function ReadingPage() {
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [completedSessionIds, setCompletedSessionIds] = useState<string[]>([]);
   const [submittedPassageIds, setSubmittedPassageIds] = useState<string[]>([]);
+  const [dailyReviewRecords, setDailyReviewRecords] = useState<DailyReviewRecord[]>([]);
+
+  useEffect(() => {
+    setDailyReviewRecords(readDailyReviewRecords(user?.id, stage, "reading"));
+  }, [user?.id, stage]);
 
   const [showGrammar, setShowGrammar] = useState(false);
   const [activeWord, setActiveWord] = useState<SavedWord | null>(null);
@@ -891,6 +903,11 @@ export default function ReadingPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <DailyCompletedReview
+              records={dailyReviewRecords}
+              moduleLabelZh="阅读理解"
+              moduleLabelEn="Reading"
+            />
             <div className="inline-flex overflow-hidden rounded-full border border-gray-200 bg-[#f7f7f8] text-xs">
               {(["en-US", "en-GB"] as const).map((a) => (
                 <button
@@ -1310,7 +1327,9 @@ export default function ReadingPage() {
                 <span className="mb-1.5 inline-block rounded-full border border-gray-200 bg-[#f7f7f8] px-2 py-0.5 text-[11px] text-gray-500">
                   {formatReadingQuestionType(q.type, uiLang)}
                 </span>
-                <p className="mb-3 text-sm font-semibold text-gray-900">{q.question}</p>
+                <p className="mb-3 text-sm font-semibold leading-relaxed text-gray-900">
+                  {renderPromptWithLongBlanks(q.question)}
+                </p>
                 <div className="space-y-2">
                   {q.options.map((opt, idx) => {
                     let style = "border-gray-200 bg-white hover:bg-gray-50";
@@ -1399,6 +1418,32 @@ export default function ReadingPage() {
                     ? completedSessionIds
                     : [...completedSessionIds, passage.id];
                   setCompletedSessionIds(nextCompleted);
+                  setDailyReviewRecords(
+                    upsertDailyReviewRecord(user?.id, stage, "reading", {
+                      id: passage.id,
+                      title: passage.title,
+                      subtitle: formatReadingKicker(passage.kicker, stage, uiLang),
+                      completedAt: getLocalTimeHHMM(),
+                      summary: isEn
+                        ? `${passage.questions.length}/${passage.questions.length} correct`
+                        : `${passage.questions.length}/${passage.questions.length} 题全对`,
+                      items: passage.questions.map((q) => {
+                        const chosenIdx = answers[q.id];
+                        return {
+                          prompt: q.question,
+                          userAnswer:
+                            typeof chosenIdx === "number"
+                              ? `${letters[chosenIdx]}. ${q.options[chosenIdx] ?? ""}`
+                              : "",
+                          correctAnswer: `${letters[q.answer]}. ${q.options[q.answer] ?? ""}`,
+                          isCorrect: chosenIdx === q.answer,
+                          options: q.options,
+                          userOptionIndex: chosenIdx,
+                          correctOptionIndex: q.answer,
+                        };
+                      }),
+                    })
+                  );
                   if (sessionPassages.every((p) => nextCompleted.includes(p.id))) {
                     setReadingDone(true);
                   }
@@ -1477,6 +1522,22 @@ export default function ReadingPage() {
                   ? completedSessionIds
                   : [...completedSessionIds, passage.id];
                 setCompletedSessionIds(nextCompleted);
+                setDailyReviewRecords(
+                  upsertDailyReviewRecord(user?.id, stage, "reading", {
+                    id: passage.id,
+                    title: passage.title,
+                    subtitle: formatReadingKicker(passage.kicker, stage, uiLang),
+                    completedAt: getLocalTimeHHMM(),
+                    summary: isEn ? "Completed" : "已读完成",
+                    items: [
+                      {
+                        prompt: passage.title,
+                        userAnswer: isEn ? "Marked as read" : "已完成本篇阅读打卡",
+                        isCorrect: true,
+                      },
+                    ],
+                  })
+                );
                 if (sessionPassages.every((p) => nextCompleted.includes(p.id))) {
                   setReadingDone(true);
                 }
@@ -1534,10 +1595,18 @@ export default function ReadingPage() {
         )}
 
         {submitted && allSessionPassagesDone && (
-          <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
-            {isEn
-              ? "✓ All passages in today's batch passed with 100%!"
-              : "✓ 今日全部篇目已一次性全对完成！"}
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
+            <span>
+              {isEn
+                ? "✓ All passages in today's batch passed with 100%!"
+                : "✓ 今日全部篇目已一次性全对完成！"}
+            </span>
+            <DailyCompletedReview
+              records={dailyReviewRecords}
+              moduleLabelZh="阅读理解"
+              moduleLabelEn="Reading"
+              buttonVariant="prominent"
+            />
           </div>
         )}
       </aside>

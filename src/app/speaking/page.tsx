@@ -32,6 +32,13 @@ import {
   type OralTrack,
   type ShadowingSentence,
 } from "@/data/speaking-ielts";
+import { DailyCompletedReview } from "@/components/DailyCompletedReview";
+import {
+  getLocalTimeHHMM,
+  readDailyReviewRecords,
+  upsertDailyReviewRecord,
+  type DailyReviewRecord,
+} from "@/lib/daily-review";
 import {
   analyzeSpeechFluency,
   consumeShadowingHandoff,
@@ -327,6 +334,11 @@ export default function SpeakingPage() {
   const [shadowIdx, setShadowIdx] = useState(0);
   const [shadowRate, setShadowRate] = useState(0.92);
   const [shadowSpoken, setShadowSpoken] = useState("");
+  const [dailyReviewRecords, setDailyReviewRecords] = useState<DailyReviewRecord[]>([]);
+
+  useEffect(() => {
+    setDailyReviewRecords(readDailyReviewRecords(user?.id, stage, "speaking"));
+  }, [user?.id, stage]);
   const [shadowAudioUrl, setShadowAudioUrl] = useState<string | null>(null);
   const [shadowResult, setShadowResult] = useState<{
     score: number;
@@ -845,6 +857,35 @@ export default function SpeakingPage() {
           if (next >= TARGET_CONVERSATION_TURNS) setPart1DoneStored(true);
           return next;
         });
+        const topicLabel = isFreeMode
+          ? activeFreeTopic || (isEn ? "Free English Conversation" : "自由英文对话")
+          : isEn
+          ? currentTopic.titleEn
+          : currentTopic.title || currentTopic.titleEn;
+        const scoreVal = data.feedback?.scores?.overall;
+        setDailyReviewRecords(
+          upsertDailyReviewRecord(user?.id, stage, "speaking", {
+            id: `p1_${Date.now()}`,
+            title: `Part 1 · ${topicLabel}`,
+            subtitle: isEn ? "Scenario Q&A" : "情景问答",
+            completedAt: getLocalTimeHHMM(),
+            summary:
+              typeof scoreVal === "number"
+                ? isEn
+                  ? `Score ${scoreVal}`
+                  : `综合 ${scoreVal} 分`
+                : isEn
+                ? "Valid turn"
+                : "有效对话打卡",
+            items: [
+              {
+                prompt: topicLabel,
+                userAnswer: content,
+                isCorrect: true,
+              },
+            ],
+          })
+        );
       }
       speak(data.reply);
     } catch {
@@ -967,6 +1008,30 @@ export default function SpeakingPage() {
         if (user?.id) {
           void upsertCloudMasteredIds(user.id, "speaking_cue", trackStage, [currentCue.id]);
         }
+        const scoreVal = data.feedback?.scores?.overall;
+        setDailyReviewRecords(
+          upsertDailyReviewRecord(user?.id, stage, "speaking", {
+            id: `p2_${currentCue.id}`,
+            title: `Part 2 · ${isEn ? currentCue.titleEn : currentCue.title || currentCue.titleEn}`,
+            subtitle: isEn ? "Cue Card Speech" : "题卡独白陈述",
+            completedAt: getLocalTimeHHMM(),
+            summary:
+              typeof scoreVal === "number"
+                ? isEn
+                  ? `Score ${scoreVal}`
+                  : `综合 ${scoreVal} 分`
+                : isEn
+                ? "Completed"
+                : "已达标",
+            items: [
+              {
+                prompt: currentCue.prompt,
+                userAnswer: content,
+                isCorrect: true,
+              },
+            ],
+          })
+        );
       }
       if (data.reply) speak(data.reply);
     } catch {
@@ -1112,6 +1177,23 @@ export default function SpeakingPage() {
         }
         return next;
       });
+      setDailyReviewRecords(
+        upsertDailyReviewRecord(user?.id, stage, "speaking", {
+          id: `shadow_${currentShadow.id}`,
+          title: isEn ? "Shadowing Passed" : "跟读模仿达标",
+          subtitle: currentShadow.unitBadge,
+          completedAt: getLocalTimeHHMM(),
+          summary: isEn ? `Match ${match.score}%` : `匹配度 ${match.score}%`,
+          items: [
+            {
+              prompt: currentShadow.sentence,
+              userAnswer: spoken || (isEn ? "(Voice recording submitted)" : "（已提交跟读录音）"),
+              correctAnswer: currentShadow.sentence,
+              isCorrect: true,
+            },
+          ],
+        })
+      );
       if (!currentShadow.id.startsWith("handoff-")) {
         const updatedShadow = addMasteredIds("speaking_shadow", [currentShadow.id], user?.id, trackStage);
         setShadowMasteredIds(updatedShadow);
@@ -1257,6 +1339,12 @@ export default function SpeakingPage() {
               </button>
             ))}
           </div>
+
+          <DailyCompletedReview
+            records={dailyReviewRecords}
+            moduleLabelZh="口语练习"
+            moduleLabelEn="Speaking"
+          />
 
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
