@@ -370,6 +370,7 @@ export default function SpeakingPage() {
   const speechRecRef = useRef<any>(null);
   const recordStartRef = useRef<number>(0);
   const recordedTranscriptRef = useRef<string>("");
+  const userStoppedRecordingRef = useRef<boolean>(false);
   const speakActiveRef = useRef(false);
   const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -502,6 +503,7 @@ export default function SpeakingPage() {
   }, []);
 
   const stopRecording = useCallback(() => {
+    userStoppedRecordingRef.current = true;
     const durationSec = recordStartRef.current
       ? Math.max(1, (Date.now() - recordStartRef.current) / 1000)
       : 0;
@@ -515,14 +517,28 @@ export default function SpeakingPage() {
       }
       speechRecRef.current = null;
     }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+    const activeRecorder = mediaRecorderRef.current;
+    if (activeRecorder && activeRecorder.state !== "inactive") {
       try {
-        mediaRecorderRef.current.stop();
+        activeRecorder.stop();
       } catch {
-        // ignore
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
+          mediaStreamRef.current = null;
+        }
       }
-    }
-    if (mediaStreamRef.current) {
+      const streamToCleanup = mediaStreamRef.current;
+      if (streamToCleanup) {
+        setTimeout(() => {
+          streamToCleanup.getTracks().forEach((tr) => {
+            if (tr.readyState === "live") tr.stop();
+          });
+          if (mediaStreamRef.current === streamToCleanup) {
+            mediaStreamRef.current = null;
+          }
+        }, 1500);
+      }
+    } else if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
       mediaStreamRef.current = null;
     }
@@ -591,14 +607,39 @@ export default function SpeakingPage() {
       if (target === "part2") {
         setPart2Error(null);
       }
+      userStoppedRecordingRef.current = false;
       setRecordingTarget(target);
       recordStartRef.current = Date.now();
       recordedTranscriptRef.current = "";
 
-      // 1. Start MediaRecorder for real voice playback (cross-compatible with iOS Safari MP4/AAC & Android WebM/Opus)
-      if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") {
+      const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+      const isAppleMobileOrIpad =
+        /iPad|iPhone|iPod/i.test(ua) ||
+        (/Macintosh/i.test(ua) && typeof navigator !== "undefined" && (navigator.maxTouchPoints ?? 0) > 1);
+
+      const applyRecognizedText = (clean: string) => {
+        if (!clean) return;
+        recordedTranscriptRef.current = clean;
+        if (target === "part1") setInput(clean);
+        else if (target === "part2") setPart2Transcript(clean);
+        else if (target === "shadow") setShadowSpoken(clean);
+        else if (target === "part3") setPart3Input(clean);
+      };
+
+      const startMediaRecorder = async (): Promise<boolean> => {
+        if (
+          typeof navigator === "undefined" ||
+          !navigator.mediaDevices?.getUserMedia ||
+          typeof MediaRecorder === "undefined"
+        ) {
+          return false;
+        }
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (userStoppedRecordingRef.current) {
+            stream.getTracks().forEach((tr) => tr.stop());
+            return false;
+          }
           mediaStreamRef.current = stream;
           audioChunksRef.current = [];
           const preferredMimes = [
@@ -619,11 +660,19 @@ export default function SpeakingPage() {
           recorder.ondataavailable = (ev) => {
             if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
           };
+          recorder.onerror = () => {
+            stream.getTracks().forEach((tr) => tr.stop());
+            if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+          };
           recorder.onstop = () => {
+            stream.getTracks().forEach((tr) => tr.stop());
+            if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+            if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
             if (audioChunksRef.current.length === 0) return;
             const detectedType =
               audioChunksRef.current[0]?.type || recorder.mimeType || chosenMime || "audio/mp4";
             const blob = new Blob(audioChunksRef.current, { type: detectedType });
+            if (blob.size === 0) return;
             const url = registerBlobUrl(URL.createObjectURL(blob));
             if (target === "part1") {
               setPendingAudioUrl((prev) => {
@@ -642,7 +691,12 @@ export default function SpeakingPage() {
               });
             }
           };
-          recorder.start(250);
+          if (isAppleMobileOrIpad) {
+            recorder.start();
+          } else {
+            recorder.start(250);
+          }
+          return true;
         } catch {
           setMicHint(
             isEn
@@ -651,17 +705,112 @@ export default function SpeakingPage() {
           );
           setRecording(false);
           setRecordingTarget(null);
-          return;
+          return false;
         }
-      }
+      };
 
-      setRecording(true);
-
-      // 2. Start Web Speech Recognition in parallel if supported
       const SpeechRec =
         (window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any })
           .SpeechRecognition ||
         (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition;
+
+      if (isAppleMobileOrIpad && SpeechRec) {
+        let accumulatedFinal = "";
+        let fallbackTriggered = false;
+        const startAppleSpeechRec = () => {
+          try {
+            const rec = new SpeechRec();
+            rec.lang = accent;
+            rec.continuous = target === "part2";
+            rec.interimResults = true;
+            rec.onresult = (e: any) => {
+              let interim = "";
+              let sessionFinal = "";
+              for (let i = 0; i < e.results.length; i++) {
+                const seg = e.results[i][0]?.transcript || "";
+                if (e.results[i].isFinal) sessionFinal += seg + " ";
+                else interim += seg;
+              }
+              const combined = `${accumulatedFinal} ${sessionFinal} ${interim}`.replace(/\s+/g, " ").trim();
+              applyRecognizedText(combined);
+            };
+            rec.onerror = (e: any) => {
+              const err = String(e?.error || "");
+              if (err === "aborted" && userStoppedRecordingRef.current) return;
+              if (err === "no-speech") {
+                if (!userStoppedRecordingRef.current && target === "part2") return;
+                setMicHint(
+                  isEn
+                    ? "No voice detected. Speak clearly closer to the iPad mic, or type below."
+                    : "暂未检测到声音，请靠近 iPad 麦克风清晰朗读，或直接在下方输入。"
+                );
+                return;
+              }
+              if (!fallbackTriggered && !userStoppedRecordingRef.current) {
+                fallbackTriggered = true;
+                speechRecRef.current = null;
+                setMicHint(
+                  isEn
+                    ? "Switched to audio recording mode (live dictation unavailable in current iPad settings)."
+                    : "已自动切换为原声录音模式（当前 iPad 浏览器或网络暂不支持实时听写，录完可回放并评分）。"
+                );
+                void startMediaRecorder().then((ok) => {
+                  if (!ok) {
+                    setRecording(false);
+                    setRecordingTarget(null);
+                  }
+                });
+              }
+            };
+            rec.onend = () => {
+              if (fallbackTriggered) return;
+              if (recordedTranscriptRef.current) {
+                accumulatedFinal = recordedTranscriptRef.current;
+              }
+              if (!userStoppedRecordingRef.current && target === "part2") {
+                startAppleSpeechRec();
+                return;
+              }
+              speechRecRef.current = null;
+              const durationSec = recordStartRef.current
+                ? Math.max(1, (Date.now() - recordStartRef.current) / 1000)
+                : 0;
+              setPendingRecordSec(durationSec);
+              setRecording(false);
+              setRecordingTarget(null);
+            };
+            speechRecRef.current = rec;
+            setRecording(true);
+            rec.start();
+          } catch {
+            fallbackTriggered = true;
+            void startMediaRecorder().then((ok) => {
+              if (ok) {
+                setRecording(true);
+                setMicHint(
+                  isEn
+                    ? "Recording audio for playback! Speech-to-text is unavailable — you can play back and edit below."
+                    : "已开启原声录音（支持回放）！当前浏览器暂不支持实时转文字，录完可回放并检测。"
+                );
+              } else {
+                setRecording(false);
+                setRecordingTarget(null);
+              }
+            });
+          }
+        };
+        startAppleSpeechRec();
+        return;
+      }
+
+      const startedRecorder = await startMediaRecorder();
+      if (!startedRecorder && !SpeechRec) {
+        setRecording(false);
+        setRecordingTarget(null);
+        return;
+      }
+
+      setRecording(true);
 
       if (SpeechRec) {
         try {
@@ -674,13 +823,7 @@ export default function SpeakingPage() {
             for (let i = 0; i < e.results.length; i++) {
               full += e.results[i][0]?.transcript || "";
             }
-            const clean = full.trim();
-            recordedTranscriptRef.current = clean;
-            if (!clean) return;
-            if (target === "part1") setInput(clean);
-            else if (target === "part2") setPart2Transcript(clean);
-            else if (target === "shadow") setShadowSpoken(clean);
-            else if (target === "part3") setPart3Input(clean);
+            applyRecognizedText(full.trim());
           };
           rec.onerror = (e: any) => {
             if (e?.error === "network" || e?.error === "service-not-allowed" || e?.error === "audio-capture") {
