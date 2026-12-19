@@ -33,8 +33,12 @@ export function getLocalTodayStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function getLocalTimeHHMM(): string {
-  const d = new Date();
+export function getLocalTimeHHMM(dateInput?: Date | string): string {
+  const d = dateInput ? new Date(dateInput) : new Date();
+  if (Number.isNaN(d.getTime())) {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  }
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
@@ -65,6 +69,26 @@ export function readDailyReviewRecords(
   }
 }
 
+function saveDailyReviewRecords(
+  userId: string | null | undefined,
+  stage: LearningStage,
+  module: DailyReviewModule,
+  records: DailyReviewRecord[]
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const payload: StoredDailyReviewPayload = {
+      date: getLocalTodayStr(),
+      stage,
+      module,
+      records: records.slice(-200),
+    };
+    localStorage.setItem(getDailyReviewKey(userId, stage, module), JSON.stringify(payload));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export function upsertDailyReviewRecord(
   userId: string | null | undefined,
   stage: LearningStage,
@@ -77,18 +101,25 @@ export function upsertDailyReviewRecord(
     idx >= 0
       ? existing.map((r, i) => (i === idx ? record : r))
       : [...existing, record];
-  if (typeof window !== "undefined") {
-    try {
-      const payload: StoredDailyReviewPayload = {
-        date: getLocalTodayStr(),
-        stage,
-        module,
-        records: next.slice(-200),
-      };
-      localStorage.setItem(getDailyReviewKey(userId, stage, module), JSON.stringify(payload));
-    } catch {
-      // ignore storage quota errors
-    }
-  }
+  saveDailyReviewRecords(userId, stage, module, next);
+  return next;
+}
+
+/**
+ * 将历史/云端回填的当天打卡记录合并进本地存储（若同 ID 已有更完整的实时作答记录，则保留实时记录）。
+ */
+export function mergeDailyReviewRecords(
+  userId: string | null | undefined,
+  stage: LearningStage,
+  module: DailyReviewModule,
+  incoming: DailyReviewRecord[]
+): DailyReviewRecord[] {
+  const existing = readDailyReviewRecords(userId, stage, module);
+  if (incoming.length === 0) return existing;
+  const existingIds = new Set(existing.map((r) => r.id));
+  const additions = incoming.filter((r) => !existingIds.has(r.id));
+  if (additions.length === 0) return existing;
+  const next = [...additions, ...existing];
+  saveDailyReviewRecords(userId, stage, module, next);
   return next;
 }

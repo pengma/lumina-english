@@ -40,6 +40,7 @@ import {
   upsertDailyReviewRecord,
   type DailyReviewRecord,
 } from "@/lib/daily-review";
+import { hydrateDailyReviewRecords } from "@/lib/daily-review-sync";
 import {
   clearCloudMasteredIds,
   fetchCloudMasteredIds,
@@ -231,8 +232,15 @@ export default function ListeningPage() {
   const [dailyReviewRecords, setDailyReviewRecords] = useState<DailyReviewRecord[]>([]);
 
   useEffect(() => {
+    let cancelled = false;
     setDailyReviewRecords(readDailyReviewRecords(user?.id, stage, "listening"));
-  }, [user?.id, stage]);
+    void hydrateDailyReviewRecords({ userId: user?.id, stage, module: "listening", uiLang }).then((recs) => {
+      if (!cancelled) setDailyReviewRecords(recs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, stage, uiLang]);
   const [totalCount, setTotalCount] = useState(0);
   const [source, setSource] = useState<DataSource>("seed");
   const [sessionItems, setSessionItems] = useState<ListeningItem[]>([]);

@@ -32,6 +32,7 @@ import {
   upsertDailyReviewRecord,
   type DailyReviewRecord,
 } from "@/lib/daily-review";
+import { hydrateDailyReviewRecords } from "@/lib/daily-review-sync";
 import { useLearning } from "@/context/LearningContext";
 
 const GRAMMAR_TARGETS = [10, 20, 30];
@@ -223,8 +224,15 @@ export default function GrammarPage() {
   const [loadingPool, setLoadingPool] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     setDailyReviewRecords(readDailyReviewRecords(user?.id, stage, "grammar"));
-  }, [user?.id, stage]);
+    void hydrateDailyReviewRecords({ userId: user?.id, stage, module: "grammar", uiLang }).then((recs) => {
+      if (!cancelled) setDailyReviewRecords(recs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, stage, uiLang]);
 
   const [selected, setSelected] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);

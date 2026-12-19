@@ -27,6 +27,7 @@ import {
   upsertDailyReviewRecord,
   type DailyReviewRecord,
 } from "@/lib/daily-review";
+import { hydrateDailyReviewRecords } from "@/lib/daily-review-sync";
 import {
   formatGradeUnitLabel,
   getStageMeta,
@@ -242,8 +243,15 @@ export default function VocabPage() {
   const [totalCount, setTotalCount] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     setDailyReviewRecords(readDailyReviewRecords(user?.id, stage, "vocab"));
-  }, [user?.id, stage]);
+    void hydrateDailyReviewRecords({ userId: user?.id, stage, module: "vocab", uiLang }).then((recs) => {
+      if (!cancelled) setDailyReviewRecords(recs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, stage, uiLang]);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [source, setSource] = useState<DataSource>("seed");
   const [loading, setLoading] = useState(true);

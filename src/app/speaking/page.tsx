@@ -39,6 +39,7 @@ import {
   upsertDailyReviewRecord,
   type DailyReviewRecord,
 } from "@/lib/daily-review";
+import { hydrateDailyReviewRecords } from "@/lib/daily-review-sync";
 import {
   analyzeSpeechFluency,
   consumeShadowingHandoff,
@@ -337,8 +338,15 @@ export default function SpeakingPage() {
   const [dailyReviewRecords, setDailyReviewRecords] = useState<DailyReviewRecord[]>([]);
 
   useEffect(() => {
+    let cancelled = false;
     setDailyReviewRecords(readDailyReviewRecords(user?.id, stage, "speaking"));
-  }, [user?.id, stage]);
+    void hydrateDailyReviewRecords({ userId: user?.id, stage, module: "speaking", uiLang }).then((recs) => {
+      if (!cancelled) setDailyReviewRecords(recs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, stage, uiLang]);
   const [shadowAudioUrl, setShadowAudioUrl] = useState<string | null>(null);
   const [shadowResult, setShadowResult] = useState<{
     score: number;

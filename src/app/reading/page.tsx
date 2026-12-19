@@ -28,6 +28,7 @@ import {
   upsertDailyReviewRecord,
   type DailyReviewRecord,
 } from "@/lib/daily-review";
+import { hydrateDailyReviewRecords } from "@/lib/daily-review-sync";
 import type { DataSource, LearningStage, ReadingParagraph, ReadingPassage, SavedWord } from "@/types/learning";
 
 const READING_TARGETS = [3, 5, 7];
@@ -125,8 +126,15 @@ export default function ReadingPage() {
   const [dailyReviewRecords, setDailyReviewRecords] = useState<DailyReviewRecord[]>([]);
 
   useEffect(() => {
+    let cancelled = false;
     setDailyReviewRecords(readDailyReviewRecords(user?.id, stage, "reading"));
-  }, [user?.id, stage]);
+    void hydrateDailyReviewRecords({ userId: user?.id, stage, module: "reading", uiLang }).then((recs) => {
+      if (!cancelled) setDailyReviewRecords(recs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, stage, uiLang]);
 
   const [showGrammar, setShowGrammar] = useState(false);
   const [activeWord, setActiveWord] = useState<SavedWord | null>(null);
