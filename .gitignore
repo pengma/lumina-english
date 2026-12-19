@@ -24,7 +24,6 @@ coverage
 .tef_dist/*
 
 # WorkBuddy local state
-.workbuddy/applications.yaml
-.workbuddy/memory/
+.workbuddy/
 .wbapp_*.genie
   
