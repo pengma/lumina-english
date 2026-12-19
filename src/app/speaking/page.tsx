@@ -542,8 +542,7 @@ export default function SpeakingPage() {
       if (trimmed.length <= 240) {
         chunks.push(trimmed);
       } else {
-        const sentences = trimmed
-          .split(/(?<=[.!?])\s+/)
+        const sentences = (trimmed.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [trimmed])
           .map((s) => s.trim())
           .filter(Boolean);
         for (const s of sentences) chunks.push(s);
@@ -1548,7 +1547,7 @@ export default function SpeakingPage() {
                   onChange={(e) => setCustomTopic(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && startFreeChat()}
                   placeholder={isEn ? "e.g. Weekend / Movies" : "如：中考志愿 / 喜欢的运动"}
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500"
+                  className="h-10 min-w-0 flex-1 rounded-lg border border-gray-200 px-2.5 text-base outline-none focus:border-indigo-500 sm:h-9 sm:text-xs"
                 />
                 <button
                   onClick={() => startFreeChat()}
@@ -1800,7 +1799,7 @@ export default function SpeakingPage() {
                       ? "Speak with mic or type your own sentence..."
                       : "按左侧麦克风开口说，或用上方灵感词组织英文句子..."
                   }
-                  className="h-11 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-sm outline-none focus:border-indigo-500"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-base outline-none focus:border-indigo-500 sm:text-sm"
                 />
 
                 <button
@@ -2216,7 +2215,7 @@ export default function SpeakingPage() {
                         ? "Jot 3–5 bullet keywords to structure your story..."
                         : "快速写下 3-5 个英文关键词：When / Where / Feeling / Result..."
                     }
-                    className="w-full min-w-0 rounded-xl border border-gray-200 bg-[#f7f7f8] p-3 text-sm outline-none focus:border-indigo-500"
+                    className="w-full min-w-0 rounded-xl border border-gray-200 bg-[#f7f7f8] p-3 text-base outline-none focus:border-indigo-500 sm:text-sm"
                   />
                 </div>
 
@@ -2262,7 +2261,7 @@ export default function SpeakingPage() {
                         ? "Your spoken English will appear here (or type/edit manually)..."
                         : "录音转写文本会显示在这里（若当前网络未自动转写，可直接输入你刚说的内容）..."
                     }
-                    className="w-full rounded-xl border border-gray-200 p-3 text-sm outline-none focus:border-indigo-500"
+                    className="w-full rounded-xl border border-gray-200 p-3 text-base outline-none focus:border-indigo-500 sm:text-sm"
                   />
 
                   {micHint && <p className="mt-1.5 text-[11px] text-amber-700">{micHint}</p>}
@@ -2391,7 +2390,7 @@ export default function SpeakingPage() {
                         onChange={(e) => setPart3Input(e.target.value)}
                         onKeyDown={(e) => e.key === "Enter" && void submitPart3Answer()}
                         placeholder={isEn ? "Answer the Part 3 question..." : "尝试用正反对比或因果论证回答追问..."}
-                        className="h-10 min-w-0 flex-1 rounded-xl border border-gray-200 px-3 text-sm outline-none focus:border-violet-500"
+                        className="h-10 min-w-0 flex-1 rounded-xl border border-gray-200 px-3 text-base outline-none focus:border-violet-500 sm:text-sm"
                       />
                       <button
                         onClick={() => void submitPart3Answer()}
@@ -2761,7 +2760,7 @@ export default function SpeakingPage() {
                   value={shadowSpoken}
                   onChange={(e) => setShadowSpoken(e.target.value)}
                   placeholder={isEn ? "Spoken words appear here..." : "跟读语音转写将显示在这里..."}
-                  className="h-9 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm outline-none focus:border-indigo-500"
+                  className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-base outline-none focus:border-indigo-500 sm:h-9 sm:text-sm"
                 />
               </div>
             </div>

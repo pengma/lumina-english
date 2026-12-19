@@ -459,8 +459,7 @@ export default function ReadingPage() {
       chunks.push({ paraId: "__title__", text: cleanTitle });
     }
     for (const para of passage.paragraphs) {
-      const rawSentences = para.text
-        .split(/(?<=[.!?])\s+/)
+      const rawSentences = (para.text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [para.text])
         .map((s) => s.trim())
         .filter(Boolean);
 
@@ -829,10 +828,16 @@ export default function ReadingPage() {
             ? `You've finished all ${totalCount} passages in this stage. Reset progress or check "Include read" to review.`
             : `你已完成本阶段全部 ${totalCount} 篇阅读理解。可重置进度重新阅读，或勾选「包含已读篇目」。`}
         </p>
-        <div className="mt-6 flex gap-3">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <DailyCompletedReview
+            records={dailyReviewRecords}
+            moduleLabelZh="阅读理解"
+            moduleLabelEn="Reading"
+            buttonVariant="prominent"
+          />
           <button
             onClick={handleResetAll}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+            className="inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
           >
             <RotateCcw className="h-4 w-4" />
             {isEn ? "Restart" : "重新开始学习"}
@@ -889,7 +894,7 @@ export default function ReadingPage() {
                   setTranslatePending(false);
                   setTranslateLockedNotice(false);
                 }}
-                className="max-w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs text-gray-700"
+                className="min-h-[36px] max-w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-base text-gray-700 sm:min-h-0 sm:text-xs"
               >
                 {sessionPassages.map((p, idx) => (
                   <option key={p.id} value={idx}>
@@ -1110,7 +1115,7 @@ export default function ReadingPage() {
                     ? "Optional topic (e.g., campus tech, environment; blank for random)"
                     : "可选：输入阅读话题（如：校园科技、环境保护，留空则随机生成）"
                 }
-                className="h-9 w-full min-w-0 flex-1 rounded-md border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500 sm:h-8 sm:w-auto sm:min-w-[180px]"
+                className="h-10 w-full min-w-0 flex-1 rounded-md border border-gray-200 px-2.5 text-base outline-none focus:border-indigo-500 sm:h-8 sm:w-auto sm:min-w-[180px] sm:text-xs"
               />
               <button
                 onClick={handleGenerateAiReading}

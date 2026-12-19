@@ -640,7 +640,9 @@ function speakWithBrowserTTS(
   const normalizedText = isSingleWord || /[.!?]$/.test(pronounced) ? pronounced : `${pronounced}.`;
   const chunks = isSingleWord
     ? [normalizedText]
-    : normalizedText.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+    : (normalizedText.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [normalizedText])
+        .map((s) => s.trim())
+        .filter(Boolean);
   const sentences = chunks.length > 0 ? chunks : [normalizedText];
 
   const speakWithVoice = (voice: SpeechSynthesisVoice | null, allowFallback: boolean, chunkIndex = 0) => {
@@ -788,8 +790,7 @@ function splitIntoTtsChunks(text: string, maxLen = 260): string[] {
   if (!clean) return [];
   if (clean.length <= maxLen) return [clean];
 
-  const sentences = clean
-    .split(/(?<=[.!?])\s+/)
+  const sentences = (clean.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [clean])
     .map((s) => s.trim())
     .filter(Boolean);
 

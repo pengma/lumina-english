@@ -782,8 +782,8 @@ export default function ListeningPage() {
             requiredLineIndices.length > 0
               ? requiredLineIndices.map((idx) => {
                   const line = dialogue.lines[idx];
-                  const escaped = line.blankWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-                  const blanked = line.text.replace(new RegExp(escaped, "i"), "______");
+                  const split = splitLineForBlank(line.text, line.blankWord);
+                  const blanked = split.hasBlank ? split.parts.join("______") : line.text;
                   return {
                     prompt: `${line.speaker}: ${blanked}`,
                     userAnswer: (inputs[idx] || "").trim(),
@@ -1193,7 +1193,7 @@ export default function ListeningPage() {
                       setSelectedIdx(Number(e.target.value));
                       resetCurrentTrackState();
                     }}
-                    className="max-w-full rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-700"
+                    className="min-h-[34px] max-w-full rounded border border-gray-200 bg-white px-2 py-0.5 text-base text-gray-700 sm:min-h-0 sm:text-[11px]"
                   >
                     {sessionItems.map((it, i) => (
                       <option key={it.id} value={i}>

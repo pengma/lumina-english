@@ -641,6 +641,7 @@ export default function GrammarPage() {
           questions: [],
           batchTotalCount: sessionTargetCount,
           passedIds,
+          checkedQuestionIds,
           index: 0,
           selected: null,
           checked: false,
@@ -1229,7 +1230,7 @@ export default function GrammarPage() {
                   ? "Optional topic (e.g., relative clauses, subjunctive mood; blank for random)"
                   : "可选：输入想练的考点（如：定语从句、虚拟语气，留空则按当前学段随机）"
               }
-              className="h-9 w-full min-w-0 flex-1 rounded-lg border border-gray-200 px-2.5 text-xs outline-none focus:border-indigo-500 sm:h-8 sm:w-auto sm:min-w-[200px]"
+              className="h-10 w-full min-w-0 flex-1 rounded-lg border border-gray-200 px-2.5 text-base outline-none focus:border-indigo-500 sm:h-8 sm:w-auto sm:min-w-[200px] sm:text-xs"
             />
             <button
               onClick={handleGenerateAiQuestions}
