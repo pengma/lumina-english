@@ -56,6 +56,16 @@ function hasBrokenReadingTitle(title: string): boolean {
   return /\((?:Middle|High|高中真题|初中真题)\s*#\d+\)/i.test(title) || /\.{3}\s*(\(|$)/.test(title);
 }
 
+function hasBrokenReadingOptions(passage: ReadingPassage): boolean {
+  if (!Array.isArray(passage.questions) || passage.questions.length === 0) return true;
+  return passage.questions.some(
+    (q) =>
+      !Array.isArray(q.options) ||
+      q.options.length < 2 ||
+      q.options.some((opt) => String(opt ?? "").replace(/[^\p{L}\p{N}]/gu, "").length === 0)
+  );
+}
+
 function readCachedReadingSession(
   userId: string | null | undefined,
   stage: LearningStage
@@ -66,7 +76,10 @@ function readCachedReadingSession(
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CachedReadingSession;
     if (parsed.date !== getTodayDateStr() || parsed.stage !== stage) return null;
-    if (Array.isArray(parsed.passages) && parsed.passages.some((p) => hasBrokenReadingTitle(p.title))) {
+    if (
+      Array.isArray(parsed.passages) &&
+      parsed.passages.some((p) => hasBrokenReadingTitle(p.title) || hasBrokenReadingOptions(p))
+    ) {
       return null;
     }
     return parsed;

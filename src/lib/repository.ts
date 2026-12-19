@@ -668,6 +668,14 @@ export async function fetchMonthStudyLogs(
   }
 }
 
+function hasValidReadingOptions(options: unknown): options is string[] {
+  return (
+    Array.isArray(options) &&
+    options.length >= 2 &&
+    options.every((opt) => String(opt ?? "").replace(/[^\p{L}\p{N}]/gu, "").length > 0)
+  );
+}
+
 /**
  * 优先从 Supabase 读取阅读理解文章与关联题目（支持免登录公共只读）
  */
@@ -721,7 +729,7 @@ export async function fetchReadingByStage(
 
     const passages: ReadingPassage[] = passageRows.map((p) => {
       const qs = (questionRows ?? [])
-        .filter((q) => q.passage_id === p.id)
+        .filter((q) => q.passage_id === p.id && hasValidReadingOptions(q.options))
         .map((q) => ({
           id: q.id,
           type: q.question_type,
@@ -862,7 +870,7 @@ export async function fetchReadingPoolForPractice(params: {
     const byId = new Map<string, ReadingPassage>();
     for (const p of passageRows ?? []) {
       const qs = (questionRows ?? [])
-        .filter((q) => q.passage_id === p.id)
+        .filter((q) => q.passage_id === p.id && hasValidReadingOptions(q.options))
         .map((q) => ({
           id: q.id,
           type: q.question_type,
