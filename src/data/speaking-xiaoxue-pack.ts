@@ -3,6 +3,7 @@ import type {
   SpeakingCueCard,
   SpeakingPart1Topic,
 } from "./speaking-ielts";
+import { XIAOXUE_SHADOWING_EXTRA } from "./speaking-xiaoxue-shadow-extra";
 
 export const XIAOXUE_PART1_TOPICS: SpeakingPart1Topic[] = [
   // ================= 一年级 (Grade 1: 2 Topics) =================
@@ -1316,4 +1317,5 @@ export const XIAOXUE_SHADOWING_PACK: ShadowingSentence[] = [
     tip: "sweet memories 和 always treasure 读得真挚而温暖。",
     tipEn: "Stress 'sweet memories' and 'always treasure' with warm feeling.",
   },
+  ...XIAOXUE_SHADOWING_EXTRA,
 ];

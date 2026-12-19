@@ -1,6 +1,8 @@
-import type { JuniorGradeTag } from "./speaking-ielts";
+import { JUNIOR_ROLEPLAY_EXTRA_1 } from "./speaking-junior-dialogues-extra-1";
+import { JUNIOR_ROLEPLAY_EXTRA_2 } from "./speaking-junior-dialogues-extra-2";
 
 export type DialogueCategory = "life" | "travel" | "hotel" | "study";
+export type RoleplayGradeTag = "g7" | "g8" | "g9" | "g10" | "g11" | "g12";
 
 export interface RoleplayDialogueTurn {
   speaker: "ai" | "student";
@@ -11,9 +13,9 @@ export interface RoleplayDialogueTurn {
   hintEn?: string;
 }
 
-export interface JuniorRoleplayDialogue {
+export interface RoleplayDialogue {
   id: string;
-  gradeTag: Extract<JuniorGradeTag, "g7" | "g8" | "g9">;
+  gradeTag: RoleplayGradeTag;
   category: DialogueCategory;
   unitBadge: string;
   title: string;
@@ -28,6 +30,8 @@ export interface JuniorRoleplayDialogue {
   tipEn: string;
   turns: RoleplayDialogueTurn[];
 }
+
+export type JuniorRoleplayDialogue = RoleplayDialogue;
 
 export const DIALOGUE_CATEGORY_META: Record<
   DialogueCategory,
@@ -893,4 +897,6 @@ export const JUNIOR_ROLEPLAY_DIALOGUES: JuniorRoleplayDialogue[] = [
       },
     ],
   },
+  ...JUNIOR_ROLEPLAY_EXTRA_1,
+  ...JUNIOR_ROLEPLAY_EXTRA_2,
 ];

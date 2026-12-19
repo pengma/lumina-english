@@ -3580,5 +3580,93 @@ export const SHADOWING_GLOSSARY: Record<string, ShadowingGlossaryEntry> = {
   "zone": {
     "ipa": "/zon/",
     "meaning": "n. 地带；地区；联防；分成区"
+  },
+  "frog": {
+    "ipa": "/frɒɡ/",
+    "meaning": "n. 青蛙"
+  },
+  "leaf": {
+    "ipa": "/liːf/",
+    "meaning": "n. 叶子；树叶"
+  },
+  "brown": {
+    "ipa": "/braʊn/",
+    "meaning": "adj. 棕色的；褐色的"
+  },
+  "pencils": {
+    "ipa": "/ˈpenslz/",
+    "meaning": "n. 铅笔（复数）"
+  },
+  "erasers": {
+    "ipa": "/ɪˈreɪzərz/",
+    "meaning": "n. 橡皮擦（复数）"
+  },
+  "bounce": {
+    "ipa": "/baʊns/",
+    "meaning": "v. 拍（球）；弹起"
+  },
+  "clouds": {
+    "ipa": "/klaʊdz/",
+    "meaning": "n. 云朵（复数）"
+  },
+  "crayon": {
+    "ipa": "/ˈkreɪən/",
+    "meaning": "n. 蜡笔"
+  },
+  "snowman": {
+    "ipa": "/ˈsnoʊmæn/",
+    "meaning": "n. 雪人"
+  },
+  "silver": {
+    "ipa": "/ˈsɪlvər/",
+    "meaning": "adj. 银色的 n. 银"
+  },
+  "trunk": {
+    "ipa": "/trʌŋk/",
+    "meaning": "n. 象鼻；树干"
+  },
+  "steamed": {
+    "ipa": "/stiːmd/",
+    "meaning": "adj. 蒸熟的"
+  },
+  "beans": {
+    "ipa": "/biːnz/",
+    "meaning": "n. 豆类（复数）"
+  },
+  "carrots": {
+    "ipa": "/ˈkærəts/",
+    "meaning": "n. 胡萝卜（复数）"
+  },
+  "rabbit": {
+    "ipa": "/ˈræbɪt/",
+    "meaning": "n. 兔子"
+  },
+  "monkey": {
+    "ipa": "/ˈmʌŋki/",
+    "meaning": "n. 猴子"
+  },
+  "climbs": {
+    "ipa": "/klaɪmz/",
+    "meaning": "v. 攀爬（第三人称单数）"
+  },
+  "clever": {
+    "ipa": "/ˈklevər/",
+    "meaning": "adj. 聪明的；机灵的"
+  },
+  "yard": {
+    "ipa": "/jɑːrd/",
+    "meaning": "n. 院子；庭院"
+  },
+  "teddy": {
+    "ipa": "/ˈtedi/",
+    "meaning": "n. 泰迪熊"
+  },
+  "grandpa": {
+    "ipa": "/ˈɡrænpɑː/",
+    "meaning": "n. 爷爷；外公"
+  },
+  "grandma": {
+    "ipa": "/ˈɡrænmɑː/",
+    "meaning": "n. 奶奶；外婆"
   }
 };

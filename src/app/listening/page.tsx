@@ -1184,12 +1184,22 @@ export default function ListeningPage() {
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
                     <div className="font-semibold text-sky-700">
-                      {isEn ? "3. Review & Shadow" : "③ 复盘存词 + 影子跟读"}
+                      {stage === "xiaoxue"
+                        ? isEn
+                          ? "3. Review & Shadow"
+                          : "③ 复盘存词 + 影子跟读"
+                        : isEn
+                        ? "3. Review & Roleplay"
+                        : "③ 复盘存词 + 角色对练"}
                     </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      {isEn
-                        ? "Save missed words to your vocab notebook. Incomplete tracks loop back to the end of the set, and you can send any script straight into Shadowing."
-                        : "答错的词可一键存生词本，未全对篇目会放回本组末尾重听；核对后可点「一键中文翻译」或直接「带入影子跟读」。"}
+                      {stage === "xiaoxue"
+                        ? isEn
+                          ? "Save missed words to your vocab notebook. Incomplete tracks loop back to the end of the set, and you can send any script straight into Shadowing."
+                          : "答错的词可一键存生词本，未全对篇目会放回本组末尾重听；核对后可点「一键中文翻译」或直接「带入影子跟读」。"
+                        : isEn
+                        ? "Save missed words to your vocab notebook. Incomplete tracks loop back to the end of the set, and you can send any script straight into Roleplay Practice."
+                        : "答错的词可一键存生词本，未全对篇目会放回本组末尾重听；核对后可点「一键中文翻译」或直接「带入角色对练」。"}
                     </p>
                   </div>
                 </div>
@@ -1327,7 +1337,17 @@ export default function ListeningPage() {
                 {[
                   { step: 1 as const, label: isEn ? "1. Blind Listen" : "① 纯盲听大意" },
                   { step: 2 as const, label: isEn ? "2. Dictation" : "② 精听填空" },
-                  { step: 3 as const, label: isEn ? "3. Review & Shadow" : "③ 复盘与跟读" },
+                  {
+                    step: 3 as const,
+                    label:
+                      stage === "xiaoxue"
+                        ? isEn
+                          ? "3. Review & Shadow"
+                          : "③ 复盘与跟读"
+                        : isEn
+                        ? "3. Review & Roleplay"
+                        : "③ 复盘与对练",
+                  },
                 ].map((st) => (
                   <button
                     key={st.step}
@@ -1704,7 +1724,13 @@ export default function ListeningPage() {
                           className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-4 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                         >
                           <Mic className="h-3.5 w-3.5" />
-                          {isEn ? "Shadow / Roleplay This Dialogue →" : "带入影子跟读练习发音 →"}
+                          {stage === "xiaoxue"
+                            ? isEn
+                              ? "Shadow This Dialogue →"
+                              : "带入影子跟读练习发音 →"
+                            : isEn
+                            ? "Practice in Roleplay →"
+                            : "带入角色对练练习口语 →"}
                         </button>
                       )}
                       {!verified && (
@@ -1746,7 +1772,7 @@ export default function ListeningPage() {
                       <p className="font-semibold">
                         {isEn
                           ? "✓ 100% correct! This track is now marked completed."
-                          : "✓ 本篇听写一次性全对，已计入完成！你可以先去「影子跟读」模仿发音，或继续下一篇。"}
+                          : `✓ 本篇听写一次性全对，已计入完成！你可以先去「${stage === "xiaoxue" ? "影子跟读" : "角色对练"}」模仿发音，或继续下一篇。`}
                       </p>
                       <button
                         onClick={handleGoToNextPendingTrack}
@@ -1843,12 +1869,22 @@ export default function ListeningPage() {
                   </div>
                   <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
                     <div className="font-semibold text-violet-700">
-                      {isEn ? "3. Review Traps & Shadow" : "③ 看陷阱解析 + 联动跟读"}
+                      {stage === "xiaoxue"
+                        ? isEn
+                          ? "3. Review Traps & Shadow"
+                          : "③ 看陷阱解析 + 联动跟读"
+                        : isEn
+                        ? "3. Review Traps & Roleplay"
+                        : "③ 看陷阱解析 + 角色对练"}
                     </div>
                     <p className="mt-0.5 text-[11px] text-gray-600">
-                      {isEn
-                        ? "Submit to inspect distractor explanations and the full transcript, then send the audio straight to Shadowing."
-                        : "全部填完后提交，对照每题的「干扰陷阱解析」与中英原文复盘，还可一键「带入影子跟读」练发音。"}
+                      {stage === "xiaoxue"
+                        ? isEn
+                          ? "Submit to inspect distractor explanations and the full transcript, then send the audio straight to Shadowing."
+                          : "全部填完后提交，对照每题的「干扰陷阱解析」与中英原文复盘，还可一键「带入影子跟读」练发音。"
+                        : isEn
+                        ? "Submit to inspect distractor explanations and the full transcript, then send the audio straight to Roleplay Practice."
+                        : "全部填完后提交，对照每题的「干扰陷阱解析」与中英原文复盘，还可一键「带入角色对练」练口语。"}
                     </p>
                   </div>
                 </div>
@@ -2075,7 +2111,13 @@ export default function ListeningPage() {
                       className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                     >
                       <Mic className="h-3.5 w-3.5" />
-                      {isEn ? "Shadow This Audio →" : "带入影子跟读 →"}
+                      {stage === "xiaoxue"
+                        ? isEn
+                          ? "Shadow This Audio →"
+                          : "带入影子跟读 →"
+                        : isEn
+                        ? "Practice in Roleplay →"
+                        : "带入角色对练 →"}
                     </button>
                     <button
                       onClick={() => {

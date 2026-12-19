@@ -219,9 +219,61 @@ export function analyzeSpeechFluency(
   return { wordCount, fillerCount, wpm };
 }
 
+const CONTRACTION_MAP: Array<[RegExp, string]> = [
+  [/\bi'm\b/g, "i am"],
+  [/\byou're\b/g, "you are"],
+  [/\bwe're\b/g, "we are"],
+  [/\bthey're\b/g, "they are"],
+  [/\bhe's\b/g, "he is"],
+  [/\bshe's\b/g, "she is"],
+  [/\bit's\b/g, "it is"],
+  [/\bthat's\b/g, "that is"],
+  [/\bthere's\b/g, "there is"],
+  [/\bwhat's\b/g, "what is"],
+  [/\bhere's\b/g, "here is"],
+  [/\blet's\b/g, "let us"],
+  [/\bdon't\b/g, "do not"],
+  [/\bdoesn't\b/g, "does not"],
+  [/\bdidn't\b/g, "did not"],
+  [/\bcan't\b/g, "can not"],
+  [/\bcannot\b/g, "can not"],
+  [/\bwon't\b/g, "will not"],
+  [/\bwouldn't\b/g, "would not"],
+  [/\bcouldn't\b/g, "could not"],
+  [/\bshouldn't\b/g, "should not"],
+  [/\bisn't\b/g, "is not"],
+  [/\baren't\b/g, "are not"],
+  [/\bwasn't\b/g, "was not"],
+  [/\bweren't\b/g, "were not"],
+  [/\bhaven't\b/g, "have not"],
+  [/\bhasn't\b/g, "has not"],
+  [/\bhadn't\b/g, "had not"],
+  [/\bi've\b/g, "i have"],
+  [/\byou've\b/g, "you have"],
+  [/\bwe've\b/g, "we have"],
+  [/\bthey've\b/g, "they have"],
+  [/\bi'll\b/g, "i will"],
+  [/\byou'll\b/g, "you will"],
+  [/\bwe'll\b/g, "we will"],
+  [/\bthey'll\b/g, "they will"],
+  [/\bhe'll\b/g, "he will"],
+  [/\bshe'll\b/g, "she will"],
+  [/\bit'll\b/g, "it will"],
+  [/\bi'd\b/g, "i would"],
+  [/\byou'd\b/g, "you would"],
+  [/\bwe'd\b/g, "we would"],
+  [/\bthey'd\b/g, "they would"],
+];
+
 function tokenizeWords(text: string): string[] {
-  return text
+  let normalized = text
     .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/-/g, " ");
+  for (const [pattern, replacement] of CONTRACTION_MAP) {
+    normalized = normalized.replace(pattern, replacement);
+  }
+  return normalized
     .replace(/[^a-z0-9'\s]/g, " ")
     .split(/\s+/)
     .filter(Boolean);
