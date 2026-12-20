@@ -514,6 +514,7 @@ export function stopSpeaking() {
   playbackGeneration += 1;
   setSpeechLoading(false);
   clearActiveSpeechProvider();
+  const hadUtterance = activeUtterance !== null;
   activeUtterance = null;
   if (activeAbort) {
     try {
@@ -537,7 +538,13 @@ export function stopSpeaking() {
     }
     activeAudio = null;
   }
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  // Avoid poking iOS/iPadOS AVSpeechSynthesizer when browser speechSynthesis wasn't active,
+  // which can otherwise disrupt AVAudioSession right before webkitSpeechRecognition starts.
+  if (
+    typeof window !== "undefined" &&
+    "speechSynthesis" in window &&
+    (hadUtterance || window.speechSynthesis.speaking || window.speechSynthesis.pending)
+  ) {
     window.speechSynthesis.cancel();
   }
 }

@@ -482,17 +482,28 @@ export default function SpeakingPage() {
 
   // --- Shared Audio Recorder + Speech Recognition ---
   const [recording, setRecording] = useState(false);
+  const [recordingFinalizing, setRecordingFinalizing] = useState(false);
   const [recordingTarget, setRecordingTarget] = useState<
     "part1" | "part2" | "shadow" | "part3" | "roleplay" | null
   >(null);
   const [micHint, setMicHint] = useState("");
   const [pendingAudioUrl, setPendingAudioUrl] = useState<string | null>(null);
   const [pendingRecordSec, setPendingRecordSec] = useState<number>(0);
+  const [isAppleMobileDevice, setIsAppleMobileDevice] = useState(false);
+  const [preferAudioOnlyOnApple, setPreferAudioOnlyOnApple] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
   const speechRecRef = useRef<any>(null);
+  const pendingStopRecRef = useRef<any>(null);
+  const recSessionIdRef = useRef<number>(0);
+  const recFinalizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recStartupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recordingRef = useRef<boolean>(false);
+  recordingRef.current = recording;
+  const recordingFinalizingRef = useRef<boolean>(false);
+  recordingFinalizingRef.current = recordingFinalizing;
   const recordStartRef = useRef<number>(0);
   const recordedTranscriptRef = useRef<string>("");
   const userStoppedRecordingRef = useRef<boolean>(false);
@@ -504,6 +515,15 @@ export default function SpeakingPage() {
   isFreeModeRef.current = isFreeMode;
   const handoffRef = useRef(handoff);
   handoffRef.current = handoff;
+
+  useEffect(() => {
+    if (typeof navigator === "undefined") return;
+    const ua = navigator.userAgent || "";
+    const appleMobile =
+      /iPad|iPhone|iPod/i.test(ua) ||
+      (/Macintosh/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1);
+    setIsAppleMobileDevice(appleMobile);
+  }, []);
 
   // Check URL query & Listening handoff on mount
   useEffect(() => {
@@ -644,55 +664,193 @@ export default function SpeakingPage() {
     stopSpeaking();
   }, []);
 
-  const stopRecording = useCallback(() => {
-    userStoppedRecordingRef.current = true;
-    const durationSec = recordStartRef.current
-      ? Math.max(1, (Date.now() - recordStartRef.current) / 1000)
-      : 0;
-    setPendingRecordSec(durationSec);
-
-    if (speechRecRef.current) {
-      try {
-        speechRecRef.current.stop();
-      } catch {
-        // ignore
-      }
-      speechRecRef.current = null;
+  const clearRecordingTimers = useCallback(() => {
+    if (recFinalizeTimerRef.current) {
+      clearTimeout(recFinalizeTimerRef.current);
+      recFinalizeTimerRef.current = null;
     }
-    const activeRecorder = mediaRecorderRef.current;
-    if (activeRecorder && activeRecorder.state !== "inactive") {
-      try {
-        activeRecorder.stop();
-      } catch {
+    if (recStartupTimerRef.current) {
+      clearTimeout(recStartupTimerRef.current);
+      recStartupTimerRef.current = null;
+    }
+    if (recCooldownTimerRef.current) {
+      clearTimeout(recCooldownTimerRef.current);
+      recCooldownTimerRef.current = null;
+    }
+  }, []);
+
+  const detachAndAbortRec = useCallback((rec: any) => {
+    if (!rec) return;
+    try {
+      rec.onstart = null;
+      rec.onaudiostart = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      rec.abort();
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const finishFinalizingSession = useCallback((sessionId: number, cooldownMs = 0) => {
+    if (recFinalizeTimerRef.current) {
+      clearTimeout(recFinalizeTimerRef.current);
+      recFinalizeTimerRef.current = null;
+    }
+    if (recCooldownTimerRef.current) {
+      clearTimeout(recCooldownTimerRef.current);
+      recCooldownTimerRef.current = null;
+    }
+    if (sessionId !== recSessionIdRef.current) return;
+    if (cooldownMs > 0) {
+      setRecordingFinalizing(true);
+      recCooldownTimerRef.current = setTimeout(() => {
+        recCooldownTimerRef.current = null;
+        if (sessionId !== recSessionIdRef.current) return;
+        setRecordingFinalizing(false);
+        setRecordingTarget(null);
+      }, cooldownMs);
+    } else {
+      setRecordingFinalizing(false);
+      setRecordingTarget(null);
+    }
+  }, []);
+
+  const stopRecording = useCallback(
+    (immediate = false) => {
+      userStoppedRecordingRef.current = true;
+      if (recStartupTimerRef.current) {
+        clearTimeout(recStartupTimerRef.current);
+        recStartupTimerRef.current = null;
+      }
+      if (recCooldownTimerRef.current) {
+        clearTimeout(recCooldownTimerRef.current);
+        recCooldownTimerRef.current = null;
+      }
+
+      const durationSec = recordStartRef.current
+        ? Math.max(1, (Date.now() - recordStartRef.current) / 1000)
+        : 0;
+      setPendingRecordSec(durationSec);
+
+      if (immediate) {
+        recSessionIdRef.current += 1;
+        clearRecordingTimers();
+        detachAndAbortRec(speechRecRef.current);
+        speechRecRef.current = null;
+        detachAndAbortRec(pendingStopRecRef.current);
+        pendingStopRecRef.current = null;
+
+        const activeRecorder = mediaRecorderRef.current;
+        if (activeRecorder) {
+          try {
+            activeRecorder.ondataavailable = null;
+            activeRecorder.onerror = null;
+            activeRecorder.onstop = null;
+            if (activeRecorder.state !== "inactive") {
+              activeRecorder.stop();
+            }
+          } catch {
+            // ignore
+          }
+          mediaRecorderRef.current = null;
+        }
         if (mediaStreamRef.current) {
           mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
           mediaStreamRef.current = null;
         }
+        setRecording(false);
+        setRecordingFinalizing(false);
+        setRecordingTarget(null);
+        return;
       }
-      const streamToCleanup = mediaStreamRef.current;
-      if (streamToCleanup) {
-        setTimeout(() => {
-          streamToCleanup.getTracks().forEach((tr) => {
-            if (tr.readyState === "live") tr.stop();
-          });
-          if (mediaStreamRef.current === streamToCleanup) {
+
+      const stopSessionId = recSessionIdRef.current;
+      let waitingForAsyncFinish = false;
+
+      if (speechRecRef.current) {
+        const rec = speechRecRef.current;
+        speechRecRef.current = null;
+        pendingStopRecRef.current = rec;
+        waitingForAsyncFinish = true;
+        try {
+          rec.stop();
+        } catch {
+          detachAndAbortRec(rec);
+          if (pendingStopRecRef.current === rec) pendingStopRecRef.current = null;
+          waitingForAsyncFinish = false;
+        }
+      }
+
+      const activeRecorder = mediaRecorderRef.current;
+      if (activeRecorder && activeRecorder.state !== "inactive") {
+        waitingForAsyncFinish = true;
+        try {
+          activeRecorder.stop();
+        } catch {
+          if (mediaRecorderRef.current === activeRecorder) mediaRecorderRef.current = null;
+          if (mediaStreamRef.current) {
+            mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
             mediaStreamRef.current = null;
           }
-        }, 1500);
+          waitingForAsyncFinish = Boolean(pendingStopRecRef.current);
+        }
+      } else if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
+        mediaStreamRef.current = null;
       }
-    } else if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
-      mediaStreamRef.current = null;
-    }
-    setRecording(false);
-    setRecordingTarget(null);
-  }, []);
+
+      setRecording(false);
+
+      if (waitingForAsyncFinish) {
+        setRecordingFinalizing(true);
+        if (recFinalizeTimerRef.current) {
+          clearTimeout(recFinalizeTimerRef.current);
+        }
+        recFinalizeTimerRef.current = setTimeout(() => {
+          recFinalizeTimerRef.current = null;
+          if (pendingStopRecRef.current) {
+            detachAndAbortRec(pendingStopRecRef.current);
+            pendingStopRecRef.current = null;
+          }
+          if (mediaRecorderRef.current) {
+            try {
+              mediaRecorderRef.current.ondataavailable = null;
+              mediaRecorderRef.current.onerror = null;
+              mediaRecorderRef.current.onstop = null;
+              if (mediaRecorderRef.current.state !== "inactive") {
+                mediaRecorderRef.current.stop();
+              }
+            } catch {
+              // ignore
+            }
+            mediaRecorderRef.current = null;
+          }
+          if (mediaStreamRef.current) {
+            mediaStreamRef.current.getTracks().forEach((tr) => {
+              if (tr.readyState === "live") tr.stop();
+            });
+            mediaStreamRef.current = null;
+          }
+          if (stopSessionId === recSessionIdRef.current) {
+            setRecordingFinalizing(false);
+            setRecordingTarget(null);
+          }
+        }, 2200);
+      } else {
+        setRecordingFinalizing(false);
+        setRecordingTarget(null);
+      }
+    },
+    [clearRecordingTimers, detachAndAbortRec]
+  );
 
   useEffect(() => {
     const urls = createdBlobUrlsRef.current;
     return () => {
       stopReplySpeech();
-      stopRecording();
+      stopRecording(true);
       urls.forEach((u) => URL.revokeObjectURL(u));
       urls.clear();
     };
@@ -792,11 +950,29 @@ export default function SpeakingPage() {
 
   const startRecording = useCallback(
     async (target: "part1" | "part2" | "shadow" | "part3" | "roleplay") => {
-      if (recording) {
-        stopRecording();
+      if (recordingRef.current) {
+        stopRecording(false);
+        return;
+      }
+      if (recordingFinalizingRef.current) {
         return;
       }
       stopReplySpeech();
+      clearRecordingTimers();
+      if (pendingStopRecRef.current) {
+        detachAndAbortRec(pendingStopRecRef.current);
+        pendingStopRecRef.current = null;
+      }
+      if (speechRecRef.current) {
+        detachAndAbortRec(speechRecRef.current);
+        speechRecRef.current = null;
+      }
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
+        mediaStreamRef.current = null;
+      }
+
+      const mySession = ++recSessionIdRef.current;
       setMicHint("");
       setSpeakingStarted();
       if (target === "shadow") {
@@ -809,6 +985,7 @@ export default function SpeakingPage() {
         setPart2Error(null);
       }
       userStoppedRecordingRef.current = false;
+      setRecordingFinalizing(false);
       setRecordingTarget(target);
       recordStartRef.current = Date.now();
       recordedTranscriptRef.current = "";
@@ -819,13 +996,49 @@ export default function SpeakingPage() {
         (/Macintosh/i.test(ua) && typeof navigator !== "undefined" && (navigator.maxTouchPoints ?? 0) > 1);
 
       const applyRecognizedText = (clean: string) => {
-        if (!clean) return;
+        if (!clean || mySession !== recSessionIdRef.current) return;
         recordedTranscriptRef.current = clean;
         if (target === "part1") setInput(clean);
         else if (target === "part2") setPart2Transcript(clean);
         else if (target === "shadow") setShadowSpoken(clean);
         else if (target === "roleplay") setRpCurrentText(clean);
         else if (target === "part3") setPart3Input(clean);
+      };
+
+      const mergeSpeechResults = (results: any, accumulatedFinal: string): string => {
+        let sessionFinal = "";
+        let interim = "";
+        for (let i = 0; i < results.length; i++) {
+          const seg = String(results[i]?.[0]?.transcript || "").trim();
+          if (!seg) continue;
+          if (results[i].isFinal) {
+            if (sessionFinal && seg.toLowerCase().startsWith(sessionFinal.toLowerCase())) {
+              sessionFinal = seg;
+            } else {
+              sessionFinal = sessionFinal ? `${sessionFinal} ${seg}` : seg;
+            }
+          } else {
+            if (interim && seg.toLowerCase().startsWith(interim.toLowerCase())) {
+              interim = seg;
+            } else {
+              interim = interim ? `${interim} ${seg}` : seg;
+            }
+          }
+        }
+        let sessionCombined = sessionFinal;
+        if (interim) {
+          if (sessionCombined && interim.toLowerCase().startsWith(sessionCombined.toLowerCase())) {
+            sessionCombined = interim;
+          } else {
+            sessionCombined = sessionCombined ? `${sessionCombined} ${interim}` : interim;
+          }
+        }
+        if (!accumulatedFinal) return sessionCombined.replace(/\s+/g, " ").trim();
+        if (!sessionCombined) return accumulatedFinal.replace(/\s+/g, " ").trim();
+        if (sessionCombined.toLowerCase().startsWith(accumulatedFinal.toLowerCase())) {
+          return sessionCombined.replace(/\s+/g, " ").trim();
+        }
+        return `${accumulatedFinal} ${sessionCombined}`.replace(/\s+/g, " ").trim();
       };
 
       const startMediaRecorder = async (): Promise<boolean> => {
@@ -837,13 +1050,17 @@ export default function SpeakingPage() {
           return false;
         }
         try {
+          if (mediaStreamRef.current) {
+            mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
+            mediaStreamRef.current = null;
+          }
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          if (userStoppedRecordingRef.current) {
+          if (userStoppedRecordingRef.current || mySession !== recSessionIdRef.current) {
             stream.getTracks().forEach((tr) => tr.stop());
             return false;
           }
           mediaStreamRef.current = stream;
-          audioChunksRef.current = [];
+          const localChunks: Blob[] = [];
           const preferredMimes = [
             "audio/mp4",
             "audio/mp4;codecs=mp4a.40.2",
@@ -860,42 +1077,69 @@ export default function SpeakingPage() {
             : new MediaRecorder(stream);
           mediaRecorderRef.current = recorder;
           recorder.ondataavailable = (ev) => {
-            if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
+            if (ev.data && ev.data.size > 0) localChunks.push(ev.data);
           };
           recorder.onerror = () => {
             stream.getTracks().forEach((tr) => tr.stop());
             if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+            if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
+            if (mySession === recSessionIdRef.current) {
+              setRecording(false);
+              if (!pendingStopRecRef.current) {
+                finishFinalizingSession(mySession, isAppleMobileOrIpad ? 250 : 0);
+              }
+            }
           };
           recorder.onstop = () => {
             stream.getTracks().forEach((tr) => tr.stop());
             if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
             if (mediaRecorderRef.current === recorder) mediaRecorderRef.current = null;
-            if (audioChunksRef.current.length === 0) return;
-            const detectedType =
-              audioChunksRef.current[0]?.type || recorder.mimeType || chosenMime || "audio/mp4";
-            const blob = new Blob(audioChunksRef.current, { type: detectedType });
-            if (blob.size === 0) return;
-            const url = registerBlobUrl(URL.createObjectURL(blob));
-            if (target === "part1") {
-              setPendingAudioUrl((prev) => {
-                revokeBlobUrl(prev);
-                return url;
-              });
-            } else if (target === "part2") {
-              setPart2AudioUrl((prev) => {
-                revokeBlobUrl(prev);
-                return url;
-              });
-            } else if (target === "shadow") {
-              setShadowAudioUrl((prev) => {
-                revokeBlobUrl(prev);
-                return url;
-              });
-            } else if (target === "roleplay") {
-              setRpCurrentAudioUrl((prev) => {
-                revokeBlobUrl(prev);
-                return url;
-              });
+            if (mySession !== recSessionIdRef.current) return;
+
+            if (localChunks.length > 0) {
+              const detectedType =
+                localChunks[0]?.type || recorder.mimeType || chosenMime || "audio/mp4";
+              const blob = new Blob(localChunks, { type: detectedType });
+              if (blob.size > 0) {
+                const url = registerBlobUrl(URL.createObjectURL(blob));
+                if (target === "part1") {
+                  setPendingAudioUrl((prev) => {
+                    revokeBlobUrl(prev);
+                    return url;
+                  });
+                } else if (target === "part2") {
+                  setPart2AudioUrl((prev) => {
+                    revokeBlobUrl(prev);
+                    return url;
+                  });
+                } else if (target === "shadow") {
+                  setShadowAudioUrl((prev) => {
+                    revokeBlobUrl(prev);
+                    return url;
+                  });
+                } else if (target === "roleplay") {
+                  setRpCurrentAudioUrl((prev) => {
+                    revokeBlobUrl(prev);
+                    return url;
+                  });
+                }
+              } else if (!recordedTranscriptRef.current.trim()) {
+                setMicHint(
+                  isEn
+                    ? "Recorded audio was empty. Please speak for at least 1 second and try again."
+                    : "未采集到有效音频，请点击录音后清晰朗读至少 1 秒再停止。"
+                );
+              }
+            } else if (!recordedTranscriptRef.current.trim()) {
+              setMicHint(
+                isEn
+                  ? "Recorded audio was empty. Please speak for at least 1 second and try again."
+                  : "未采集到有效音频，请点击录音后清晰朗读至少 1 秒再停止。"
+              );
+            }
+
+            if (!pendingStopRecRef.current) {
+              finishFinalizingSession(mySession, isAppleMobileOrIpad ? 250 : 0);
             }
           };
           if (isAppleMobileOrIpad) {
@@ -905,13 +1149,16 @@ export default function SpeakingPage() {
           }
           return true;
         } catch {
-          setMicHint(
-            isEn
-              ? "Microphone permission denied. Please allow mic access or type your response."
-              : "未获取到麦克风权限，请在浏览器中允许麦克风或直接打字输入。"
-          );
-          setRecording(false);
-          setRecordingTarget(null);
+          if (mySession === recSessionIdRef.current) {
+            setMicHint(
+              isEn
+                ? "Microphone permission denied. Please allow mic access or type your response."
+                : "未获取到麦克风权限，请在浏览器中允许麦克风或直接打字输入。"
+            );
+            setRecording(false);
+            setRecordingFinalizing(false);
+            setRecordingTarget(null);
+          }
           return false;
         }
       };
@@ -921,89 +1168,161 @@ export default function SpeakingPage() {
           .SpeechRecognition ||
         (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition;
 
+      if (isAppleMobileOrIpad && preferAudioOnlyOnApple) {
+        const ok = await startMediaRecorder();
+        if (mySession === recSessionIdRef.current) {
+          if (ok) {
+            setRecording(true);
+          } else {
+            setRecording(false);
+            setRecordingFinalizing(false);
+            setRecordingTarget(null);
+          }
+        }
+        return;
+      }
+
       if (isAppleMobileOrIpad && SpeechRec) {
         let accumulatedFinal = "";
         let fallbackTriggered = false;
+        let recStarted = false;
+
+        const clearStartupWatchdog = () => {
+          if (recStartupTimerRef.current) {
+            clearTimeout(recStartupTimerRef.current);
+            recStartupTimerRef.current = null;
+          }
+        };
+
+        const triggerAppleMediaFallback = (rec: any, hintText: string) => {
+          if (fallbackTriggered || userStoppedRecordingRef.current || mySession !== recSessionIdRef.current) {
+            return;
+          }
+          fallbackTriggered = true;
+          clearStartupWatchdog();
+          detachAndAbortRec(rec);
+          if (speechRecRef.current === rec) speechRecRef.current = null;
+          if (pendingStopRecRef.current === rec) pendingStopRecRef.current = null;
+          setMicHint(hintText);
+          // Brief pause lets iPadOS release AVAudioSession before getUserMedia claims the mic
+          setTimeout(() => {
+            if (mySession !== recSessionIdRef.current || userStoppedRecordingRef.current) return;
+            void startMediaRecorder().then((ok) => {
+              if (mySession !== recSessionIdRef.current) return;
+              if (ok) {
+                setRecording(true);
+              } else {
+                setRecording(false);
+                setRecordingFinalizing(false);
+                setRecordingTarget(null);
+              }
+            });
+          }, 180);
+        };
+
         const startAppleSpeechRec = () => {
           try {
             const rec = new SpeechRec();
             rec.lang = accent;
-            rec.continuous = target === "part2";
+            rec.continuous = true;
             rec.interimResults = true;
+            rec.onstart = () => {
+              if (mySession !== recSessionIdRef.current) return;
+              recStarted = true;
+              clearStartupWatchdog();
+            };
+            rec.onaudiostart = () => {
+              if (mySession !== recSessionIdRef.current) return;
+              recStarted = true;
+              clearStartupWatchdog();
+            };
             rec.onresult = (e: any) => {
-              let interim = "";
-              let sessionFinal = "";
-              for (let i = 0; i < e.results.length; i++) {
-                const seg = e.results[i][0]?.transcript || "";
-                if (e.results[i].isFinal) sessionFinal += seg + " ";
-                else interim += seg;
-              }
-              const combined = `${accumulatedFinal} ${sessionFinal} ${interim}`.replace(/\s+/g, " ").trim();
+              if (mySession !== recSessionIdRef.current) return;
+              recStarted = true;
+              clearStartupWatchdog();
+              const combined = mergeSpeechResults(e.results, accumulatedFinal);
               applyRecognizedText(combined);
             };
             rec.onerror = (e: any) => {
+              if (mySession !== recSessionIdRef.current) return;
+              clearStartupWatchdog();
               const err = String(e?.error || "");
               if (err === "aborted" && userStoppedRecordingRef.current) return;
               if (err === "no-speech") {
                 if (!userStoppedRecordingRef.current && target === "part2") return;
                 setMicHint(
                   isEn
-                    ? "No voice detected. Speak clearly closer to the iPad mic, or type below."
-                    : "暂未检测到声音，请靠近 iPad 麦克风清晰朗读，或直接在下方输入。"
+                    ? "No voice detected. Speak clearly closer to the iPad mic, or switch to Audio Recording mode."
+                    : "暂未检测到声音，请靠近 iPad 麦克风清晰朗读，或切换为下方「原声录音模式」。"
                 );
                 return;
               }
-              if (!fallbackTriggered && !userStoppedRecordingRef.current) {
-                fallbackTriggered = true;
-                speechRecRef.current = null;
-                setMicHint(
-                  isEn
-                    ? "Switched to audio recording mode (live dictation unavailable in current iPad settings)."
-                    : "已自动切换为原声录音模式（当前 iPad 浏览器或网络暂不支持实时听写，录完可回放并评分）。"
-                );
-                void startMediaRecorder().then((ok) => {
-                  if (!ok) {
-                    setRecording(false);
-                    setRecordingTarget(null);
-                  }
-                });
-              }
+              triggerAppleMediaFallback(
+                rec,
+                isEn
+                  ? "Switched to audio recording mode (iPad Safari live dictation was busy/unavailable)."
+                  : "已自动切换为原声录音模式（iPad 实时听写服务暂时繁忙，录完可回放并继续下一轮）。"
+              );
             };
             rec.onend = () => {
+              if (mySession !== recSessionIdRef.current) return;
+              clearStartupWatchdog();
               if (fallbackTriggered) return;
+              if (pendingStopRecRef.current === rec) pendingStopRecRef.current = null;
+              if (speechRecRef.current === rec) speechRecRef.current = null;
+
               if (recordedTranscriptRef.current) {
                 accumulatedFinal = recordedTranscriptRef.current;
               }
-              if (!userStoppedRecordingRef.current && target === "part2") {
+              if (!userStoppedRecordingRef.current && target === "part2" && recStarted) {
                 startAppleSpeechRec();
                 return;
               }
-              speechRecRef.current = null;
               const durationSec = recordStartRef.current
                 ? Math.max(1, (Date.now() - recordStartRef.current) / 1000)
                 : 0;
               setPendingRecordSec(durationSec);
               setRecording(false);
-              setRecordingTarget(null);
-            };
-            speechRecRef.current = rec;
-            setRecording(true);
-            rec.start();
-          } catch {
-            fallbackTriggered = true;
-            void startMediaRecorder().then((ok) => {
-              if (ok) {
-                setRecording(true);
+
+              if (!recordedTranscriptRef.current.trim()) {
                 setMicHint(
                   isEn
-                    ? "Recording audio for playback! Speech-to-text is unavailable — you can play back and edit below."
-                    : "已开启原声录音（支持回放）！当前浏览器暂不支持实时转文字，录完可回放并检测。"
+                    ? "iPad Safari dictation didn't capture text this time. Please retry, or switch to Audio Recording mode below."
+                    : "本次 iPad 实时语音识别未返回文字（可能受系统听写服务限流或刚播完音频影响），请重试或切换为下方「原声录音模式」。"
                 );
-              } else {
-                setRecording(false);
-                setRecordingTarget(null);
               }
-            });
+              // Hold a short 350ms cooldown so iPadOS Safari fully tears down AVAudioSession before the next tap
+              finishFinalizingSession(mySession, 350);
+            };
+
+            speechRecRef.current = rec;
+            setRecording(true);
+            clearStartupWatchdog();
+            recStartupTimerRef.current = setTimeout(() => {
+              if (
+                mySession !== recSessionIdRef.current ||
+                recStarted ||
+                userStoppedRecordingRef.current ||
+                fallbackTriggered
+              ) {
+                return;
+              }
+              triggerAppleMediaFallback(
+                rec,
+                isEn
+                  ? "iPad live dictation timed out — switched to Audio Recording mode automatically."
+                  : "iPad 实时听写启动超时，已自动切换为「原声录音模式」（可直接录音回放）。"
+              );
+            }, 3500);
+
+            rec.start();
+          } catch {
+            triggerAppleMediaFallback(
+              null,
+              isEn
+                ? "Recording audio for playback! Speech-to-text is unavailable — you can play back and edit below."
+                : "已开启原声录音（支持回放）！当前浏览器暂不支持实时转文字，录完可回放并检测。"
+            );
           }
         };
         startAppleSpeechRec();
@@ -1011,28 +1330,29 @@ export default function SpeakingPage() {
       }
 
       const startedRecorder = await startMediaRecorder();
+      if (mySession !== recSessionIdRef.current) return;
       if (!startedRecorder && !SpeechRec) {
         setRecording(false);
+        setRecordingFinalizing(false);
         setRecordingTarget(null);
         return;
       }
 
       setRecording(true);
 
-      if (SpeechRec) {
+      if (SpeechRec && !isAppleMobileOrIpad) {
         try {
           const rec = new SpeechRec();
           rec.lang = accent;
           rec.continuous = target === "part2";
           rec.interimResults = true;
           rec.onresult = (e: any) => {
-            let full = "";
-            for (let i = 0; i < e.results.length; i++) {
-              full += e.results[i][0]?.transcript || "";
-            }
-            applyRecognizedText(full.trim());
+            if (mySession !== recSessionIdRef.current) return;
+            const combined = mergeSpeechResults(e.results, "");
+            applyRecognizedText(combined);
           };
           rec.onerror = (e: any) => {
+            if (mySession !== recSessionIdRef.current) return;
             if (e?.error === "network" || e?.error === "service-not-allowed" || e?.error === "audio-capture") {
               setMicHint(
                 isEn
@@ -1041,12 +1361,20 @@ export default function SpeakingPage() {
               );
             }
           };
+          rec.onend = () => {
+            if (pendingStopRecRef.current === rec) pendingStopRecRef.current = null;
+            if (speechRecRef.current === rec) speechRecRef.current = null;
+            if (mySession !== recSessionIdRef.current) return;
+            if (!mediaRecorderRef.current && userStoppedRecordingRef.current) {
+              finishFinalizingSession(mySession, 0);
+            }
+          };
           speechRecRef.current = rec;
           rec.start();
         } catch {
           // Audio recording still works without STT
         }
-      } else {
+      } else if (!SpeechRec) {
         setMicHint(
           isEn
             ? "Recording audio for playback! Speech-to-text is unavailable in this browser — type your text below."
@@ -1054,7 +1382,19 @@ export default function SpeakingPage() {
         );
       }
     },
-    [recording, stopRecording, stopReplySpeech, setSpeakingStarted, accent, isEn, registerBlobUrl, revokeBlobUrl]
+    [
+      stopRecording,
+      stopReplySpeech,
+      clearRecordingTimers,
+      detachAndAbortRec,
+      finishFinalizingSession,
+      setSpeakingStarted,
+      accent,
+      isEn,
+      preferAudioOnlyOnApple,
+      registerBlobUrl,
+      revokeBlobUrl,
+    ]
   );
 
   // Desktop Spacebar shortcut for quick recording toggle (when not typing in inputs)
@@ -1065,8 +1405,9 @@ export default function SpeakingPage() {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
       e.preventDefault();
+      if (recordingFinalizingRef.current) return;
       if (recording) {
-        stopRecording();
+        stopRecording(false);
         return;
       }
       if (activeTab === "part2" && !isXiaoxueStage) {
@@ -1832,7 +2173,7 @@ export default function SpeakingPage() {
   // --- Roleplay Dialogue Practice Actions (Junior & High School) ---
   const resetRoleplayProgress = useCallback(() => {
     stopReplySpeech();
-    if (recording) stopRecording();
+    if (recording || recordingFinalizing) stopRecording(true);
     setRpStep(0);
     setRpEditingTurnIdx(null);
     setRpCurrentText("");
@@ -1846,7 +2187,7 @@ export default function SpeakingPage() {
       return {};
     });
     setRpResult(null);
-  }, [recording, stopRecording, stopReplySpeech, revokeBlobUrl]);
+  }, [recording, recordingFinalizing, stopRecording, stopReplySpeech, revokeBlobUrl]);
 
   useEffect(() => {
     if (rpCategoryFilter !== "all" && !availableRpCategories.includes(rpCategoryFilter)) {
@@ -1884,7 +2225,7 @@ export default function SpeakingPage() {
 
   const startRedoRoleplayTurn = (turnIdx: number) => {
     stopReplySpeech();
-    if (recording) stopRecording();
+    if (recording || recordingFinalizing) stopRecording(true);
     setRpEditingTurnIdx(turnIdx);
     setRpCurrentText(rpResponses[turnIdx]?.text || "");
     setRpCurrentAudioUrl((prev) => {
@@ -1896,7 +2237,7 @@ export default function SpeakingPage() {
 
   const cancelRedoRoleplayTurn = () => {
     stopReplySpeech();
-    if (recording) stopRecording();
+    if (recording || recordingFinalizing) stopRecording(true);
     setRpEditingTurnIdx(null);
     setRpCurrentText("");
     setRpCurrentAudioUrl((prev) => {
@@ -1907,7 +2248,7 @@ export default function SpeakingPage() {
 
   const confirmRoleplayTurn = () => {
     if (rpEffectiveTurnIdx < 0) return;
-    if (recording) stopRecording();
+    if (recording || recordingFinalizing) stopRecording(true);
     const cleanText = rpCurrentText.trim();
     if (!cleanText && !rpCurrentAudioUrl) return;
 
@@ -1950,7 +2291,7 @@ export default function SpeakingPage() {
 
   const evaluateRoleplayDialogue = () => {
     if (!rpAllRecorded || rpEditingTurnIdx !== null || rpStudentTurnIndices.length === 0) return;
-    if (recording) stopRecording();
+    if (recording || recordingFinalizing) stopRecording(true);
 
     const turnScores: Array<{
       turnIdx: number;
@@ -2256,7 +2597,7 @@ export default function SpeakingPage() {
             key={tab.id}
             onClick={() => {
               stopReplySpeech();
-              if (recording) stopRecording();
+              if (recording || recordingFinalizing) stopRecording(true);
               setActiveTab(tab.id);
             }}
             className={`min-w-0 rounded-xl px-2 py-2 text-left transition sm:px-4 sm:py-2.5 ${
@@ -3875,10 +4216,13 @@ export default function SpeakingPage() {
                           <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
                             <button
                               type="button"
+                              disabled={recordingFinalizing}
                               onClick={() => void startRecording("roleplay")}
-                              className={`inline-flex min-h-[44px] flex-1 touch-manipulation items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition sm:flex-initial sm:text-sm ${
+                              className={`inline-flex min-h-[44px] flex-1 touch-manipulation items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition disabled:opacity-60 sm:flex-initial sm:text-sm ${
                                 recording && recordingTarget === "roleplay"
                                   ? "animate-pulse bg-rose-600 text-white"
+                                  : recordingFinalizing && recordingTarget === "roleplay"
+                                  ? "bg-amber-600 text-white"
                                   : "bg-indigo-600 text-white hover:bg-indigo-700"
                               }`}
                             >
@@ -3886,6 +4230,11 @@ export default function SpeakingPage() {
                                 <>
                                   <Square className="h-4 w-4 fill-current" />
                                   <span>{isEn ? "Stop Recording" : "停止录音"}</span>
+                                </>
+                              ) : recordingFinalizing && recordingTarget === "roleplay" ? (
+                                <>
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                  <span>{isEn ? "Processing Voice..." : "正在获取录音..."}</span>
                                 </>
                               ) : (
                                 <>
@@ -3898,7 +4247,7 @@ export default function SpeakingPage() {
                             <button
                               type="button"
                               onClick={confirmRoleplayTurn}
-                              disabled={!rpCurrentText.trim() && !rpCurrentAudioUrl}
+                              disabled={recordingFinalizing || (!rpCurrentText.trim() && !rpCurrentAudioUrl)}
                               className="inline-flex min-h-[44px] flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-gray-900 px-4 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-40 sm:flex-initial sm:text-sm"
                             >
                               <Check className="h-4 w-4" />
@@ -3917,6 +4266,37 @@ export default function SpeakingPage() {
                               </span>
                             </button>
                           </div>
+
+                          {isAppleMobileDevice && (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-[11px] text-slate-600">
+                              <span>
+                                {preferAudioOnlyOnApple
+                                  ? isEn
+                                    ? "iPad Mode: Audio Recording (stable playback)"
+                                    : "iPad 录音模式：原声录音（更稳定，支持回放）"
+                                  : isEn
+                                  ? "iPad Mode: Live Speech-to-Text (Safari Dictation)"
+                                  : "iPad 录音模式：实时语音转文字"}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={recording || recordingFinalizing}
+                                onClick={() => {
+                                  setPreferAudioOnlyOnApple((prev) => !prev);
+                                  setMicHint("");
+                                }}
+                                className="shrink-0 font-semibold text-indigo-600 underline-offset-2 hover:underline disabled:opacity-50"
+                              >
+                                {preferAudioOnlyOnApple
+                                  ? isEn
+                                    ? "Switch to Speech-to-Text"
+                                    : "切回语音转文字"
+                                  : isEn
+                                  ? "Switch to Audio Mode"
+                                  : "切换为原声录音"}
+                              </button>
+                            </div>
+                          )}
 
                           {micHint && <p className="mt-2 text-xs text-amber-700">{micHint}</p>}
 
@@ -4209,10 +4589,14 @@ export default function SpeakingPage() {
               </button>
 
               <button
+                type="button"
+                disabled={recordingFinalizing}
                 onClick={() => void startRecording("shadow")}
-                className={`inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold transition ${
+                className={`inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold transition disabled:opacity-60 ${
                   recording && recordingTarget === "shadow"
                     ? "animate-pulse bg-rose-600 text-white"
+                    : recordingFinalizing && recordingTarget === "shadow"
+                    ? "bg-amber-600 text-white"
                     : "bg-indigo-600 text-white hover:bg-indigo-700"
                 }`}
               >
@@ -4220,6 +4604,11 @@ export default function SpeakingPage() {
                   <>
                     <Square className="h-4 w-4 fill-current" />
                     {isEn ? "Stop Recording" : "停止录音"}
+                  </>
+                ) : recordingFinalizing && recordingTarget === "shadow" ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {isEn ? "Processing Voice..." : "正在获取录音..."}
                   </>
                 ) : (
                   <>
@@ -4231,7 +4620,7 @@ export default function SpeakingPage() {
 
               <button
                 onClick={evaluateShadowing}
-                disabled={!shadowSpoken.trim() && !shadowAudioUrl}
+                disabled={recordingFinalizing || (!shadowSpoken.trim() && !shadowAudioUrl)}
                 className="inline-flex h-11 items-center gap-2 rounded-xl bg-gray-900 px-5 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-40"
               >
                 <CheckCircle2 className="h-4 w-4" />
