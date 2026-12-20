@@ -58,7 +58,21 @@ import {
 import { addMasteredIds, getMasteredIds } from "@/lib/mastery";
 import { fetchCloudMasteredIds, upsertCloudMasteredIds } from "@/lib/repository";
 import { SHADOWING_GLOSSARY } from "@/data/shadowing-glossary";
-import { prefetchEnglish, speakEnglish, stopSpeaking, type EnglishAccent, type SpeechVoiceRole } from "@/lib/speech";
+import {
+  prefetchEnglish,
+  primeAudioPlaybackForIOS,
+  releaseAudioSessionForRecording,
+  speakEnglish,
+  stopSpeaking,
+  type EnglishAccent,
+  type SpeechVoiceRole,
+} from "@/lib/speech";
+import {
+  createUnlockedAudioContext,
+  setNativeAudioSessionType,
+  startWebAudioWavRecording,
+  type WavRecorderHandle,
+} from "@/lib/wav-recorder";
 import { formatOralUnitBadge, hasChinese, localizeApiError, stripChineseAnnotations } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import type { LearningStage, SavedWord } from "@/types/learning";
@@ -487,11 +501,14 @@ export default function SpeakingPage() {
     "part1" | "part2" | "shadow" | "part3" | "roleplay" | null
   >(null);
   const [micHint, setMicHint] = useState("");
+  const [micLevel, setMicLevel] = useState(0);
   const [pendingAudioUrl, setPendingAudioUrl] = useState<string | null>(null);
   const [pendingRecordSec, setPendingRecordSec] = useState<number>(0);
   const [isAppleMobileDevice, setIsAppleMobileDevice] = useState(false);
+  const [isThirdPartyAppleBrowser, setIsThirdPartyAppleBrowser] = useState(false);
   const [preferAudioOnlyOnApple, setPreferAudioOnlyOnApple] = useState(false);
 
+  const wavRecorderRef = useRef<WavRecorderHandle | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const speechRecRef = useRef<any>(null);
@@ -504,6 +521,8 @@ export default function SpeakingPage() {
   recordingRef.current = recording;
   const recordingFinalizingRef = useRef<boolean>(false);
   recordingFinalizingRef.current = recordingFinalizing;
+  const recordingTargetRef = useRef<"part1" | "part2" | "shadow" | "part3" | "roleplay" | null>(null);
+  recordingTargetRef.current = recordingTarget;
   const recordStartRef = useRef<number>(0);
   const recordedTranscriptRef = useRef<string>("");
   const userStoppedRecordingRef = useRef<boolean>(false);
@@ -522,7 +541,12 @@ export default function SpeakingPage() {
     const appleMobile =
       /iPad|iPhone|iPod/i.test(ua) ||
       (/Macintosh/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1);
+    const thirdPartyApple = appleMobile && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
     setIsAppleMobileDevice(appleMobile);
+    setIsThirdPartyAppleBrowser(thirdPartyApple);
+    if (thirdPartyApple) {
+      setPreferAudioOnlyOnApple(true);
+    }
   }, []);
 
   // Check URL query & Listening handoff on mount
@@ -693,6 +717,33 @@ export default function SpeakingPage() {
     }
   }, []);
 
+  const applyRecordedAudioUrl = useCallback(
+    (target: "part1" | "part2" | "shadow" | "part3" | "roleplay" | null, url: string) => {
+      if (target === "part1") {
+        setPendingAudioUrl((prev) => {
+          revokeBlobUrl(prev);
+          return url;
+        });
+      } else if (target === "part2") {
+        setPart2AudioUrl((prev) => {
+          revokeBlobUrl(prev);
+          return url;
+        });
+      } else if (target === "shadow") {
+        setShadowAudioUrl((prev) => {
+          revokeBlobUrl(prev);
+          return url;
+        });
+      } else if (target === "roleplay") {
+        setRpCurrentAudioUrl((prev) => {
+          revokeBlobUrl(prev);
+          return url;
+        });
+      }
+    },
+    [revokeBlobUrl]
+  );
+
   const finishFinalizingSession = useCallback((sessionId: number, cooldownMs = 0) => {
     if (recFinalizeTimerRef.current) {
       clearTimeout(recFinalizeTimerRef.current);
@@ -703,6 +754,7 @@ export default function SpeakingPage() {
       recCooldownTimerRef.current = null;
     }
     if (sessionId !== recSessionIdRef.current) return;
+    setNativeAudioSessionType("playback");
     if (cooldownMs > 0) {
       setRecordingFinalizing(true);
       recCooldownTimerRef.current = setTimeout(() => {
@@ -720,6 +772,7 @@ export default function SpeakingPage() {
   const stopRecording = useCallback(
     (immediate = false) => {
       userStoppedRecordingRef.current = true;
+      setMicLevel(0);
       if (recStartupTimerRef.current) {
         clearTimeout(recStartupTimerRef.current);
         recStartupTimerRef.current = null;
@@ -737,6 +790,10 @@ export default function SpeakingPage() {
       if (immediate) {
         recSessionIdRef.current += 1;
         clearRecordingTimers();
+        if (wavRecorderRef.current) {
+          wavRecorderRef.current.abort();
+          wavRecorderRef.current = null;
+        }
         detachAndAbortRec(speechRecRef.current);
         speechRecRef.current = null;
         detachAndAbortRec(pendingStopRecRef.current);
@@ -760,6 +817,7 @@ export default function SpeakingPage() {
           mediaStreamRef.current.getTracks().forEach((tr) => tr.stop());
           mediaStreamRef.current = null;
         }
+        setNativeAudioSessionType("playback");
         setRecording(false);
         setRecordingFinalizing(false);
         setRecordingTarget(null);
@@ -767,7 +825,44 @@ export default function SpeakingPage() {
       }
 
       const stopSessionId = recSessionIdRef.current;
+      const activeTarget = recordingTargetRef.current;
       let waitingForAsyncFinish = false;
+
+      if (wavRecorderRef.current) {
+        const wavHandle = wavRecorderRef.current;
+        wavRecorderRef.current = null;
+        waitingForAsyncFinish = true;
+        setRecording(false);
+        setRecordingFinalizing(true);
+        void wavHandle
+          .stop()
+          .then((res) => {
+            if (stopSessionId !== recSessionIdRef.current) return;
+            if (res.blob && res.blob.size > 44) {
+              const url = registerBlobUrl(URL.createObjectURL(res.blob));
+              applyRecordedAudioUrl(activeTarget, url);
+              if (res.peakLevel < 0.002) {
+                setMicHint(
+                  isEn
+                    ? "Audio recorded, but volume was very low. Check iPad microphone access and speak closer."
+                    : "已生成录音，但采集到的音量极低，请确认未静音并靠近 iPad 麦克风朗读。"
+                );
+              }
+            } else {
+              setMicHint(
+                isEn
+                  ? `No audio frames captured (${res.debugInfo}). Please retry or check iPad mic permission.`
+                  : `未能采集到麦克风音频帧（${res.debugInfo}），请确认 iPad 麦克风权限后重试。`
+              );
+            }
+            finishFinalizingSession(stopSessionId, 200);
+          })
+          .catch(() => {
+            if (stopSessionId !== recSessionIdRef.current) return;
+            finishFinalizingSession(stopSessionId, 200);
+          });
+        return;
+      }
 
       if (speechRecRef.current) {
         const rec = speechRecRef.current;
@@ -833,17 +928,26 @@ export default function SpeakingPage() {
             });
             mediaStreamRef.current = null;
           }
+          setNativeAudioSessionType("playback");
           if (stopSessionId === recSessionIdRef.current) {
             setRecordingFinalizing(false);
             setRecordingTarget(null);
           }
         }, 2200);
       } else {
+        setNativeAudioSessionType("playback");
         setRecordingFinalizing(false);
         setRecordingTarget(null);
       }
     },
-    [clearRecordingTimers, detachAndAbortRec]
+    [
+      clearRecordingTimers,
+      detachAndAbortRec,
+      applyRecordedAudioUrl,
+      registerBlobUrl,
+      finishFinalizingSession,
+      isEn,
+    ]
   );
 
   useEffect(() => {
@@ -958,7 +1062,12 @@ export default function SpeakingPage() {
         return;
       }
       stopReplySpeech();
+      releaseAudioSessionForRecording();
       clearRecordingTimers();
+      if (wavRecorderRef.current) {
+        wavRecorderRef.current.abort();
+        wavRecorderRef.current = null;
+      }
       if (pendingStopRecRef.current) {
         detachAndAbortRec(pendingStopRecRef.current);
         pendingStopRecRef.current = null;
@@ -974,6 +1083,7 @@ export default function SpeakingPage() {
 
       const mySession = ++recSessionIdRef.current;
       setMicHint("");
+      setMicLevel(0);
       setSpeakingStarted();
       if (target === "shadow") {
         setShadowResult(null);
@@ -994,6 +1104,11 @@ export default function SpeakingPage() {
       const isAppleMobileOrIpad =
         /iPad|iPhone|iPod/i.test(ua) ||
         (/Macintosh/i.test(ua) && typeof navigator !== "undefined" && (navigator.maxTouchPoints ?? 0) > 1);
+      const isThirdPartyApple = isAppleMobileOrIpad && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+
+      if (isAppleMobileOrIpad) {
+        setNativeAudioSessionType("play-and-record");
+      }
 
       const applyRecognizedText = (clean: string) => {
         if (!clean || mySession !== recSessionIdRef.current) return;
@@ -1163,19 +1278,85 @@ export default function SpeakingPage() {
         }
       };
 
+      const startReliableAppleWavRecorder = async (
+        unlockedCtx: AudioContext | null
+      ): Promise<boolean> => {
+        try {
+          const handle = await startWebAudioWavRecording({
+            audioCtx: unlockedCtx,
+            onLevel: (lv) => {
+              if (mySession === recSessionIdRef.current && !userStoppedRecordingRef.current) {
+                setMicLevel(lv);
+              }
+            },
+            isCancelled: () => userStoppedRecordingRef.current || mySession !== recSessionIdRef.current,
+          });
+          if (userStoppedRecordingRef.current || mySession !== recSessionIdRef.current) {
+            handle.abort();
+            return false;
+          }
+          wavRecorderRef.current = handle;
+          return true;
+        } catch (err) {
+          if (unlockedCtx && unlockedCtx.state !== "closed") {
+            void unlockedCtx.close().catch(() => {});
+          }
+          const errName = (err as { name?: string })?.name || "";
+          const errMsg = (err as { message?: string })?.message || "";
+          if (errMsg === "RECORDING_CANCELLED") {
+            return false;
+          }
+          if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+            if (mySession === recSessionIdRef.current) {
+              setMicHint(
+                isEn
+                  ? "Microphone permission denied. Please allow microphone access in iPad Settings / browser address bar."
+                  : "麦克风权限被拒绝，请在 iPad 浏览器地址栏或系统设置中允许本网站访问麦克风。"
+              );
+              setNativeAudioSessionType("playback");
+              setRecording(false);
+              setRecordingFinalizing(false);
+              setRecordingTarget(null);
+            }
+            return false;
+          }
+          if (errMsg === "MEDIA_DEVICES_UNAVAILABLE") {
+            if (mySession === recSessionIdRef.current) {
+              setMicHint(
+                isEn
+                  ? "Microphone API requires HTTPS. Please open this site over HTTPS."
+                  : "浏览器未开放麦克风接口（请确认使用 HTTPS 网址打开，且未在无权限的内置浏览器中访问）。"
+              );
+              setNativeAudioSessionType("playback");
+              setRecording(false);
+              setRecordingFinalizing(false);
+              setRecordingTarget(null);
+            }
+            return false;
+          }
+          // Fallback to MediaRecorder if AudioContext itself failed
+          return startMediaRecorder();
+        }
+      };
+
       const SpeechRec =
         (window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any })
           .SpeechRecognition ||
         (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition;
 
-      if (isAppleMobileOrIpad && preferAudioOnlyOnApple) {
-        const ok = await startMediaRecorder();
+      // On iPad/iPhone: use rock-solid WebAudio WAV recorder for Chrome/Firefox/Edge (WKWebView has no
+      // working SpeechRecognition), when SpeechRec is missing, or when the user chose Audio Recording mode.
+      if (isAppleMobileOrIpad && (preferAudioOnlyOnApple || isThirdPartyApple || !SpeechRec)) {
+        const unlockedCtx = createUnlockedAudioContext();
+        setRecordingFinalizing(true);
+        const ok = await startReliableAppleWavRecorder(unlockedCtx);
         if (mySession === recSessionIdRef.current) {
+          setRecordingFinalizing(false);
           if (ok) {
             setRecording(true);
           } else {
+            setNativeAudioSessionType("playback");
             setRecording(false);
-            setRecordingFinalizing(false);
             setRecordingTarget(null);
           }
         }
@@ -1204,27 +1385,29 @@ export default function SpeakingPage() {
           if (speechRecRef.current === rec) speechRecRef.current = null;
           if (pendingStopRecRef.current === rec) pendingStopRecRef.current = null;
           setMicHint(hintText);
-          // Brief pause lets iPadOS release AVAudioSession before getUserMedia claims the mic
+          // Brief pause lets iPadOS release AVAudioSession before WebAudio WAV recorder claims the mic
           setTimeout(() => {
             if (mySession !== recSessionIdRef.current || userStoppedRecordingRef.current) return;
-            void startMediaRecorder().then((ok) => {
+            void startReliableAppleWavRecorder(null).then((ok) => {
               if (mySession !== recSessionIdRef.current) return;
               if (ok) {
                 setRecording(true);
               } else {
+                setNativeAudioSessionType("playback");
                 setRecording(false);
                 setRecordingFinalizing(false);
                 setRecordingTarget(null);
               }
             });
-          }, 180);
+          }, 200);
         };
 
         const startAppleSpeechRec = () => {
           try {
             const rec = new SpeechRec();
             rec.lang = accent;
-            rec.continuous = true;
+            // On iPadOS Safari, continuous=false is significantly more reliable for single-sentence turns
+            rec.continuous = target === "part2";
             rec.interimResults = true;
             rec.onstart = () => {
               if (mySession !== recSessionIdRef.current) return;
@@ -1252,16 +1435,16 @@ export default function SpeakingPage() {
                 if (!userStoppedRecordingRef.current && target === "part2") return;
                 setMicHint(
                   isEn
-                    ? "No voice detected. Speak clearly closer to the iPad mic, or switch to Audio Recording mode."
-                    : "暂未检测到声音，请靠近 iPad 麦克风清晰朗读，或切换为下方「原声录音模式」。"
+                    ? "No voice detected. Speak clearly closer to the iPad mic, or switch to WAV Audio mode below."
+                    : "暂未检测到声音，请靠近 iPad 麦克风清晰朗读，或切换为下方「原声 WAV 录音模式」。"
                 );
                 return;
               }
               triggerAppleMediaFallback(
                 rec,
                 isEn
-                  ? "Switched to audio recording mode (iPad Safari live dictation was busy/unavailable)."
-                  : "已自动切换为原声录音模式（iPad 实时听写服务暂时繁忙，录完可回放并继续下一轮）。"
+                  ? `Switched to WAV audio recording mode (Safari dictation: ${err || "busy"}).`
+                  : `已自动切换为原声 WAV 录音模式（iPad 听写暂不可用：${err || "服务繁忙"}，录完可回放并继续下一轮）。`
               );
             };
             rec.onend = () => {
@@ -1287,8 +1470,8 @@ export default function SpeakingPage() {
               if (!recordedTranscriptRef.current.trim()) {
                 setMicHint(
                   isEn
-                    ? "iPad Safari dictation didn't capture text this time. Please retry, or switch to Audio Recording mode below."
-                    : "本次 iPad 实时语音识别未返回文字（可能受系统听写服务限流或刚播完音频影响），请重试或切换为下方「原声录音模式」。"
+                    ? "iPad Safari dictation returned empty text. Switch to WAV Audio Recording mode below for 100% reliable recording."
+                    : "本次 iPad 实时语音识别未返回文字，建议点击下方「切换为原声 WAV 录音」以稳定录下你的声音。"
                 );
               }
               // Hold a short 350ms cooldown so iPadOS Safari fully tears down AVAudioSession before the next tap
@@ -1310,8 +1493,8 @@ export default function SpeakingPage() {
               triggerAppleMediaFallback(
                 rec,
                 isEn
-                  ? "iPad live dictation timed out — switched to Audio Recording mode automatically."
-                  : "iPad 实时听写启动超时，已自动切换为「原声录音模式」（可直接录音回放）。"
+                  ? "iPad live dictation timed out — switched to WAV Audio Recording mode automatically."
+                  : "iPad 实时听写启动超时，已自动切换为「原声 WAV 录音模式」（可直接录音回放）。"
               );
             }, 3500);
 
@@ -1320,8 +1503,8 @@ export default function SpeakingPage() {
             triggerAppleMediaFallback(
               null,
               isEn
-                ? "Recording audio for playback! Speech-to-text is unavailable — you can play back and edit below."
-                : "已开启原声录音（支持回放）！当前浏览器暂不支持实时转文字，录完可回放并检测。"
+                ? "Recording WAV audio for playback! Speech-to-text is unavailable — you can play back and edit below."
+                : "已开启原声 WAV 录音（支持回放）！当前浏览器暂不支持实时转文字，录完可回放并检测。"
             );
           }
         };
@@ -2283,6 +2466,8 @@ export default function SpeakingPage() {
 
     const nextAiTurn = currentRoleplay.turns[savedTurnIdx + 1];
     if (nextAiTurn && nextAiTurn.speaker === "ai") {
+      setNativeAudioSessionType("playback");
+      primeAudioPlaybackForIOS();
       setTimeout(() => {
         speak(nextAiTurn.text, shadowRate, "female", true);
       }, 280);
@@ -2973,7 +3158,7 @@ export default function SpeakingPage() {
                   <span className="font-medium text-indigo-700">
                     {isEn ? "Your recording:" : "刚录制的语音（可先回放听发音）："}
                   </span>
-                  <audio controls playsInline src={pendingAudioUrl} className="h-8 flex-1" />
+                  <audio key={pendingAudioUrl} controls playsInline src={pendingAudioUrl} className="h-8 flex-1" />
                 </div>
               )}
 
@@ -3474,7 +3659,7 @@ export default function SpeakingPage() {
                   {micHint && <p className="mt-1.5 text-[11px] text-amber-700">{micHint}</p>}
 
                   {part2AudioUrl && (
-                    <audio controls playsInline src={part2AudioUrl} className="mt-2 h-9 w-full" />
+                    <audio key={part2AudioUrl} controls playsInline src={part2AudioUrl} className="mt-2 h-9 w-full" />
                   )}
 
                   {part2Error && (
@@ -4125,7 +4310,7 @@ export default function SpeakingPage() {
                                 (isEn ? "(Voice recording submitted)" : "（已提交原声录音）")}
                             </p>
                             {savedResp.audioUrl && (
-                              <audio controls playsInline src={savedResp.audioUrl} className="mt-2 h-8 w-full" />
+                              <audio key={savedResp.audioUrl} controls playsInline src={savedResp.audioUrl} className="mt-2 h-8 w-full" />
                             )}
                             <div className="mt-2 rounded-lg bg-white/90 px-3 py-2 text-xs text-gray-600">
                               <span className="font-semibold text-gray-500">
@@ -4267,41 +4452,67 @@ export default function SpeakingPage() {
                             </button>
                           </div>
 
+                          {recording && recordingTarget === "roleplay" && wavRecorderRef.current && (
+                            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-rose-200/80 bg-rose-50/70 px-3 py-1.5 text-[11px] text-rose-700">
+                              <span className="shrink-0 font-medium">
+                                {isEn ? "Mic Input" : "麦克风音量"}
+                              </span>
+                              <div className="h-2 flex-1 overflow-hidden rounded-full bg-rose-200/70">
+                                <div
+                                  className="h-full rounded-full bg-rose-500 transition-[width] duration-75"
+                                  style={{ width: `${Math.max(4, micLevel)}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+
                           {isAppleMobileDevice && (
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-[11px] text-slate-600">
                               <span>
-                                {preferAudioOnlyOnApple
+                                {isThirdPartyAppleBrowser
                                   ? isEn
-                                    ? "iPad Mode: Audio Recording (stable playback)"
-                                    : "iPad 录音模式：原声录音（更稳定，支持回放）"
+                                    ? "iPad Chrome Mode: WAV Audio Recording (live level + playback)"
+                                    : "iPad Chrome 模式：原声 WAV 录音（实时拾音与回放）"
+                                  : preferAudioOnlyOnApple
+                                  ? isEn
+                                    ? "iPad Mode: WAV Audio Recording (stable playback)"
+                                    : "iPad 录音模式：原声 WAV 录音（更稳定，支持回放）"
                                   : isEn
                                   ? "iPad Mode: Live Speech-to-Text (Safari Dictation)"
-                                  : "iPad 录音模式：实时语音转文字"}
+                                  : "iPad 录音模式：实时语音转文字（Safari 听写）"}
                               </span>
-                              <button
-                                type="button"
-                                disabled={recording || recordingFinalizing}
-                                onClick={() => {
-                                  setPreferAudioOnlyOnApple((prev) => !prev);
-                                  setMicHint("");
-                                }}
-                                className="shrink-0 font-semibold text-indigo-600 underline-offset-2 hover:underline disabled:opacity-50"
-                              >
-                                {preferAudioOnlyOnApple
-                                  ? isEn
-                                    ? "Switch to Speech-to-Text"
-                                    : "切回语音转文字"
-                                  : isEn
-                                  ? "Switch to Audio Mode"
-                                  : "切换为原声录音"}
-                              </button>
+                              {!isThirdPartyAppleBrowser && (
+                                <button
+                                  type="button"
+                                  disabled={recording || recordingFinalizing}
+                                  onClick={() => {
+                                    setPreferAudioOnlyOnApple((prev) => !prev);
+                                    setMicHint("");
+                                  }}
+                                  className="shrink-0 font-semibold text-indigo-600 underline-offset-2 hover:underline disabled:opacity-50"
+                                >
+                                  {preferAudioOnlyOnApple
+                                    ? isEn
+                                      ? "Switch to Speech-to-Text"
+                                      : "切回语音转文字"
+                                    : isEn
+                                    ? "Switch to WAV Audio Mode"
+                                    : "切换为原声 WAV 录音"}
+                                </button>
+                              )}
                             </div>
                           )}
 
                           {micHint && <p className="mt-2 text-xs text-amber-700">{micHint}</p>}
 
                           {rpCurrentAudioUrl && (
-                            <audio controls playsInline src={rpCurrentAudioUrl} className="mt-2.5 h-9 w-full" />
+                            <audio
+                              key={rpCurrentAudioUrl}
+                              controls
+                              playsInline
+                              src={rpCurrentAudioUrl}
+                              className="mt-2.5 h-9 w-full"
+                            />
                           )}
 
                           <input
@@ -4637,7 +4848,7 @@ export default function SpeakingPage() {
                   {isEn ? "Your Voice Playback (Compare with Native)" : "回放自己的录音（与原声对比语调）"}
                 </div>
                 {shadowAudioUrl ? (
-                  <audio controls playsInline src={shadowAudioUrl} className="h-9 w-full" />
+                  <audio key={shadowAudioUrl} controls playsInline src={shadowAudioUrl} className="h-9 w-full" />
                 ) : (
                   <p className="text-xs text-gray-400">
                     {isEn ? "Record yourself above to hear your own voice." : "点击「录音跟读」后，这里会出现你的录音播放器。"}

@@ -549,6 +549,51 @@ export function stopSpeaking() {
   }
 }
 
+/**
+ * Completely releases HTMLAudioElement / sharedAudio media locks on iOS/iPadOS WebKit
+ * so AVAudioSession can cleanly transition from Playback to PlayAndRecord / SpeechRecognition.
+ */
+export function releaseAudioSessionForRecording(): void {
+  stopSpeaking();
+  if (sharedAudio) {
+    try {
+      sharedAudio.onended = null;
+      sharedAudio.onerror = null;
+      sharedAudio.pause();
+      sharedAudio.removeAttribute("src");
+      sharedAudio.load();
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof document !== "undefined") {
+    document.querySelectorAll("audio").forEach((el) => {
+      try {
+        if (!el.paused) el.pause();
+      } catch {
+        // ignore
+      }
+    });
+  }
+}
+
+/**
+ * Primes sharedAudio inside a user-gesture handler on iOS/iPadOS after recording ends,
+ * so delayed TTS playback (e.g. next Roleplay AI turn) continues to autoplay cleanly.
+ */
+export function primeAudioPlaybackForIOS(): void {
+  if (!isIOSLike()) return;
+  const audio = getSharedAudio();
+  if (!audio) return;
+  try {
+    if (!audio.src) {
+      audio.load();
+    }
+  } catch {
+    // ignore
+  }
+}
+
 function getPreferredVoices(accent: EnglishAccent, voiceRole?: SpeechVoiceRole): string[] {
   if (accent === "en-GB") {
     return voiceRole === "male" ? UK_MALE_PREFERRED : UK_FEMALE_PREFERRED;
