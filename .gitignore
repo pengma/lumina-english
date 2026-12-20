@@ -26,4 +26,6 @@ coverage
 # WorkBuddy local state
 .workbuddy/
 .wbapp_*.genie
-  
+
+# Local runtime app settings fallback
+.lumina-app-settings.json
