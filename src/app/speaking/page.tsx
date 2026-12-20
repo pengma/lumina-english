@@ -309,7 +309,7 @@ export default function SpeakingPage() {
       return filtered.length > 0 ? filtered : byTrack;
     }
     return byTrack;
-  }, [track, cueGradeFilter, activeMaxGrade]);
+  }, [track, isHighStage, cueGradeFilter, activeMaxGrade]);
 
   const [cueCardId, setCueCardId] = useState<string>(SPEAKING_CUE_CARDS[0].id);
   const currentCue =
@@ -364,7 +364,7 @@ export default function SpeakingPage() {
       return filtered.length > 0 ? filtered : byTrack;
     }
     return byTrack;
-  }, [handoff, track, shadowGradeFilter, activeMaxGrade, isEn]);
+  }, [handoff, track, isHighStage, shadowGradeFilter, activeMaxGrade, isEn]);
 
   const [shadowIdx, setShadowIdx] = useState(0);
   const [shadowRate, setShadowRate] = useState(1.0);
@@ -2142,72 +2142,32 @@ export default function SpeakingPage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-full w-full min-w-0 max-w-6xl flex-col px-3.5 py-4 sm:px-6 sm:py-6">
-      {/* Top Bar: Back + Track Toggle + Accent + Strict Check-in Status */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+    <div className="mx-auto flex min-h-full w-full min-w-0 max-w-6xl flex-col px-3.5 py-4 pb-8 sm:px-6 sm:py-6">
+      {/* Top Bar: Back + Accent + Strict Check-in Status */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/"
-            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="hidden min-h-[36px] touch-manipulation items-center rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 md:inline-flex"
           >
             {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
 
-          {/* Stage-locked Track Indicator */}
-          <span
-            className={`inline-flex items-center rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-              stage === "ielts"
-                ? "border-violet-200 bg-violet-50 text-violet-700"
-                : stage === "xiaoxue"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                : "border-indigo-200 bg-indigo-50 text-indigo-700"
-            }`}
-          >
-            {stage === "ielts"
-              ? isEn
-                ? "IELTS Track"
-                : "雅思 IELTS 进阶"
-              : stage === "xiaoxue"
-              ? activeMaxGrade
-                ? isEn
-                  ? `Primary School (G1–G${activeMaxGrade})`
-                  : `小学英语（1–${activeMaxGrade} 年级）`
-                : isEn
-                ? "Primary School (G1–G6)"
-                : "小学全阶段（1–6 年级）"
-              : stage === "gaokao"
-              ? activeMaxGrade
-                ? isEn
-                  ? activeMaxGrade === 10
-                    ? "High School (G10)"
-                    : `High School (G10–G${activeMaxGrade})`
-                  : activeMaxGrade === 10
-                  ? "高中（高一）"
-                  : `高中（高一–高${activeMaxGrade === 11 ? "二" : "三"}）`
-                : isEn
-                ? "High School (G10–G12)"
-                : "高中全阶段（高一–高三）"
-              : activeMaxGrade
-              ? isEn
-                ? activeMaxGrade === 7
-                  ? "Junior High (G7)"
-                  : `Junior High (G7–G${activeMaxGrade})`
-                : activeMaxGrade === 7
-                ? "初中七年级"
-                : `初中（7–${activeMaxGrade} 年级）`
-              : isEn
-              ? "Junior High (G7–G9)"
-              : "初中全阶段（七–九年级）"}
-          </span>
+          {stage === "ielts" && (
+            <span className="inline-flex min-h-[34px] items-center rounded-xl border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700">
+              {isEn ? "IELTS Track" : "雅思 IELTS 进阶"}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
+          <div className="inline-flex min-h-[34px] overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
             {(["en-US", "en-GB"] as const).map((a) => (
               <button
                 key={a}
+                type="button"
                 onClick={() => setAccent(a)}
-                className={`px-2.5 py-1 font-medium ${accent === a ? "bg-white text-gray-900" : "text-gray-500"}`}
+                className={`min-h-[32px] touch-manipulation px-2.5 py-1 font-medium ${accent === a ? "bg-white text-gray-900" : "text-gray-500"}`}
               >
                 {a === "en-US" ? (isEn ? "US" : "美音") : isEn ? "UK" : "英音"}
               </button>

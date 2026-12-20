@@ -954,7 +954,7 @@ export default function ReadingPage() {
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Link
               href="/"
-              className="inline-flex min-h-[36px] shrink-0 touch-manipulation items-center rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 sm:min-h-[34px]"
+              className="hidden min-h-[36px] shrink-0 touch-manipulation items-center rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 sm:min-h-[34px] md:inline-flex"
             >
               {isEn ? "← Dashboard" : "← 返回首页"}
             </Link>
@@ -977,6 +977,7 @@ export default function ReadingPage() {
               <select
                 value={selectedIdx}
                 onChange={(e) => {
+                  stopArticleReading();
                   setSelectedIdx(Number(e.target.value));
                   setAnswers({});
                   setSubmitted(false);
@@ -1122,14 +1123,14 @@ export default function ReadingPage() {
                   stopArticleReading();
                   void loadPool(dailyTarget, includeMastered);
                 }}
-                className="inline-flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
+                className="inline-flex min-h-[32px] touch-manipulation items-center gap-1 rounded border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50 sm:min-h-0 sm:px-2 sm:py-0.5"
               >
                 <Shuffle className="h-3 w-3" />
                 {isEn ? "Shuffle" : "换一篇"}
               </button>
               <button
                 onClick={handleClickAiButton}
-                className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/70"
+                className="inline-flex min-h-[32px] touch-manipulation items-center gap-1 rounded border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/70 sm:min-h-0 sm:py-0.5"
               >
                 <Sparkles className="h-3 w-3" />
                 {hasSavedAiDraft && !isAiMode
@@ -1181,7 +1182,7 @@ export default function ReadingPage() {
               <button
                 onClick={handleGenerateAiReading}
                 disabled={generatingAi}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                className="inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-md bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50 sm:h-8 sm:min-h-0"
               >
                 {generatingAi ? (
                   <>

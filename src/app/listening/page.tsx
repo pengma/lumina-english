@@ -1009,45 +1009,51 @@ export default function ListeningPage() {
   return (
     <div className="mx-auto w-full min-w-0 max-w-4xl px-3.5 py-4 pb-24 sm:px-6 sm:py-7 sm:pb-12">
       {/* Top Bar */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/"
-            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="hidden min-h-[36px] touch-manipulation items-center rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 md:inline-flex"
           >
             {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
 
           {/* Practice vs IELTS Exam Mode Toggle */}
           <button
+            type="button"
             onClick={() => {
               stopAudio();
               setExamMode((v) => !v);
               setExamPlayedOnce(false);
               setS1PlayedOnce(false);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex min-h-[36px] touch-manipulation items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
               examMode
                 ? "border-rose-500 bg-rose-600 text-white shadow-sm"
                 : "border-gray-200 bg-white text-gray-700 hover:border-indigo-300"
             }`}
           >
-            <ShieldAlert className="h-3.5 w-3.5" />
-            {examMode
-              ? stage === "ielts"
+            <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+            <span className="sm:hidden">
+              {examMode ? (isEn ? "Exam Mode" : "考试模式") : isEn ? "Practice Mode" : "训练模式"}
+            </span>
+            <span className="hidden sm:inline">
+              {examMode
+                ? stage === "ielts"
+                  ? isEn
+                    ? "IELTS Exam Mode (1x · No Rewind)"
+                    : "雅思考试模式（1.0x · 仅播 1 遍）"
+                  : isEn
+                  ? "Exam Mode (1x · Single Play)"
+                  : "考试模式（1.0x · 仅播 1 遍）"
+                : stage === "ielts"
                 ? isEn
-                  ? "IELTS Exam Mode (1x · No Rewind)"
-                  : "雅思考试模式（1.0x · 仅播 1 遍）"
+                  ? "Practice Mode (Switch to IELTS Exam)"
+                  : "训练模式（点击切雅思考试模式）"
                 : isEn
-                ? "Exam Mode (1x · Single Play)"
-                : "考试模式（1.0x · 仅播 1 遍）"
-              : stage === "ielts"
-              ? isEn
-                ? "Practice Mode (Switch to IELTS Exam)"
-                : "训练模式（点击切雅思考试模式）"
-              : isEn
-              ? "Practice Mode (Switch to Exam)"
-              : "训练模式（点击切考试模式）"}
+                ? "Practice Mode (Switch to Exam)"
+                : "训练模式（点击切考试模式）"}
+            </span>
           </button>
         </div>
 
@@ -1058,13 +1064,14 @@ export default function ListeningPage() {
             moduleLabelEn="Listening"
           />
           {activeTab === "dictation" && (
-            <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+            <div className="inline-flex min-h-[34px] items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
               <span className="px-2 text-gray-400">{isEn ? "Tracks" : "篇数"}</span>
               {LISTENING_TARGETS.map((num) => (
                 <button
                   key={num}
+                  type="button"
                   onClick={() => handleTargetChange(num)}
-                  className={`rounded-md px-2 py-1 font-mono font-medium ${
+                  className={`min-h-[28px] touch-manipulation rounded-md px-2 py-1 font-mono font-medium ${
                     dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
                   }`}
                 >
@@ -1074,13 +1081,14 @@ export default function ListeningPage() {
             </div>
           )}
 
-          <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
+          <div className="inline-flex min-h-[34px] overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
             {[0.8, 1.0, 1.2].map((r) => (
               <button
                 key={r}
+                type="button"
                 disabled={examMode && r !== 1.0}
                 onClick={() => setRate(r)}
-                className={`px-2.5 py-1 font-mono font-medium ${
+                className={`min-h-[32px] touch-manipulation px-2.5 py-1 font-mono font-medium ${
                   rate === r ? "bg-white text-gray-900" : "text-gray-500"
                 } disabled:opacity-35`}
               >
@@ -1089,12 +1097,13 @@ export default function ListeningPage() {
             ))}
           </div>
 
-          <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
+          <div className="inline-flex min-h-[34px] overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
             {(["en-US", "en-GB"] as const).map((a) => (
               <button
                 key={a}
+                type="button"
                 onClick={() => setAccent(a)}
-                className={`px-2.5 py-1 font-medium ${accent === a ? "bg-white text-gray-900" : "text-gray-500"}`}
+                className={`min-h-[32px] touch-manipulation px-2.5 py-1 font-medium ${accent === a ? "bg-white text-gray-900" : "text-gray-500"}`}
               >
                 {a === "en-US" ? (isEn ? "US" : "美音") : isEn ? "UK" : "英音"}
               </button>
@@ -1950,58 +1959,18 @@ export default function ListeningPage() {
             )}
           </div>
 
-          {/* Track & Task Selector */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5">
-            <span
-              className={`inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold ${
-                stage === "ielts"
-                  ? "bg-violet-600 text-white"
-                  : stage === "xiaoxue"
-                  ? "bg-emerald-600 text-white"
-                  : "bg-indigo-600 text-white"
-              }`}
-            >
-              {stage === "ielts"
-                ? isEn
-                  ? "IELTS Section 1"
-                  : "雅思 IELTS Section 1"
-                : stage === "xiaoxue"
-                ? activeMaxGrade
-                  ? isEn
-                    ? `Primary G1–G${activeMaxGrade} (Info Capture)`
-                    : `小学 1–${activeMaxGrade} 年级（信息捕捉）`
-                  : isEn
-                  ? "Primary G1–G6 (Info Capture)"
-                  : "小学 1–6 年级（信息捕捉）"
-                : stage === "gaokao"
-                ? activeMaxGrade
-                  ? isEn
-                    ? activeMaxGrade === 10
-                      ? "High School G10 (Info Capture)"
-                      : `High School G10–G${activeMaxGrade} (Info Capture)`
-                    : activeMaxGrade === 10
-                    ? "高一（信息捕捉）"
-                    : `高中（高一–高${activeMaxGrade === 11 ? "二" : "三"} · 信息捕捉）`
-                  : isEn
-                  ? "High School G10–G12 (Info Capture)"
-                  : "高中全阶段（信息捕捉）"
-                : activeMaxGrade
-                ? isEn
-                  ? activeMaxGrade === 7
-                    ? "Junior High G7 (Info Capture)"
-                    : `Junior High G7–G${activeMaxGrade} (Info Capture)`
-                  : activeMaxGrade === 7
-                  ? "初中七年级（中考信息捕捉）"
-                  : `初中 7–${activeMaxGrade} 年级（中考信息捕捉）`
-                : isEn
-                ? "Junior High G7–G9 (Zhongkao)"
-                : "初中七–九年级（中考信息捕捉）"}
-            </span>
-
-            <div className="flex flex-wrap gap-1.5">
+          {/* Task Selector */}
+          <div className="rounded-2xl border border-gray-200 bg-[#f7f7f8] px-3 py-2.5 sm:px-3.5 sm:py-3">
+            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [-webkit-overflow-scrolling:touch] sm:flex-wrap sm:overflow-visible sm:pb-0">
+              {stage === "ielts" && (
+                <span className="inline-flex min-h-[36px] shrink-0 items-center rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white">
+                  {isEn ? "IELTS Section 1" : "雅思 IELTS Section 1"}
+                </span>
+              )}
               {s1Tasks.map((task) => (
                 <button
                   key={task.id}
+                  type="button"
                   onClick={() => {
                     stopAudio();
                     setS1TaskId(task.id);
@@ -2010,7 +1979,7 @@ export default function ListeningPage() {
                     setS1PlayedOnce(false);
                     setS1ShowScript(false);
                   }}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`min-h-[36px] shrink-0 touch-manipulation whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                     task.id === currentS1.id
                       ? "border-indigo-500 bg-white text-indigo-700 shadow-sm"
                       : "border-gray-200 bg-white/70 text-gray-600 hover:bg-white"

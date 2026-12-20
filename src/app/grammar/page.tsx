@@ -1081,23 +1081,24 @@ export default function GrammarPage() {
   return (
     <div className="mx-auto w-full min-w-0 max-w-5xl px-3.5 py-4 sm:px-6 sm:py-7">
       {/* Top Bar */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="hidden items-center gap-2 md:flex">
           <Link
             href="/"
-            className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="inline-flex min-h-[36px] touch-manipulation items-center rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
           >
             {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
         </div>
 
-        <div className="inline-flex items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
+        <div className="inline-flex min-h-[36px] items-center rounded-lg border border-gray-200 bg-[#f7f7f8] p-0.5 text-xs">
           <span className="px-2 text-gray-400">{isEn ? "Questions" : "每次题量"}</span>
           {GRAMMAR_TARGETS.map((num) => (
             <button
               key={num}
+              type="button"
               onClick={() => handleTargetChange(num)}
-              className={`rounded-md px-2.5 py-1 font-mono font-medium transition ${
+              className={`min-h-[30px] touch-manipulation rounded-md px-2.5 py-1 font-mono font-medium transition ${
                 dailyTarget === num ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
               }`}
             >
@@ -1155,12 +1156,13 @@ export default function GrammarPage() {
       )}
 
       {/* Grammar Category Filter */}
-      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+      <div className="mb-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch] sm:flex-wrap sm:overflow-visible sm:pb-0">
         {categories.map((cat) => (
           <button
             key={cat}
+            type="button"
             onClick={() => setGrammarCategory(cat, stage)}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+            className={`min-h-[34px] shrink-0 touch-manipulation whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition ${
               selectedCategory === cat
                 ? "border-indigo-500 bg-indigo-50 text-indigo-700"
                 : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
@@ -1190,15 +1192,17 @@ export default function GrammarPage() {
               <span>{isEn ? "Include mastered" : "包含已掌握题目"}</span>
             </label>
             <button
+              type="button"
               onClick={() => loadSession(dailyTarget, selectedCategory, includeMastered)}
-              className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50"
+              className="inline-flex min-h-[32px] touch-manipulation items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 hover:bg-gray-50 sm:min-h-0 sm:px-2"
             >
               <Shuffle className="h-3 w-3" />
               {isEn ? "Shuffle" : "换一批"}
             </button>
             <button
+              type="button"
               onClick={handleClickAiButton}
-              className="inline-flex items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/70"
+              className="inline-flex min-h-[32px] touch-manipulation items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100/70 sm:min-h-0"
             >
               <Sparkles className="h-3 w-3" />
               {hasSavedAiDraft && !isAiMode
@@ -1250,9 +1254,10 @@ export default function GrammarPage() {
               className="h-10 w-full min-w-0 flex-1 rounded-lg border border-gray-200 px-2.5 text-base outline-none focus:border-indigo-500 sm:h-8 sm:w-auto sm:min-w-[200px] sm:text-xs"
             />
             <button
+              type="button"
               onClick={handleGenerateAiQuestions}
               disabled={generatingAi}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50 sm:h-8 sm:min-h-0"
             >
               {generatingAi ? (
                 <>

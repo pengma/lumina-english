@@ -437,11 +437,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="h-full w-2/3 animate-pulse rounded-r-full bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-600" />
           </div>
         )}
-        <header className="flex min-h-12 shrink-0 items-center justify-between gap-1.5 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] backdrop-blur-md sm:min-h-14 sm:gap-2 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1.25rem,env(safe-area-inset-right))] md:pl-5 lg:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-6">
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm md:gap-3 lg:gap-4">
+        <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-slate-200/80 bg-white/90 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] backdrop-blur-md sm:min-h-14 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1.25rem,env(safe-area-inset-right))] md:pl-5 lg:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm md:gap-2.5">
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-              <span className="hidden lg:inline">Lumina</span>
-              <span className="hidden lg:inline">/</span>
+              <span className="hidden xl:inline">Lumina</span>
+              <span className="hidden xl:inline">/</span>
               <strong className="truncate font-semibold text-slate-900">{pageTitle}</strong>
             </div>
 
@@ -450,7 +450,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   key={key}
                   onClick={() => setStage(key)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium transition lg:px-3 ${
                     stage === key
                       ? "bg-white text-indigo-700 shadow-sm"
                       : "text-slate-500 hover:text-slate-900"
@@ -460,6 +460,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               ))}
             </div>
+
+            {(stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && pathname !== "/admin" && (
+              <XiaoxueGradeControl compact className="hidden md:inline-flex" />
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
@@ -542,7 +546,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {(stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && pathname !== "/admin" && (
-          <div className="shrink-0 border-b border-indigo-100/90 bg-white/95 px-2.5 py-2 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:px-4 md:px-5 lg:px-6">
+          <div className="shrink-0 border-b border-indigo-100/90 bg-white/95 px-2.5 py-1.5 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:px-4 md:hidden">
             <XiaoxueGradeControl className="mx-auto max-w-6xl" />
           </div>
         )}

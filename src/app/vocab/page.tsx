@@ -1488,7 +1488,7 @@ export default function VocabPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/"
-            className="inline-flex min-h-[36px] touch-manipulation items-center rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="hidden min-h-[36px] touch-manipulation items-center rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 md:inline-flex"
           >
             {isEn ? "← Dashboard" : "← 返回首页"}
           </Link>
