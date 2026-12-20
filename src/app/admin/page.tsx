@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   Gift,
   Heart,
+  Volume2,
   X,
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
@@ -91,6 +92,9 @@ export default function AdminPage() {
   const [cheerText, setCheerText] = useState("");
   const [motivationSaving, setMotivationSaving] = useState(false);
   const [motivationFeedback, setMotivationFeedback] = useState("");
+  const [showSpeechProviderBadge, setShowSpeechProviderBadge] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsMsg, setSettingsMsg] = useState("");
 
   const allowed = Boolean(user?.isAdmin);
 
@@ -107,9 +111,10 @@ export default function AdminPage() {
       const token = sessionRes?.data.session?.access_token;
       const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
-      const [res, secRes] = await Promise.all([
+      const [res, secRes, settingsRes] = await Promise.all([
         fetch("/api/admin/overview", { headers }),
         fetch("/api/auth/security-question", { headers }),
+        fetch("/api/admin/settings", { headers, cache: "no-store" }),
       ]);
       const json = await res.json();
       if (!res.ok) {
@@ -120,6 +125,10 @@ export default function AdminPage() {
         const secJson = await secRes.json();
         setHasSecurity(Boolean(secJson.hasSecurityQuestion));
         if (secJson.securityQuestion) setSecQuestion(secJson.securityQuestion);
+      }
+      if (settingsRes.ok) {
+        const settingsJson = await settingsRes.json();
+        setShowSpeechProviderBadge(Boolean(settingsJson.showSpeechProviderBadge));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : isEn ? "Failed to load admin data" : "加载管理员数据失败");
@@ -167,6 +176,52 @@ export default function AdminPage() {
       setSecMsg(err instanceof Error ? err.message : isEn ? "Save failed" : "保存失败");
     } finally {
       setSecSaving(false);
+    }
+  };
+
+  const handleToggleSpeechProviderBadge = async () => {
+    if (settingsSaving) return;
+    const nextVal = !showSpeechProviderBadge;
+    setSettingsSaving(true);
+    setSettingsMsg("");
+    try {
+      const supabase = createClient();
+      const sessionRes = supabase ? await supabase.auth.getSession() : null;
+      const token = sessionRes?.data.session?.access_token;
+      const res = await fetch("/api/admin/settings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ showSpeechProviderBadge: nextVal }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(localizeApiError(json.error, uiLang, "Failed to save setting", "保存全局设置失败"));
+      }
+      const saved = Boolean(json.settings?.showSpeechProviderBadge);
+      setShowSpeechProviderBadge(saved);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("lumina:app-settings-changed", {
+            detail: { showSpeechProviderBadge: saved },
+          })
+        );
+      }
+      setSettingsMsg(
+        saved
+          ? isEn
+            ? "Enabled for all users. Other accounts will see the badge after refreshing."
+            : "已对全员开启，其他账号刷新网页后即可看到当前发音供应商浮标。"
+          : isEn
+          ? "Disabled for all users. Other accounts will hide the badge after refreshing."
+          : "已对全员关闭，其他账号刷新网页后将隐藏该浮标。"
+      );
+    } catch (err) {
+      setSettingsMsg(err instanceof Error ? err.message : isEn ? "Failed to save setting" : "保存全局设置失败");
+    } finally {
+      setSettingsSaving(false);
     }
   };
 
@@ -394,6 +449,69 @@ export default function AdminPage() {
           </p>
         </div>
       </div>
+
+      {/* 全局系统设置（对全员账号生效） */}
+      <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Volume2 className="h-4 w-4 text-indigo-600" />
+            <h2 className="text-sm font-semibold text-gray-900">
+              {isEn ? "Global System Settings" : "全局系统设置"}
+            </h2>
+          </div>
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+            {isEn ? "Applies to all accounts" : "对全员账号生效"}
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-slate-50/70 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-gray-900">
+                {isEn ? "Show Active Voice Provider Badge" : "显示「当前发音供应商」提示浮标"}
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  showSpeechProviderBadge
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-gray-200 text-gray-600"
+                }`}
+              >
+                {showSpeechProviderBadge
+                  ? isEn
+                    ? "ON"
+                    : "已开启"
+                  : isEn
+                  ? "OFF (Default)"
+                  : "已关闭（默认）"}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-gray-500">
+              {isEn
+                ? "When enabled, all accounts see a floating badge showing the active TTS engine and cache status after refreshing the page."
+                : "开启后，全员账号刷新网页并在朗读时，会在页面上方显示当前发音所使用的语音引擎及本地缓存/实时合成状态。"}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showSpeechProviderBadge}
+            disabled={settingsSaving || loading}
+            onClick={() => void handleToggleSpeechProviderBadge()}
+            className={`relative inline-flex h-7 w-12 shrink-0 touch-manipulation items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 ${
+              showSpeechProviderBadge ? "bg-indigo-600" : "bg-gray-300"
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                showSpeechProviderBadge ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+        {settingsMsg && <p className="mt-2 text-xs text-indigo-600">{settingsMsg}</p>}
+      </section>
 
       {/* 管理员账号密保补绑/修改 */}
       <section className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">

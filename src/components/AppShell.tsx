@@ -113,6 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [speechUnavailable, setSpeechUnavailable] = useState(false);
   const [activeProvider, setActiveProvider] = useState<ActiveSpeechProvider | null>(null);
   const [lastProvider, setLastProvider] = useState<ActiveSpeechProvider | null>(null);
+  const [showSpeechProviderBadge, setShowSpeechProviderBadge] = useState(false);
 
   const isEn = uiLang === "en";
   const isAdmin = Boolean(user?.isAdmin);
@@ -128,6 +129,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       unsubLoad();
       unsubUnavailable();
       unsubProvider();
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadGlobalSettings = async () => {
+      try {
+        const res = await fetch("/api/app-settings", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { showSpeechProviderBadge?: boolean };
+        if (!cancelled) {
+          setShowSpeechProviderBadge(Boolean(data.showSpeechProviderBadge));
+        }
+      } catch {
+        // Keep default false
+      }
+    };
+    void loadGlobalSettings();
+
+    const onSettingsChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ showSpeechProviderBadge?: boolean }>).detail;
+      if (detail && typeof detail.showSpeechProviderBadge === "boolean") {
+        setShowSpeechProviderBadge(detail.showSpeechProviderBadge);
+      }
+    };
+    window.addEventListener("lumina:app-settings-changed", onSettingsChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("lumina:app-settings-changed", onSettingsChanged);
     };
   }, []);
 
@@ -733,16 +763,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {lastProvider && !speechUnavailable && (
+      {showSpeechProviderBadge && lastProvider && !speechUnavailable && (
         <div
           role="status"
           aria-live="polite"
-          className={`fixed right-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 inline-flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-md backdrop-blur-md md:right-6 md:bottom-5 ${
+          className={`fixed top-[calc(3.25rem+env(safe-area-inset-top))] left-1/2 z-40 inline-flex max-w-[calc(100vw-1.25rem)] -translate-x-1/2 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur-md transition-all md:top-[3.75rem] md:right-5 md:left-auto md:max-w-md md:translate-x-0 md:px-3 md:py-1.5 md:text-xs ${
             lastProvider.provider.startsWith("volcengine")
-              ? "border-emerald-200 bg-emerald-50/95 text-emerald-800"
+              ? "border-emerald-200/90 bg-emerald-50/95 text-emerald-800"
               : lastProvider.provider.startsWith("fallback-") || lastProvider.provider === "browser-local"
-              ? "border-rose-200 bg-rose-50/95 text-rose-800"
-              : "border-amber-200 bg-amber-50/95 text-amber-800"
+              ? "border-rose-200/90 bg-rose-50/95 text-rose-800"
+              : "border-amber-200/90 bg-amber-50/95 text-amber-800"
           }`}
         >
           {speechLoading ? (
@@ -751,18 +781,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Volume2 className={`h-3.5 w-3.5 shrink-0 ${activeProvider ? "animate-pulse" : "opacity-70"}`} />
           )}
           <span className="truncate">
-            {isEn ? "TTS: " : "当前发音："}
+            <span className="hidden sm:inline">{isEn ? "Voice: " : "当前发音："}</span>
             <strong>{formatSpeechProvider(lastProvider, isEn)}</strong>
-            <span className="ml-1 opacity-75">
+            <span className="ml-1 opacity-80">
               {lastProvider.fromCache
                 ? isEn
-                  ? "(Cached)"
-                  : "· 本地缓存"
+                  ? "· Cached"
+                  : "· 缓存"
                 : isEn
-                ? "(Live)"
-                : "· 实时合成"}
+                ? "· Live"
+                : "· 实时"}
             </span>
-            <span className="ml-1 hidden font-mono text-[10px] opacity-65 sm:inline">
+            <span className="ml-1 hidden font-mono text-[10px] opacity-65 lg:inline">
               [{lastProvider.provider}]
             </span>
           </span>
@@ -770,14 +800,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => setLastProvider(null)}
             aria-label={isEn ? "Hide voice badge" : "关闭发音来源提示"}
-            className="ml-0.5 rounded-full p-0.5 opacity-60 transition hover:bg-black/5 hover:opacity-100"
+            className="ml-0.5 inline-flex h-5 w-5 shrink-0 touch-manipulation items-center justify-center rounded-full opacity-65 transition hover:bg-black/5 hover:opacity-100"
           >
             <X className="h-3 w-3" />
           </button>
         </div>
       )}
 
-      {speechLoading && !lastProvider && (
+      {speechLoading && (!showSpeechProviderBadge || !lastProvider) && (
         <div
           role="status"
           aria-live="polite"
