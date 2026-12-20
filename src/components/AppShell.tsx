@@ -27,10 +27,13 @@ import { useLearning } from "@/context/LearningContext";
 import { getStageMeta, hasChinese, stripChineseAnnotations } from "@/lib/i18n";
 import {
   clearSpeechUnavailable,
+  formatSpeechProvider,
   speakEnglish,
   stopSpeaking,
   subscribeSpeechLoading,
+  subscribeSpeechProvider,
   subscribeSpeechUnavailable,
+  type ActiveSpeechProvider,
 } from "@/lib/speech";
 import { AccountSecurityModal } from "@/components/AccountSecurityModal";
 import { StageOnboardingGate } from "@/components/StageOnboardingGate";
@@ -108,6 +111,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [speechLoading, setSpeechLoading] = useState(false);
   const [speechUnavailable, setSpeechUnavailable] = useState(false);
+  const [activeProvider, setActiveProvider] = useState<ActiveSpeechProvider | null>(null);
+  const [lastProvider, setLastProvider] = useState<ActiveSpeechProvider | null>(null);
 
   const isEn = uiLang === "en";
   const isAdmin = Boolean(user?.isAdmin);
@@ -115,9 +120,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsubLoad = subscribeSpeechLoading(setSpeechLoading);
     const unsubUnavailable = subscribeSpeechUnavailable(setSpeechUnavailable);
+    const unsubProvider = subscribeSpeechProvider((info) => {
+      setActiveProvider(info);
+      if (info) setLastProvider(info);
+    });
     return () => {
       unsubLoad();
       unsubUnavailable();
+      unsubProvider();
     };
   }, []);
 
@@ -723,7 +733,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {speechLoading && (
+      {lastProvider && !speechUnavailable && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed right-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 inline-flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-md backdrop-blur-md md:right-6 md:bottom-5 ${
+            lastProvider.provider.startsWith("volcengine")
+              ? "border-emerald-200 bg-emerald-50/95 text-emerald-800"
+              : lastProvider.provider.startsWith("fallback-") || lastProvider.provider === "browser-local"
+              ? "border-rose-200 bg-rose-50/95 text-rose-800"
+              : "border-amber-200 bg-amber-50/95 text-amber-800"
+          }`}
+        >
+          {speechLoading ? (
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+          ) : (
+            <Volume2 className={`h-3.5 w-3.5 shrink-0 ${activeProvider ? "animate-pulse" : "opacity-70"}`} />
+          )}
+          <span className="truncate">
+            {isEn ? "TTS: " : "当前发音："}
+            <strong>{formatSpeechProvider(lastProvider, isEn)}</strong>
+            <span className="ml-1 opacity-75">
+              {lastProvider.fromCache
+                ? isEn
+                  ? "(Cached)"
+                  : "· 本地缓存"
+                : isEn
+                ? "(Live)"
+                : "· 实时合成"}
+            </span>
+            <span className="ml-1 hidden font-mono text-[10px] opacity-65 sm:inline">
+              [{lastProvider.provider}]
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setLastProvider(null)}
+            aria-label={isEn ? "Hide voice badge" : "关闭发音来源提示"}
+            className="ml-0.5 rounded-full p-0.5 opacity-60 transition hover:bg-black/5 hover:opacity-100"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+
+      {speechLoading && !lastProvider && (
         <div
           role="status"
           aria-live="polite"

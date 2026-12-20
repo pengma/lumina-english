@@ -56,19 +56,24 @@ function recordVolcFailure(quotaOrAuthExhausted: boolean) {
   }
 }
 
-function isVolcRateLimitError(status: number, bodyText: string): boolean {
-  if (status === 429) return true;
-  return /rate\s*limit|too\s*many\s*requests|qps|concurren|throttl|busy/i.test(bodyText);
-}
-
 function isVolcQuotaOrAuthError(status: number, bodyText: string): boolean {
-  if (isVolcRateLimitError(status, bodyText)) return false;
+  if (
+    /quota[_ ]?exceeded|text_words_lifetime|insufficient|exhausted|balance|overdue|arrears|unauthorized|forbidden|credit\s*not\s*enough/i.test(
+      bodyText
+    )
+  ) {
+    return true;
+  }
   if (status === 401 || status === 402 || status === 403) {
     return true;
   }
-  return /quota\s*exceeded|insufficient|exhausted|balance|overdue|arrears|unauthorized|forbidden|credit\s*not\s*enough/i.test(
-    bodyText
-  );
+  return false;
+}
+
+function isVolcRateLimitError(status: number, bodyText: string): boolean {
+  if (isVolcQuotaOrAuthError(status, bodyText)) return false;
+  if (status === 429) return true;
+  return /rate\s*limit|too\s*many\s*requests|qps|concurren|throttl|busy/i.test(bodyText);
 }
 
 // Edge TTS 自动熔断：受限网络下连续失败 2 次后暂停尝试 5 分钟，连上 VPN 或恢复网络后可自动重新探测
