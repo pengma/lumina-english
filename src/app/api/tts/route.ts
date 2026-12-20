@@ -159,7 +159,7 @@ async function fetchEdgeNeuralTTS(
     })();
 
     const timeoutPromise = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), 3500);
+      timer = setTimeout(() => resolve(null), 4500);
     });
 
     const result = await Promise.race([synthPromise, timeoutPromise]);
@@ -401,21 +401,24 @@ async function fetchVolcengineTTS(
 
   if (isV3Stream) {
     const defaultV3Voice = "multi_female_tuanzi_v3_uranus_bigtts";
-    const voiceId =
-      accent === "en-GB"
-        ? voice === "male"
+    let voiceId = "";
+    if (voice === "male") {
+      // 若未专门配置豆包 3.0 男声音色，则跳过豆包（不触发熔断），交由后续支持真实男声的引擎（Edge/腾讯）合成，确保男女角色声音明显区分
+      const maleVoice =
+        accent === "en-GB"
           ? process.env.VOLCENGINE_TTS_VOICE_UK_MALE?.trim() ||
-            process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
+            process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim()
+          : process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim();
+      if (!maleVoice) return null;
+      voiceId = maleVoice;
+    } else {
+      voiceId =
+        accent === "en-GB"
+          ? process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
             process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
             defaultV3Voice
-          : process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
-            process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
-            defaultV3Voice
-        : voice === "male"
-        ? process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim() ||
-          process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
-          defaultV3Voice
-        : process.env.VOLCENGINE_TTS_VOICE_US?.trim() || defaultV3Voice;
+          : process.env.VOLCENGINE_TTS_VOICE_US?.trim() || defaultV3Voice;
+    }
 
     const baseUrl = (
       process.env.VOLCENGINE_TTS_BASE_URL?.trim() || "https://voice.cn-beijing.volces.com"
@@ -442,7 +445,7 @@ async function fetchVolcengineTTS(
             model_id: modelId || "doubao-seed-tts-3.0",
             enable_subtitle: false,
           }),
-          signal: AbortSignal.timeout(7000),
+          signal: AbortSignal.timeout(9000),
         }
       );
 
@@ -470,15 +473,13 @@ async function fetchVolcengineTTS(
       accent === "en-GB"
         ? voice === "male"
           ? process.env.VOLCENGINE_TTS_VOICE_UK_MALE?.trim() ||
-            process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
-            process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
+            process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim() ||
             "en_male_adam_mars_bigtts"
           : process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
             process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
             "en_female_dacey_conversation_wvae_bigtts"
         : voice === "male"
         ? process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim() ||
-          process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
           "en_male_adam_mars_bigtts"
         : process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
           "en_female_dacey_conversation_wvae_bigtts";
@@ -738,6 +739,7 @@ export async function GET(req: Request) {
   const mode = searchParams.get("mode") || "";
   const voice: VoiceRole = searchParams.get("voice") === "male" ? "male" : "female";
   const dialogueMode = mode === "dialogue";
+  const pinnedProvider = (searchParams.get("provider") || "").trim().toLowerCase();
 
   if (!rawText || rawText.length > 350) {
     return NextResponse.json({ error: "Invalid text length" }, { status: 400 });
@@ -746,23 +748,29 @@ export async function GET(req: Request) {
   const text = normalizeChineseProperNounsForTTS(rawText);
   const cacheKey = `${accent}::${voice}::${dialogueMode ? "d" : "s"}::${text}`;
   const cached = getCachedAudio(cacheKey);
-  if (cached) {
+  if (
+    cached &&
+    (!pinnedProvider ||
+      cached.provider.toLowerCase() === pinnedProvider ||
+      cached.provider.toLowerCase().startsWith(pinnedProvider) ||
+      pinnedProvider.startsWith(cached.provider.toLowerCase()))
+  ) {
     return audioResponse(cached.buf, cached.provider);
   }
 
   const preferred = (process.env.TTS_PROVIDER || "").trim().toLowerCase();
 
-  // 默认优先级：豆包语音 3.0/2.0 -> 微软 Edge 神经语音 -> 其他可选云端引擎 -> 有道/百度词典音色
+  // 默认优先级：豆包语音 3.0/2.0 -> 腾讯云精品英文语音（大陆直连，男女声齐备）-> 其他已配置云端引擎 -> 微软 Edge 神经语音 -> 有道/百度词典音色
   const tryChain: Array<{
     name: string;
     run: () => Promise<{ buf: ArrayBuffer; provider: string } | null>;
   }> = [
     { name: "volcengine", run: () => fetchVolcengineTTS(text, accent, voice) },
     {
-      name: "edge-neural",
+      name: "tencent-tts",
       run: async () => {
-        const buf = await fetchEdgeNeuralTTS(text, accent, voice, dialogueMode);
-        return buf ? { buf, provider: "edge-neural" } : null;
+        const buf = await fetchTencentTTS(text, voice, dialogueMode);
+        return buf ? { buf, provider: "tencent-tts" } : null;
       },
     },
     {
@@ -787,32 +795,14 @@ export async function GET(req: Request) {
       },
     },
     {
-      name: "tencent-tts",
+      name: "edge-neural",
       run: async () => {
-        const buf = await fetchTencentTTS(text, voice, dialogueMode);
-        return buf ? { buf, provider: "tencent-tts" } : null;
+        const buf = await fetchEdgeNeuralTTS(text, accent, voice, dialogueMode);
+        return buf ? { buf, provider: "edge-neural" } : null;
       },
     },
   ];
 
-  // 若用户通过 TTS_PROVIDER 指定了首选引擎，置顶优先尝试
-  if (preferred) {
-    const idx = tryChain.findIndex((p) => p.name.startsWith(preferred));
-    if (idx > 0) {
-      const [picked] = tryChain.splice(idx, 1);
-      tryChain.unshift(picked);
-    }
-  }
-
-  for (const provider of tryChain) {
-    const result = await provider.run();
-    if (result) {
-      setCachedAudio(cacheKey, result.buf, result.provider);
-      return audioResponse(result.buf, result.provider);
-    }
-  }
-
-  // 最终兜底：有道词典音色 -> 百度词典音色（确保所有网络环境下都能听到声音）
   const isSentence = mode === "sentence" || dialogueMode || text.includes(" ") || /[.!?]/.test(text);
   const ttsText = isSentence ? `, ${text}` : text;
   const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(ttsText)}&type=${
@@ -821,11 +811,62 @@ export async function GET(req: Request) {
   const baiduUrl = `https://fanyi.baidu.com/gettts?lan=${
     accent === "en-GB" ? "uk" : "en"
   }&text=${encodeURIComponent(ttsText)}&spd=5&source=web`;
-
-  for (const src of [
+  const fallbackChain = [
     { name: "fallback-youdao", url: youdaoUrl, headers: {} as Record<string, string> },
     { name: "fallback-baidu", url: baiduUrl, headers: { Referer: "https://fanyi.baidu.com/" } },
-  ]) {
+  ];
+
+  // 若客户端锁定了同一篇朗读/同一角色所使用的引擎，优先尝试该引擎并支持一次瞬时重试，避免中途变声
+  let hasPinnedTryChainItem = false;
+  if (pinnedProvider) {
+    if (pinnedProvider.startsWith("fallback-")) {
+      const fb = fallbackChain.find((f) => f.name === pinnedProvider);
+      if (fb) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const buf = await fetchAudioBuffer(fb.url, fb.headers);
+          if (buf) {
+            setCachedAudio(cacheKey, buf, fb.name);
+            return audioResponse(buf, fb.name);
+          }
+          if (attempt === 0) await new Promise((r) => setTimeout(r, 250));
+        }
+      }
+    } else {
+      const idx = tryChain.findIndex(
+        (p) => p.name === pinnedProvider || pinnedProvider.startsWith(p.name)
+      );
+      if (idx >= 0) {
+        if (idx > 0) {
+          const [picked] = tryChain.splice(idx, 1);
+          tryChain.unshift(picked);
+        }
+        hasPinnedTryChainItem = true;
+      }
+    }
+  } else if (preferred) {
+    // 若用户通过 TTS_PROVIDER 指定了首选引擎，置顶优先尝试
+    const idx = tryChain.findIndex((p) => p.name.startsWith(preferred));
+    if (idx > 0) {
+      const [picked] = tryChain.splice(idx, 1);
+      tryChain.unshift(picked);
+    }
+  }
+
+  for (let i = 0; i < tryChain.length; i++) {
+    const provider = tryChain[i];
+    let result = await provider.run();
+    if (!result && i === 0 && hasPinnedTryChainItem) {
+      await new Promise((r) => setTimeout(r, 250));
+      result = await provider.run();
+    }
+    if (result) {
+      setCachedAudio(cacheKey, result.buf, result.provider);
+      return audioResponse(result.buf, result.provider);
+    }
+  }
+
+  // 最终兜底：有道词典音色 -> 百度词典音色（确保所有网络环境下都能听到声音）
+  for (const src of fallbackChain) {
     const buf = await fetchAudioBuffer(src.url, src.headers);
     if (buf) {
       setCachedAudio(cacheKey, buf, src.name);

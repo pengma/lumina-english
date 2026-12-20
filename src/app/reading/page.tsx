@@ -180,6 +180,7 @@ export default function ReadingPage() {
   const aiDraftKey = `lumina_ai_reading_draft_${user?.id || "guest"}_${stage}`;
   const readActiveRef = useRef(false);
   const readTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lockedProviderRef = useRef<string | undefined>(undefined);
   const loadSeqRef = useRef(0);
   const activePassageIdRef = useRef<string | null>(null);
 
@@ -189,6 +190,7 @@ export default function ReadingPage() {
       readTimerRef.current = null;
     }
     readActiveRef.current = false;
+    lockedProviderRef.current = undefined;
     stopSpeaking();
     setIsReadingArticle(false);
     setActiveParaId(null);
@@ -513,6 +515,7 @@ export default function ReadingPage() {
     if (chunks.length === 0) return;
 
     readActiveRef.current = true;
+    lockedProviderRef.current = undefined;
     setIsReadingArticle(true);
 
     const playChunk = (idx: number) => {
@@ -523,13 +526,24 @@ export default function ReadingPage() {
       const item = chunks[idx];
       const nextItem = chunks[idx + 1];
       if (nextItem) {
-        prefetchEnglish(nextItem.text, readAccent, { sentenceMode: true });
+        prefetchEnglish(nextItem.text, readAccent, {
+          sentenceMode: true,
+          voice: "female",
+          preferredProvider: lockedProviderRef.current,
+        });
       }
       setActiveParaId(item.paraId);
       setReadStep({ current: idx + 1, total: chunks.length });
       speakEnglish(item.text, readAccent, {
         rate: 0.98,
         sentenceMode: true,
+        voice: "female",
+        preferredProvider: lockedProviderRef.current,
+        onProvider: (provider) => {
+          if (!lockedProviderRef.current && provider) {
+            lockedProviderRef.current = provider;
+          }
+        },
         onEnd: () => {
           if (!readActiveRef.current) return;
           const pauseMs =
@@ -772,14 +786,24 @@ export default function ReadingPage() {
         const lower = part.toLowerCase();
         const entry = validDict[lower];
         if (entry) {
+          const isSelected = activeWord?.word.trim().toLowerCase() === lower;
           return (
             <button
               key={`${keyPrefix}-w-${idx}`}
+              type="button"
               onClick={() => {
                 setReadingStarted();
-                setActiveWord({ word: lower, ipa: entry.ipa, meaning: entry.meaning });
+                setActiveWord((prev) =>
+                  prev?.word.trim().toLowerCase() === lower
+                    ? null
+                    : { word: lower, ipa: entry.ipa, meaning: entry.meaning }
+                );
               }}
-              className="border-b border-dashed border-indigo-400 text-indigo-700 hover:bg-indigo-50"
+              className={`border-b border-dashed transition-colors ${
+                isSelected
+                  ? "rounded bg-indigo-100 px-0.5 border-indigo-600 text-indigo-900 font-medium"
+                  : "border-indigo-400 text-indigo-700 hover:bg-indigo-50"
+              }`}
             >
               {part}
             </button>
@@ -1226,57 +1250,113 @@ export default function ReadingPage() {
           const isActiveWordSaved = savedWords.some(
             (w) => w.word.trim().toLowerCase() === activeWord.word.trim().toLowerCase()
           );
+          const meaningText =
+            isEn && hasChinese(activeWord.meaning)
+              ? stripChineseAnnotations(activeWord.meaning) || "Vocabulary item from this passage"
+              : activeWord.meaning;
           return (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <strong className="font-sans text-base font-semibold text-slate-900">{activeWord.word}</strong>
-                <button
-                  type="button"
-                  onClick={() => speakEnglish(activeWord.word, readAccent)}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50"
-                  title={isEn ? "Pronounce word" : "朗读单词"}
-                >
-                  <Volume2 className="h-3.5 w-3.5" />
-                </button>
-                <span className="font-mono text-gray-500">{activeWord.ipa}</span>
-                <span className="ml-1 text-gray-700">
-                  {isEn && hasChinese(activeWord.meaning)
-                    ? stripChineseAnnotations(activeWord.meaning) || "Vocabulary item from this passage"
-                    : activeWord.meaning}
-                </span>
+            <>
+              {/* Desktop / Tablet inline definition card (no Close button; re-click word to toggle) */}
+              <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs sm:flex">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <strong className="font-sans text-base font-semibold text-slate-900">{activeWord.word}</strong>
+                  <button
+                    type="button"
+                    onClick={() => speakEnglish(activeWord.word, readAccent, { voice: "female" })}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50"
+                    title={isEn ? "Pronounce word" : "朗读单词"}
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                  </button>
+                  {activeWord.ipa && <span className="font-mono text-gray-500">{activeWord.ipa}</span>}
+                  <span className="ml-1 text-gray-700">{meaningText}</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-[11px] text-indigo-400">
+                    {isEn ? "Click word again to close" : "再次点击虚线词关闭"}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isActiveWordSaved}
+                    onClick={() => {
+                      if (isActiveWordSaved) return;
+                      addSavedWord(activeWord);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                      isActiveWordSaved
+                        ? "border border-emerald-500 bg-emerald-50 text-emerald-700"
+                        : "bg-gray-900 text-white hover:bg-gray-800"
+                    }`}
+                  >
+                    {isActiveWordSaved ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        <span>{isEn ? "Saved" : "已加入生词本"}</span>
+                      </>
+                    ) : (
+                      <span>{isEn ? "+ Save Word" : "+ 加入生词本"}</span>
+                    )}
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={isActiveWordSaved}
-                  onClick={() => {
-                    if (isActiveWordSaved) return;
-                    addSavedWord(activeWord);
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
-                    isActiveWordSaved
-                      ? "border border-emerald-500 bg-emerald-50 text-emerald-700"
-                      : "bg-gray-900 text-white hover:bg-gray-800"
-                  }`}
-                >
-                  {isActiveWordSaved ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" />
-                      <span>{isEn ? "Saved" : "已加入生词本"}</span>
-                    </>
-                  ) : (
-                    <span>{isEn ? "+ Save Word" : "+ 加入生词本"}</span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveWord(null)}
-                  className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-gray-600 hover:bg-gray-50"
-                >
-                  {isEn ? "Close" : "关闭"}
-                </button>
+
+              {/* Mobile floating tooltip/prompt card */}
+              <div
+                className="fixed inset-0 z-30 bg-slate-900/15 sm:hidden"
+                onClick={() => setActiveWord(null)}
+                aria-hidden="true"
+              />
+              <div
+                role="dialog"
+                aria-label={activeWord.word}
+                className="fixed inset-x-3 bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.25rem))] z-40 rounded-2xl border border-indigo-200 bg-white/95 p-4 shadow-xl ring-1 ring-indigo-100 backdrop-blur sm:hidden"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="font-sans text-lg font-bold text-slate-900">{activeWord.word}</strong>
+                      <button
+                        type="button"
+                        onClick={() => speakEnglish(activeWord.word, readAccent, { voice: "female" })}
+                        className="inline-flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-indigo-600 active:bg-indigo-100"
+                        title={isEn ? "Pronounce word" : "朗读单词"}
+                      >
+                        <Volume2 className="h-4 w-4" />
+                      </button>
+                      {activeWord.ipa && <span className="font-mono text-xs text-gray-500">{activeWord.ipa}</span>}
+                    </div>
+                    <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{meaningText}</p>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-100 pt-2.5">
+                  <span className="text-[11px] text-gray-400">
+                    {isEn ? "Tap word again or outside to close" : "再次点击虚线词或空白处关闭"}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isActiveWordSaved}
+                    onClick={() => {
+                      if (isActiveWordSaved) return;
+                      addSavedWord(activeWord);
+                    }}
+                    className={`inline-flex min-h-[36px] shrink-0 touch-manipulation items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      isActiveWordSaved
+                        ? "border border-emerald-500 bg-emerald-50 text-emerald-700"
+                        : "bg-gray-900 text-white active:bg-gray-800"
+                    }`}
+                  >
+                    {isActiveWordSaved ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        <span>{isEn ? "Saved" : "已加入生词本"}</span>
+                      </>
+                    ) : (
+                      <span>{isEn ? "+ Save Word" : "+ 加入生词本"}</span>
+                    )}
+                  </button>
+                </div>
               </div>
-            </div>
+            </>
           );
         })()}
 

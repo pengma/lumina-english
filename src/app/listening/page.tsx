@@ -626,6 +626,7 @@ export default function ListeningPage() {
       stopAudio();
       playAllActiveRef.current = true;
       const vMap = buildSpeakerVoiceMap(lines);
+      const roleProvider: Partial<Record<SpeechVoiceRole, string>> = {};
 
       const playStep = (idx: number) => {
         if (!playAllActiveRef.current || idx >= lines.length) {
@@ -638,10 +639,12 @@ export default function ListeningPage() {
         const nextLine = lines[idx + 1];
         const voice = vMap[line.speaker.trim()] || "female";
         if (nextLine) {
+          const nextVoice = vMap[nextLine.speaker.trim()] || "female";
           prefetchEnglish(nextLine.text, customAccent, {
             dialogueMode: true,
             sentenceMode: true,
-            voice: vMap[nextLine.speaker.trim()] || "female",
+            voice: nextVoice,
+            preferredProvider: roleProvider[nextVoice],
           });
         }
         setActiveLineId(idx);
@@ -651,6 +654,12 @@ export default function ListeningPage() {
           dialogueMode: true,
           sentenceMode: true,
           voice,
+          preferredProvider: roleProvider[voice],
+          onProvider: (provider) => {
+            if (!roleProvider[voice] && provider) {
+              roleProvider[voice] = provider;
+            }
+          },
           onEnd: () => {
             if (!playAllActiveRef.current) return;
             const isTurnSwitch = nextLine && nextLine.speaker.trim() !== line.speaker.trim();

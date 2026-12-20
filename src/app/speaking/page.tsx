@@ -58,7 +58,7 @@ import {
 import { addMasteredIds, getMasteredIds } from "@/lib/mastery";
 import { fetchCloudMasteredIds, upsertCloudMasteredIds } from "@/lib/repository";
 import { SHADOWING_GLOSSARY } from "@/data/shadowing-glossary";
-import { speakEnglish, stopSpeaking, type EnglishAccent } from "@/lib/speech";
+import { prefetchEnglish, speakEnglish, stopSpeaking, type EnglishAccent, type SpeechVoiceRole } from "@/lib/speech";
 import { formatOralUnitBadge, hasChinese, localizeApiError, stripChineseAnnotations } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import type { LearningStage, SavedWord } from "@/types/learning";
@@ -430,6 +430,7 @@ export default function SpeakingPage() {
   const [rpCurrentText, setRpCurrentText] = useState("");
   const [rpCurrentAudioUrl, setRpCurrentAudioUrl] = useState<string | null>(null);
   const [rpBlindMode, setRpBlindMode] = useState(false);
+  const [isPlayingFullRoleplay, setIsPlayingFullRoleplay] = useState(false);
   const [rpResult, setRpResult] = useState<{
     overallScore: number;
     avgWpm: number;
@@ -633,6 +634,7 @@ export default function SpeakingPage() {
       speakTimerRef.current = null;
     }
     speakActiveRef.current = false;
+    setIsPlayingFullRoleplay(false);
     stopSpeaking();
   }, []);
 
@@ -691,7 +693,7 @@ export default function SpeakingPage() {
   }, [stopReplySpeech, stopRecording]);
 
   const speak = useCallback(
-    (text: string, customRate = 0.96) => {
+    (text: string, customRate = 0.96, voice: SpeechVoiceRole = "female", dialogueMode = false) => {
       stopReplySpeech();
       const trimmed = text.trim();
       if (!trimmed) return;
@@ -707,6 +709,7 @@ export default function SpeakingPage() {
       }
 
       speakActiveRef.current = true;
+      let lockedProvider: string | undefined;
       const playChunk = (idx: number) => {
         if (!speakActiveRef.current || idx >= chunks.length) {
           speakActiveRef.current = false;
@@ -715,6 +718,12 @@ export default function SpeakingPage() {
         speakEnglish(chunks[idx], accent, {
           rate: customRate,
           sentenceMode: true,
+          dialogueMode,
+          voice,
+          preferredProvider: lockedProvider,
+          onProvider: (p) => {
+            if (!lockedProvider) lockedProvider = p;
+          },
           onEnd: () => {
             if (!speakActiveRef.current) return;
             speakTimerRef.current = setTimeout(() => playChunk(idx + 1), 200);
@@ -725,6 +734,55 @@ export default function SpeakingPage() {
     },
     [accent, stopReplySpeech]
   );
+
+  const playFullRoleplayDialogue = useCallback(() => {
+    if (isPlayingFullRoleplay) {
+      stopReplySpeech();
+      return;
+    }
+    stopReplySpeech();
+    const turns = currentRoleplay.turns;
+    if (!turns || turns.length === 0) return;
+
+    speakActiveRef.current = true;
+    setIsPlayingFullRoleplay(true);
+    const roleProvider: Partial<Record<SpeechVoiceRole, string>> = {};
+
+    const playTurn = (idx: number) => {
+      if (!speakActiveRef.current || idx >= turns.length) {
+        speakActiveRef.current = false;
+        setIsPlayingFullRoleplay(false);
+        return;
+      }
+      const turn = turns[idx];
+      const voice: SpeechVoiceRole = turn.speaker === "student" ? "male" : "female";
+      const nextTurn = turns[idx + 1];
+      if (nextTurn) {
+        const nextVoice: SpeechVoiceRole = nextTurn.speaker === "student" ? "male" : "female";
+        prefetchEnglish(nextTurn.text, accent, {
+          sentenceMode: true,
+          dialogueMode: true,
+          voice: nextVoice,
+          preferredProvider: roleProvider[nextVoice],
+        });
+      }
+      speakEnglish(turn.text, accent, {
+        rate: shadowRate,
+        sentenceMode: true,
+        dialogueMode: true,
+        voice,
+        preferredProvider: roleProvider[voice],
+        onProvider: (p) => {
+          if (!roleProvider[voice]) roleProvider[voice] = p;
+        },
+        onEnd: () => {
+          if (!speakActiveRef.current) return;
+          speakTimerRef.current = setTimeout(() => playTurn(idx + 1), 320);
+        },
+      });
+    };
+    playTurn(0);
+  }, [accent, currentRoleplay.turns, isPlayingFullRoleplay, shadowRate, stopReplySpeech]);
 
   const startRecording = useCallback(
     async (target: "part1" | "part2" | "shadow" | "part3" | "roleplay") => {
@@ -1411,19 +1469,28 @@ export default function SpeakingPage() {
         const lower = part.toLowerCase();
         const entry = SHADOWING_GLOSSARY[lower];
         if (entry) {
+          const isActive = activeShadowWord?.word.trim().toLowerCase() === lower;
           return (
             <button
               key={`${keyPrefix}-sw-${idx}`}
               type="button"
               onClick={() => {
                 setSpeakingStarted();
-                setActiveShadowWord({
-                  word: lower,
-                  ipa: entry.ipa,
-                  meaning: entry.meaning,
-                });
+                setActiveShadowWord((prev) =>
+                  prev?.word.trim().toLowerCase() === lower
+                    ? null
+                    : {
+                        word: lower,
+                        ipa: entry.ipa,
+                        meaning: entry.meaning,
+                      }
+                );
               }}
-              className="border-b border-dashed border-indigo-400 text-indigo-700 transition hover:bg-indigo-50"
+              className={`touch-manipulation transition ${
+                isActive
+                  ? "rounded bg-indigo-100 px-0.5 border-b-2 border-indigo-600 text-indigo-900 font-medium"
+                  : "border-b border-dashed border-indigo-400 text-indigo-700 hover:bg-indigo-50"
+              }`}
             >
               {part}
             </button>
@@ -1432,7 +1499,7 @@ export default function SpeakingPage() {
         return <React.Fragment key={`${keyPrefix}-st-${idx}`}>{part}</React.Fragment>;
       });
     },
-    [setSpeakingStarted]
+    [activeShadowWord, setSpeakingStarted]
   );
 
   const renderShadowWordCard = () => {
@@ -1440,61 +1507,121 @@ export default function SpeakingPage() {
     const isSaved = savedWords.some(
       (w) => w.word.trim().toLowerCase() === activeShadowWord.word.trim().toLowerCase()
     );
+    const meaningText =
+      isEn && hasChinese(activeShadowWord.meaning)
+        ? stripChineseAnnotations(activeShadowWord.meaning) || "Key vocabulary from shadowing"
+        : activeShadowWord.meaning;
     return (
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <strong className="font-sans text-base font-semibold text-slate-900">
-            {activeShadowWord.word}
-          </strong>
-          <button
-            type="button"
-            onClick={() => speakEnglish(activeShadowWord.word, accent)}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50"
-            title={isEn ? "Pronounce word" : "朗读单词"}
-          >
-            <Volume2 className="h-3.5 w-3.5" />
-          </button>
-          {activeShadowWord.ipa && (
-            <span className="font-mono text-gray-500">{activeShadowWord.ipa}</span>
-          )}
-          <span className="ml-1 text-gray-700">
-            {isEn && hasChinese(activeShadowWord.meaning)
-              ? stripChineseAnnotations(activeShadowWord.meaning) || "Key vocabulary from shadowing"
-              : activeShadowWord.meaning}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={isSaved}
-            onClick={() => {
-              if (isSaved) return;
-              addSavedWord(activeShadowWord);
-            }}
-            className={`inline-flex min-h-[30px] touch-manipulation items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
-              isSaved
-                ? "border border-emerald-500 bg-emerald-50 text-emerald-700"
-                : "bg-gray-900 text-white hover:bg-gray-800"
-            }`}
-          >
-            {isSaved ? (
-              <>
-                <Check className="h-3.5 w-3.5" />
-                <span>{isEn ? "Saved" : "已加入生词本"}</span>
-              </>
-            ) : (
-              <span>{isEn ? "+ Save Word" : "+ 加入生词本"}</span>
+      <>
+        {/* Desktop & Tablet inline definition card (re-click dashed word to close) */}
+        <div className="mb-4 hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs sm:flex">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <strong className="font-sans text-base font-semibold text-slate-900">
+              {activeShadowWord.word}
+            </strong>
+            <button
+              type="button"
+              onClick={() => speakEnglish(activeShadowWord.word, accent, { voice: "female" })}
+              className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50"
+              title={isEn ? "Pronounce word" : "朗读单词"}
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+            </button>
+            {activeShadowWord.ipa && (
+              <span className="font-mono text-gray-500">{activeShadowWord.ipa}</span>
             )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveShadowWord(null)}
-            className="min-h-[30px] touch-manipulation rounded-md border border-gray-200 bg-white px-2.5 py-1 text-gray-600 hover:bg-gray-50"
-          >
-            {isEn ? "Close" : "关闭"}
-          </button>
+            <span className="ml-1 text-gray-700">{meaningText}</span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="text-[11px] text-indigo-500/80">
+              {isEn ? "Tap the dashed word again to close" : "再次点击虚线词可关闭"}
+            </span>
+            <button
+              type="button"
+              disabled={isSaved}
+              onClick={() => {
+                if (isSaved) return;
+                addSavedWord(activeShadowWord);
+              }}
+              className={`inline-flex min-h-[30px] touch-manipulation items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                isSaved
+                  ? "border border-emerald-500 bg-emerald-50 text-emerald-700"
+                  : "bg-gray-900 text-white hover:bg-gray-800"
+              }`}
+            >
+              {isSaved ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{isEn ? "Saved" : "已加入生词本"}</span>
+                </>
+              ) : (
+                <span>{isEn ? "+ Save Word" : "+ 加入生词本"}</span>
+              )}
+            </button>
+          </div>
         </div>
-      </div>
+
+        {/* Mobile floating tooltip card (提示框) */}
+        <div
+          className="fixed inset-0 z-30 bg-slate-900/15 sm:hidden"
+          aria-hidden="true"
+          onClick={() => setActiveShadowWord(null)}
+        />
+        <div
+          role="dialog"
+          aria-label={activeShadowWord.word}
+          className="fixed inset-x-3 bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.25rem))] z-40 rounded-2xl border border-indigo-200 bg-white/95 p-3.5 shadow-xl backdrop-blur sm:hidden"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="font-sans text-base font-bold text-slate-900">
+                  {activeShadowWord.word}
+                </strong>
+                {activeShadowWord.ipa && (
+                  <span className="font-mono text-xs text-gray-500">{activeShadowWord.ipa}</span>
+                )}
+              </div>
+              <p className="mt-1 text-sm leading-relaxed text-gray-700">{meaningText}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => speakEnglish(activeShadowWord.word, accent, { voice: "female" })}
+              className="inline-flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-indigo-600 active:scale-95"
+              title={isEn ? "Pronounce word" : "朗读单词"}
+            >
+              <Volume2 className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={isSaved}
+              onClick={() => {
+                if (isSaved) return;
+                addSavedWord(activeShadowWord);
+              }}
+              className={`inline-flex min-h-[40px] flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition ${
+                isSaved
+                  ? "border border-emerald-500 bg-emerald-50 text-emerald-700"
+                  : "bg-gray-900 text-white active:bg-gray-800"
+              }`}
+            >
+              {isSaved ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{isEn ? "Saved to Vocab" : "已加入生词本"}</span>
+                </>
+              ) : (
+                <span>{isEn ? "+ Save to Vocab" : "+ 加入生词本"}</span>
+              )}
+            </button>
+          </div>
+          <p className="mt-2 text-center text-[11px] text-gray-400">
+            {isEn ? "Tap outside or tap the dashed word again to close" : "点击空白处或再次点击虚线词关闭"}
+          </p>
+        </div>
+      </>
     );
   };
 
@@ -1714,7 +1841,7 @@ export default function SpeakingPage() {
     const nextAiTurn = currentRoleplay.turns[savedTurnIdx + 1];
     if (nextAiTurn && nextAiTurn.speaker === "ai") {
       setTimeout(() => {
-        speak(nextAiTurn.text, shadowRate);
+        speak(nextAiTurn.text, shadowRate, "female", true);
       }, 280);
     }
   };
@@ -3534,6 +3661,31 @@ export default function SpeakingPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      onClick={playFullRoleplayDialogue}
+                      className={`inline-flex min-h-[34px] touch-manipulation items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                        isPlayingFullRoleplay
+                          ? "border-rose-300 bg-rose-50 text-rose-700"
+                          : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                      }`}
+                    >
+                      {isPlayingFullRoleplay ? (
+                        <Square className="h-3.5 w-3.5 fill-current" />
+                      ) : (
+                        <Volume2 className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {isPlayingFullRoleplay
+                          ? isEn
+                            ? "Stop"
+                            : "停止播放"
+                          : isEn
+                          ? "Play Full Dialogue"
+                          : "播放整段示范"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setRpBlindMode((v) => !v)}
                       className={`inline-flex min-h-[34px] touch-manipulation items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                         rpBlindMode
@@ -3597,7 +3749,7 @@ export default function SpeakingPage() {
                               </span>
                               <button
                                 type="button"
-                                onClick={() => speak(turn.text, shadowRate)}
+                                onClick={() => speak(turn.text, shadowRate, "female", true)}
                                 className="inline-flex min-h-[32px] touch-manipulation items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-indigo-400 hover:text-indigo-700"
                               >
                                 <Volume2 className="h-3.5 w-3.5" />
@@ -3722,7 +3874,7 @@ export default function SpeakingPage() {
                             <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => speak(turn.text, shadowRate)}
+                                onClick={() => speak(turn.text, shadowRate, "male", true)}
                                 className="inline-flex min-h-[34px] touch-manipulation items-center gap-1 rounded-lg border border-gray-200 bg-[#f7f7f8] px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-indigo-400 hover:text-indigo-700"
                               >
                                 <Play className="h-3.5 w-3.5" />

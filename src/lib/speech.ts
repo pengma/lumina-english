@@ -392,9 +392,27 @@ async function idbSetAudio(key: string, blob: Blob, provider: string): Promise<v
   }
 }
 
-function putMemoryAudioCache(cacheKey: string, blob: Blob, provider: string): string {
+function providerMatches(actual: string | undefined, expected: string | undefined): boolean {
+  if (!expected) return true;
+  if (!actual) return false;
+  const a = actual.toLowerCase();
+  const e = expected.toLowerCase();
+  return a === e || a.startsWith(e) || e.startsWith(a);
+}
+
+function putMemoryAudioCache(
+  cacheKey: string,
+  blob: Blob,
+  provider: string,
+  overwrite = false
+): string {
   const existing = ttsBlobCache.get(cacheKey);
-  if (existing) return existing;
+  if (existing && !overwrite) return existing;
+  if (existing && overwrite) {
+    URL.revokeObjectURL(existing);
+    ttsBlobCache.delete(cacheKey);
+    ttsProviderCache.delete(cacheKey);
+  }
   if (ttsBlobCache.size > 180) {
     const firstKey = ttsBlobCache.keys().next().value;
     if (firstKey) {
@@ -836,7 +854,12 @@ function splitIntoTtsChunks(text: string, maxLen = 260): string[] {
 function buildTtsUrl(
   clean: string,
   accent: EnglishAccent,
-  options?: { sentenceMode?: boolean; dialogueMode?: boolean; voice?: SpeechVoiceRole }
+  options?: {
+    sentenceMode?: boolean;
+    dialogueMode?: boolean;
+    voice?: SpeechVoiceRole;
+    preferredProvider?: string;
+  }
 ): { url: string; cacheKey: string } {
   const modeTag = options?.dialogueMode ? "dialogue" : options?.sentenceMode ? "sentence" : "auto";
   const voiceTag = options?.voice || "female";
@@ -847,14 +870,22 @@ function buildTtsUrl(
     ? "&mode=sentence"
     : "";
   const voiceParam = options?.voice ? `&voice=${options.voice}` : "";
-  const url = `/api/tts?v=7&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}`;
+  const providerParam = options?.preferredProvider
+    ? `&provider=${encodeURIComponent(options.preferredProvider)}`
+    : "";
+  const url = `/api/tts?v=8&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}${providerParam}`;
   return { url, cacheKey };
 }
 
 export function prefetchEnglish(
   text: string,
   accent: EnglishAccent = "en-US",
-  options?: { sentenceMode?: boolean; dialogueMode?: boolean; voice?: SpeechVoiceRole }
+  options?: {
+    sentenceMode?: boolean;
+    dialogueMode?: boolean;
+    voice?: SpeechVoiceRole;
+    preferredProvider?: string;
+  }
 ) {
   if (typeof window === "undefined") return;
   if (getPreferLocalVoice()) return;
@@ -864,11 +895,16 @@ export function prefetchEnglish(
   if (!firstChunk) return;
 
   const { url, cacheKey } = buildTtsUrl(firstChunk, accent, options);
-  if (ttsBlobCache.has(cacheKey)) return;
+  if (
+    ttsBlobCache.has(cacheKey) &&
+    providerMatches(ttsProviderCache.get(cacheKey), options?.preferredProvider)
+  ) {
+    return;
+  }
 
   void idbGetAudio(cacheKey).then((persisted) => {
-    if (persisted) {
-      putMemoryAudioCache(cacheKey, persisted.blob, persisted.provider);
+    if (persisted && providerMatches(persisted.provider, options?.preferredProvider)) {
+      putMemoryAudioCache(cacheKey, persisted.blob, persisted.provider, Boolean(options?.preferredProvider));
       return;
     }
     fetch(url)
@@ -877,7 +913,7 @@ export function prefetchEnglish(
         const provider = res.headers.get("X-TTS-Provider") || "";
         const blob = await res.blob();
         if (blob.size < 400) return;
-        putMemoryAudioCache(cacheKey, blob, provider);
+        putMemoryAudioCache(cacheKey, blob, provider, Boolean(options?.preferredProvider));
         void idbSetAudio(cacheKey, blob, provider);
       })
       .catch(() => {
@@ -896,6 +932,8 @@ export function speakEnglish(
     sentenceMode?: boolean;
     dialogueMode?: boolean;
     voice?: SpeechVoiceRole;
+    preferredProvider?: string;
+    onProvider?: (provider: string) => void;
   }
 ) {
   if (typeof window === "undefined") return;
@@ -922,6 +960,7 @@ export function speakEnglish(
 
   // 分句走统一神经语音引擎，避免长句突然掉回浏览器自带人声造成音色割裂
   const chunks = splitIntoTtsChunks(clean, 260);
+  let sessionProvider = options?.preferredProvider || "";
 
   const playChunkAt = (chunkIndex: number) => {
     if (gen !== playbackGeneration) return;
@@ -932,9 +971,14 @@ export function speakEnglish(
       return;
     }
 
+    const effectiveProvider = sessionProvider || options?.preferredProvider || "";
+
     // 预取下一句音频，保证连续播放顺滑无停顿
     if (chunkIndex + 1 < chunks.length) {
-      prefetchEnglish(chunks[chunkIndex + 1], accent, options);
+      prefetchEnglish(chunks[chunkIndex + 1], accent, {
+        ...options,
+        preferredProvider: effectiveProvider || undefined,
+      });
     }
 
     const advanceOrFinish = () => {
@@ -947,12 +991,19 @@ export function speakEnglish(
       }
     };
 
-    const { url, cacheKey } = buildTtsUrl(chunkText, accent, options);
+    const { url, cacheKey } = buildTtsUrl(chunkText, accent, {
+      ...options,
+      preferredProvider: effectiveProvider || undefined,
+    });
 
     const playBlobUrl = (blobUrl: string, provider: string, fromCache: boolean) => {
       if (gen !== playbackGeneration) return;
       setSpeechLoading(false);
-      if (provider) setActiveSpeechProvider(provider, fromCache);
+      if (provider) {
+        if (!sessionProvider) sessionProvider = provider;
+        options?.onProvider?.(provider);
+        setActiveSpeechProvider(provider, fromCache);
+      }
       const useShared = isIOSLike();
       const audio = useShared ? getSharedAudio() || new Audio(blobUrl) : new Audio(blobUrl);
       if (useShared) {
@@ -1003,17 +1054,23 @@ export function speakEnglish(
     };
 
     const cached = ttsBlobCache.get(cacheKey);
-    if (cached) {
+    const cachedProvider = ttsProviderCache.get(cacheKey) || "";
+    if (cached && providerMatches(cachedProvider, effectiveProvider || undefined)) {
       ttsBlobCache.delete(cacheKey);
       ttsBlobCache.set(cacheKey, cached);
-      playWithFallbackCheck(cached, ttsProviderCache.get(cacheKey) || "", true);
+      playWithFallbackCheck(cached, cachedProvider, true);
       return;
     }
 
     void idbGetAudio(cacheKey).then((persisted) => {
       if (gen !== playbackGeneration) return;
-      if (persisted) {
-        const blobUrl = putMemoryAudioCache(cacheKey, persisted.blob, persisted.provider);
+      if (persisted && providerMatches(persisted.provider, effectiveProvider || undefined)) {
+        const blobUrl = putMemoryAudioCache(
+          cacheKey,
+          persisted.blob,
+          persisted.provider,
+          Boolean(effectiveProvider)
+        );
         playWithFallbackCheck(blobUrl, persisted.provider, true);
         return;
       }
@@ -1021,7 +1078,7 @@ export function speakEnglish(
       setSpeechLoading(true);
       const controller = new AbortController();
       activeAbort = controller;
-      const timeout = setTimeout(() => controller.abort(), 8000);
+      const timeout = setTimeout(() => controller.abort(), 11000);
 
       fetch(url, {
         signal: controller.signal,
@@ -1045,7 +1102,7 @@ export function speakEnglish(
           }
           const blob = await res.blob();
           if (blob.size < 400) throw new Error("TTS empty audio");
-          const blobUrl = putMemoryAudioCache(cacheKey, blob, provider);
+          const blobUrl = putMemoryAudioCache(cacheKey, blob, provider, Boolean(effectiveProvider));
           void idbSetAudio(cacheKey, blob, provider);
           playBlobUrl(blobUrl, provider, false);
         })
