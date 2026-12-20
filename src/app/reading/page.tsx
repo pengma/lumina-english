@@ -145,6 +145,31 @@ export default function ReadingPage() {
 
   const [showGrammar, setShowGrammar] = useState(false);
   const [activeWord, setActiveWord] = useState<SavedWord | null>(null);
+  const [wordPopoverPos, setWordPopoverPos] = useState<{
+    left: number;
+    top: number;
+    placement: "above" | "below";
+  } | null>(null);
+
+  useEffect(() => {
+    if (!activeWord) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest("[data-word-popup='true']") || target?.closest("[data-dashed-word='true']")) {
+        return;
+      }
+      setActiveWord(null);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setActiveWord(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [activeWord]);
   const [answers, setAnswers] = useState<Record<string | number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const [highlightedEv, setHighlightedEv] = useState<string | null>(null);
@@ -791,13 +816,25 @@ export default function ReadingPage() {
             <button
               key={`${keyPrefix}-w-${idx}`}
               type="button"
-              onClick={() => {
+              data-dashed-word="true"
+              onClick={(e) => {
                 setReadingStarted();
-                setActiveWord((prev) =>
-                  prev?.word.trim().toLowerCase() === lower
-                    ? null
-                    : { word: lower, ipa: entry.ipa, meaning: entry.meaning }
+                const isSame = activeWord?.word.trim().toLowerCase() === lower;
+                if (isSame) {
+                  setActiveWord(null);
+                  return;
+                }
+                const rect = e.currentTarget.getBoundingClientRect();
+                const cardW = Math.min(360, window.innerWidth - 24);
+                const left = Math.max(
+                  12,
+                  Math.min(rect.left + rect.width / 2 - cardW / 2, window.innerWidth - cardW - 12)
                 );
+                const spaceBelow = window.innerHeight - rect.bottom;
+                const placement: "above" | "below" = spaceBelow >= 175 ? "below" : "above";
+                const top = placement === "below" ? rect.bottom + 10 : Math.max(12, rect.top - 10);
+                setWordPopoverPos({ left, top, placement });
+                setActiveWord({ word: lower, ipa: entry.ipa, meaning: entry.meaning });
               }}
               className={`border-b border-dashed transition-colors ${
                 isSelected
@@ -1256,24 +1293,43 @@ export default function ReadingPage() {
               : activeWord.meaning;
           return (
             <>
-              {/* Desktop / Tablet inline definition card (no Close button; re-click word to toggle) */}
-              <div className="mb-5 hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-xs sm:flex">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <strong className="font-sans text-base font-semibold text-slate-900">{activeWord.word}</strong>
-                  <button
-                    type="button"
-                    onClick={() => speakEnglish(activeWord.word, readAccent, { voice: "female" })}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50"
-                    title={isEn ? "Pronounce word" : "朗读单词"}
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                  </button>
-                  {activeWord.ipa && <span className="font-mono text-gray-500">{activeWord.ipa}</span>}
-                  <span className="ml-1 text-gray-700">{meaningText}</span>
+              {/* Desktop & iPad floating popover anchored right beside the clicked word */}
+              <div
+                role="dialog"
+                aria-label={activeWord.word}
+                data-word-popup="true"
+                style={
+                  wordPopoverPos
+                    ? {
+                        left: `${wordPopoverPos.left}px`,
+                        top: `${wordPopoverPos.top}px`,
+                        transform:
+                          wordPopoverPos.placement === "above" ? "translateY(-100%)" : undefined,
+                      }
+                    : undefined
+                }
+                className="fixed z-40 hidden w-[min(360px,calc(100vw-24px))] rounded-2xl border border-indigo-200 bg-white/95 p-4 shadow-xl ring-1 ring-indigo-100 backdrop-blur sm:block"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="font-sans text-lg font-bold text-slate-900">{activeWord.word}</strong>
+                      <button
+                        type="button"
+                        onClick={() => speakEnglish(activeWord.word, readAccent, { voice: "female" })}
+                        className="inline-flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-indigo-600 transition hover:bg-indigo-100"
+                        title={isEn ? "Pronounce word" : "朗读单词"}
+                      >
+                        <Volume2 className="h-4 w-4" />
+                      </button>
+                      {activeWord.ipa && <span className="font-mono text-xs text-gray-500">{activeWord.ipa}</span>}
+                    </div>
+                    <p className="mt-1.5 text-sm leading-relaxed text-slate-700">{meaningText}</p>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2.5">
-                  <span className="text-[11px] text-indigo-400">
-                    {isEn ? "Click word again to close" : "再次点击虚线词关闭"}
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-100 pt-2.5">
+                  <span className="text-[11px] text-gray-400">
+                    {isEn ? "Click word again or outside to close" : "再次点击虚线词或空白处关闭"}
                   </span>
                   <button
                     type="button"
@@ -1282,7 +1338,7 @@ export default function ReadingPage() {
                       if (isActiveWordSaved) return;
                       addSavedWord(activeWord);
                     }}
-                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                    className={`inline-flex min-h-[34px] shrink-0 touch-manipulation items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                       isActiveWordSaved
                         ? "border border-emerald-500 bg-emerald-50 text-emerald-700"
                         : "bg-gray-900 text-white hover:bg-gray-800"
@@ -1309,6 +1365,7 @@ export default function ReadingPage() {
               <div
                 role="dialog"
                 aria-label={activeWord.word}
+                data-word-popup="true"
                 className="fixed inset-x-3 bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.25rem))] z-40 rounded-2xl border border-indigo-200 bg-white/95 p-4 shadow-xl ring-1 ring-indigo-100 backdrop-blur sm:hidden"
               >
                 <div className="flex items-start justify-between gap-3">

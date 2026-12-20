@@ -282,12 +282,72 @@ export function subscribePreferLocalVoice(listener: (enabled: boolean) => void):
 }
 
 // IndexedDB 持久化音频缓存：听过或预取过的音频刷新页面不丢失，二次播放 0 流量秒开
-const IDB_NAME = "lumina_tts_cache_v3";
+const IDB_NAME = "lumina_tts_cache_v5";
 const IDB_STORE = "audio";
 const IDB_MAX_ENTRIES = 320;
 const IDB_TTL_STUDIO_MS = 30 * 24 * 60 * 60 * 1000;
 const IDB_TTL_FALLBACK_MS = 6 * 60 * 60 * 1000;
+const VOICE_SIG_STORAGE_KEY = "lumina_tts_voice_sig";
 let idbOpenPromise: Promise<IDBDatabase | null> | null = null;
+let activeVoiceSig = "";
+let voiceSigSyncPromise: Promise<string> | null = null;
+
+async function clearAllTtsCaches(): Promise<void> {
+  ttsBlobCache.forEach((url) => URL.revokeObjectURL(url));
+  ttsBlobCache.clear();
+  ttsProviderCache.clear();
+  const db = await openTtsDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      const req = tx.objectStore(IDB_STORE).clear();
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+function ensureVoiceSigSynced(): Promise<string> {
+  if (typeof window === "undefined") return Promise.resolve("");
+  if (voiceSigSyncPromise) return voiceSigSyncPromise;
+  voiceSigSyncPromise = (async () => {
+    try {
+      const stored = window.localStorage.getItem(VOICE_SIG_STORAGE_KEY) || "";
+      if (stored && !activeVoiceSig) activeVoiceSig = stored;
+      const res = await fetch("/api/tts?meta=1", { cache: "no-store" });
+      if (!res.ok) return activeVoiceSig;
+      const data = (await res.json()) as { sig?: string };
+      const nextSig = (data?.sig || "").trim();
+      if (nextSig) {
+        if (stored && stored !== nextSig) {
+          await clearAllTtsCaches();
+        }
+        activeVoiceSig = nextSig;
+        try {
+          window.localStorage.setItem(VOICE_SIG_STORAGE_KEY, nextSig);
+        } catch {
+          // ignore storage errors
+        }
+      }
+      return activeVoiceSig;
+    } catch {
+      return activeVoiceSig;
+    }
+  })();
+  return voiceSigSyncPromise;
+}
+
+if (typeof window !== "undefined") {
+  try {
+    activeVoiceSig = window.localStorage.getItem(VOICE_SIG_STORAGE_KEY) || "";
+  } catch {
+    // ignore
+  }
+  void ensureVoiceSigSynced();
+}
 
 interface PersistedAudioRecord {
   key: string;
@@ -873,8 +933,44 @@ function buildTtsUrl(
   const providerParam = options?.preferredProvider
     ? `&provider=${encodeURIComponent(options.preferredProvider)}`
     : "";
-  const url = `/api/tts?v=9&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}${providerParam}`;
+  const sigParam = activeVoiceSig ? `&sig=${encodeURIComponent(activeVoiceSig)}` : "";
+  const url = `/api/tts?v=10&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}${providerParam}${sigParam}`;
   return { url, cacheKey };
+}
+
+const ttsInFlight = new Map<string, Promise<{ blobUrl: string; provider: string } | null>>();
+
+function fetchTtsAudioDeduplicated(
+  url: string,
+  cacheKey: string,
+  overwriteCache: boolean,
+  signal?: AbortSignal
+): Promise<{ blobUrl: string; provider: string } | null> {
+  const existing = ttsInFlight.get(cacheKey);
+  if (existing && !overwriteCache) return existing;
+
+  let reqPromise: Promise<{ blobUrl: string; provider: string } | null> | null = null;
+  reqPromise = (async () => {
+    try {
+      const res = await fetch(url, signal ? { signal } : undefined);
+      if (!res.ok) return null;
+      const provider = res.headers.get("X-TTS-Provider") || "";
+      const blob = await res.blob();
+      if (blob.size < 400) return null;
+      const blobUrl = putMemoryAudioCache(cacheKey, blob, provider, overwriteCache);
+      void idbSetAudio(cacheKey, blob, provider);
+      return { blobUrl, provider };
+    } catch {
+      return null;
+    } finally {
+      if (ttsInFlight.get(cacheKey) === reqPromise) {
+        ttsInFlight.delete(cacheKey);
+      }
+    }
+  })();
+
+  ttsInFlight.set(cacheKey, reqPromise);
+  return reqPromise;
 }
 
 export function prefetchEnglish(
@@ -896,8 +992,9 @@ export function prefetchEnglish(
 
   const { url, cacheKey } = buildTtsUrl(firstChunk, accent, options);
   if (
-    ttsBlobCache.has(cacheKey) &&
-    providerMatches(ttsProviderCache.get(cacheKey), options?.preferredProvider)
+    (ttsBlobCache.has(cacheKey) &&
+      providerMatches(ttsProviderCache.get(cacheKey), options?.preferredProvider)) ||
+    ttsInFlight.has(cacheKey)
   ) {
     return;
   }
@@ -907,18 +1004,7 @@ export function prefetchEnglish(
       putMemoryAudioCache(cacheKey, persisted.blob, persisted.provider, Boolean(options?.preferredProvider));
       return;
     }
-    fetch(url)
-      .then(async (res) => {
-        if (!res.ok) return;
-        const provider = res.headers.get("X-TTS-Provider") || "";
-        const blob = await res.blob();
-        if (blob.size < 400) return;
-        putMemoryAudioCache(cacheKey, blob, provider, Boolean(options?.preferredProvider));
-        void idbSetAudio(cacheKey, blob, provider);
-      })
-      .catch(() => {
-        // ignore prefetch errors
-      });
+    void fetchTtsAudioDeduplicated(url, cacheKey, Boolean(options?.preferredProvider));
   });
 }
 
@@ -1078,32 +1164,34 @@ export function speakEnglish(
       setSpeechLoading(true);
       const controller = new AbortController();
       activeAbort = controller;
-      const timeout = setTimeout(() => controller.abort(), 11000);
+      const timeout = setTimeout(() => controller.abort(), 16000);
 
-      fetch(url, {
-        signal: controller.signal,
-      })
-        .then(async (res) => {
+      const inflight = ttsInFlight.get(cacheKey);
+      const reqPromise = inflight
+        ? inflight
+        : fetchTtsAudioDeduplicated(url, cacheKey, Boolean(effectiveProvider), controller.signal);
+
+      reqPromise
+        .then((res) => {
           clearTimeout(timeout);
           if (activeAbort === controller) activeAbort = null;
-          if (!res.ok) throw new Error("TTS HTTP error");
-          const provider = res.headers.get("X-TTS-Provider") || "";
+          if (gen !== playbackGeneration) return;
+          if (!res) {
+            setSpeechLoading(false);
+            speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
+            return;
+          }
+          const { blobUrl, provider } = res;
           // 对话模式下，若服务端回落到低码率词典单音色且设备具备高质量男女对话语音，则优先启用高质量本地双角色人声
           if (
             options?.dialogueMode &&
             provider.startsWith("fallback-") &&
             hasHighQualityBrowserDialogueVoice(accent, options.voice)
           ) {
-            if (gen === playbackGeneration) {
-              setSpeechLoading(false);
-              speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
-            }
+            setSpeechLoading(false);
+            speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });
             return;
           }
-          const blob = await res.blob();
-          if (blob.size < 400) throw new Error("TTS empty audio");
-          const blobUrl = putMemoryAudioCache(cacheKey, blob, provider, Boolean(effectiveProvider));
-          void idbSetAudio(cacheKey, blob, provider);
           playBlobUrl(blobUrl, provider, false);
         })
         .catch(() => {

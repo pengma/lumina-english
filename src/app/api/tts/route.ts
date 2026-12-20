@@ -13,11 +13,29 @@ type VoiceRole = "female" | "male";
 // 服务端内存 LRU 音频缓存：相同文本与音色秒级返回，确保声音 100% 统一且零延迟
 const MAX_AUDIO_CACHE = 240;
 const audioCache = new Map<string, { buf: ArrayBuffer; provider: string }>();
+const inFlightAudio = new Map<string, Promise<{ buf: ArrayBuffer; provider: string } | null>>();
 
-// 豆包语音自动熔断：试用字数用完/鉴权受限时立刻静默冷却 30 分钟，无缝切到下一引擎；偶发波动连续失败 3 次冷却 5 分钟
+// 豆包语音串行队列：防止预取+朗读并发触发 QPS/并发限流（429），保证整篇文章稳定由同一豆包音色合成
+let volcQueue: Promise<unknown> = Promise.resolve();
+function enqueueVolcengine<T>(task: () => Promise<T>): Promise<T> {
+  const run = volcQueue.then(async () => {
+    try {
+      return await task();
+    } finally {
+      await new Promise((r) => setTimeout(r, 60));
+    }
+  });
+  volcQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+// 豆包语音自动熔断：仅在真正的余额耗尽/鉴权失败时静默冷却 30 分钟；429 并发限流走退避重试不触发长熔断
 const VOLC_QUOTA_COOLDOWN_MS = 30 * 60 * 1000;
-const VOLC_TRANSIENT_FAILURE_THRESHOLD = 3;
-const VOLC_TRANSIENT_COOLDOWN_MS = 5 * 60 * 1000;
+const VOLC_TRANSIENT_FAILURE_THRESHOLD = 6;
+const VOLC_TRANSIENT_COOLDOWN_MS = 2 * 60 * 1000;
 let volcConsecutiveFailures = 0;
 let volcCircuitOpenUntil = 0;
 
@@ -38,11 +56,17 @@ function recordVolcFailure(quotaOrAuthExhausted: boolean) {
   }
 }
 
+function isVolcRateLimitError(status: number, bodyText: string): boolean {
+  if (status === 429) return true;
+  return /rate\s*limit|too\s*many\s*requests|qps|concurren|throttl|busy/i.test(bodyText);
+}
+
 function isVolcQuotaOrAuthError(status: number, bodyText: string): boolean {
-  if (status === 401 || status === 402 || status === 403 || status === 429) {
+  if (isVolcRateLimitError(status, bodyText)) return false;
+  if (status === 401 || status === 402 || status === 403) {
     return true;
   }
-  return /quota|insufficient|limit|exhausted|balance|overdue|arrears|trial|unauthorized|forbidden|credit/i.test(
+  return /quota\s*exceeded|insufficient|exhausted|balance|overdue|arrears|unauthorized|forbidden|credit\s*not\s*enough/i.test(
     bodyText
   );
 }
@@ -413,12 +437,16 @@ async function fetchVolcengineTTS(
       if (!maleVoice) return null;
       voiceId = maleVoice;
     } else {
+      const ukFemale =
+        process.env.VOLCENGINE_TTS_VOICE_UK_FEMALE?.trim() ||
+        process.env.VOLCENGINE_TTS_VOICE_UK?.trim();
+      const usFemale =
+        process.env.VOLCENGINE_TTS_VOICE_US_FEMALE?.trim() ||
+        process.env.VOLCENGINE_TTS_VOICE_US?.trim();
       voiceId =
         accent === "en-GB"
-          ? process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
-            process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
-            defaultV3Voice
-          : process.env.VOLCENGINE_TTS_VOICE_US?.trim() || defaultV3Voice;
+          ? ukFemale || usFemale || defaultV3Voice
+          : usFemale || ukFemale || defaultV3Voice;
     }
 
     const baseUrl = (
@@ -435,55 +463,85 @@ async function fetchVolcengineTTS(
       headers["X-Api-Access-Key"] = accessToken;
     }
 
-    try {
-      const res = await fetch(
-        `${baseUrl}/api/v3/text-to-speech/${encodeURIComponent(voiceId)}/streaming`,
-        {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            text,
-            model_id: modelId || "doubao-seed-tts-3.0",
-            enable_subtitle: false,
-          }),
-          signal: AbortSignal.timeout(9000),
-        }
-      );
+    const retryDelaysMs = [550, 1200];
+    for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+      if (attempt > 0) {
+        await new Promise((r) => setTimeout(r, retryDelaysMs[attempt - 1]));
+      }
+      const outcome = await enqueueVolcengine(async () => {
+        try {
+          const res = await fetch(
+            `${baseUrl}/api/v3/text-to-speech/${encodeURIComponent(voiceId)}/streaming`,
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                text,
+                model_id: modelId || "doubao-seed-tts-3.0",
+                enable_subtitle: false,
+              }),
+              signal: AbortSignal.timeout(9000),
+            }
+          );
 
-      const rawText = await res.text();
-      if (!res.ok) {
-        recordVolcFailure(isVolcQuotaOrAuthError(res.status, rawText));
+          const rawText = await res.text();
+          if (!res.ok) {
+            if (isVolcQuotaOrAuthError(res.status, rawText)) {
+              recordVolcFailure(true);
+              return { done: true as const, value: null };
+            }
+            const retryable = isVolcRateLimitError(res.status, rawText) || res.status >= 500;
+            return { done: !retryable as boolean, value: null, rateLimited: isVolcRateLimitError(res.status, rawText) };
+          }
+          const merged = parseVolcengineV3AudioChunks(rawText);
+          if (!merged) {
+            if (isVolcQuotaOrAuthError(200, rawText)) {
+              recordVolcFailure(true);
+              return { done: true as const, value: null };
+            }
+            return { done: false, value: null, rateLimited: isVolcRateLimitError(200, rawText) };
+          }
+          recordVolcSuccess();
+          return {
+            done: true as const,
+            value: { buf: new Uint8Array(merged).buffer, provider: "volcengine-v3" },
+          };
+        } catch {
+          return { done: false, value: null, rateLimited: false };
+        }
+      });
+
+      if (outcome.value) return outcome.value;
+      if (outcome.done || attempt === retryDelaysMs.length) {
+        if (!outcome.rateLimited) {
+          recordVolcFailure(false);
+        }
         return null;
       }
-      const merged = parseVolcengineV3AudioChunks(rawText);
-      if (!merged) {
-        recordVolcFailure(isVolcQuotaOrAuthError(200, rawText));
-        return null;
-      }
-      recordVolcSuccess();
-      return { buf: new Uint8Array(merged).buffer, provider: "volcengine-v3" };
-    } catch {
-      recordVolcFailure(false);
-      return null;
     }
+    return null;
   }
 
   // 2) 豆包语音合成模型 2.0（seed-tts-2.0，V3 单向流式接口）
   if (resourceId) {
+    const ukFemaleV2 =
+      process.env.VOLCENGINE_TTS_VOICE_UK_FEMALE?.trim() ||
+      process.env.VOLCENGINE_TTS_VOICE_UK?.trim();
+    const usFemaleV2 =
+      process.env.VOLCENGINE_TTS_VOICE_US_FEMALE?.trim() ||
+      process.env.VOLCENGINE_TTS_VOICE_US?.trim();
     const speaker =
       accent === "en-GB"
         ? voice === "male"
           ? process.env.VOLCENGINE_TTS_VOICE_UK_MALE?.trim() ||
             process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim() ||
             "en_male_adam_mars_bigtts"
-          : process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
-            process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
-            "en_female_dacey_conversation_wvae_bigtts"
+          : ukFemaleV2 || usFemaleV2 || "en_female_dacey_conversation_wvae_bigtts"
         : voice === "male"
         ? process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim() ||
+          process.env.VOLCENGINE_TTS_VOICE_UK_MALE?.trim() ||
           "en_male_adam_mars_bigtts"
-        : process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
-          "en_female_dacey_conversation_wvae_bigtts";
+        : usFemaleV2 || ukFemaleV2 || "en_female_dacey_conversation_wvae_bigtts";
 
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -541,10 +599,14 @@ async function fetchVolcengineTTS(
     accent === "en-GB"
       ? voice === "male"
         ? process.env.VOLCENGINE_TTS_VOICE_UK_MALE?.trim() || "BV504_streaming"
-        : process.env.VOLCENGINE_TTS_VOICE_UK?.trim() || "BV504_streaming"
+        : process.env.VOLCENGINE_TTS_VOICE_UK_FEMALE?.trim() ||
+          process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
+          "BV504_streaming"
       : voice === "male"
       ? process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim() || "BV503_streaming"
-      : process.env.VOLCENGINE_TTS_VOICE_US?.trim() || "BV503_streaming";
+      : process.env.VOLCENGINE_TTS_VOICE_US_FEMALE?.trim() ||
+        process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
+        "BV503_streaming";
 
   try {
     const res = await fetch("https://openspeech.bytedance.com/api/v1/tts", {
@@ -727,14 +789,37 @@ function audioResponse(buf: ArrayBuffer, provider: string) {
   });
 }
 
+function getVoiceConfigSignature(): string {
+  const parts = [
+    process.env.TTS_PROVIDER?.trim() || "",
+    process.env.VOLCENGINE_TTS_MODEL_ID?.trim() || "",
+    process.env.VOLCENGINE_TTS_VOICE_US_FEMALE?.trim() ||
+      process.env.VOLCENGINE_TTS_VOICE_US?.trim() ||
+      "",
+    process.env.VOLCENGINE_TTS_VOICE_UK_FEMALE?.trim() ||
+      process.env.VOLCENGINE_TTS_VOICE_UK?.trim() ||
+      "",
+    process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim() || "",
+    process.env.VOLCENGINE_TTS_VOICE_UK_MALE?.trim() || "",
+  ];
+  return sha256Hex(parts.join("|")).slice(0, 10);
+}
+
 export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  if (searchParams.get("meta") === "1") {
+    return NextResponse.json(
+      { sig: getVoiceConfigSignature() },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const ip = getClientIp(req);
   const rl = checkRateLimit(`tts:${ip}`, 180, 5 * 60 * 1000);
   if (!rl.allowed) {
     return NextResponse.json({ error: "Too many TTS requests" }, { status: 429 });
   }
 
-  const { searchParams } = new URL(req.url);
   const rawText = (searchParams.get("text") || "").trim();
   const accent = searchParams.get("accent") === "en-GB" ? "en-GB" : "en-US";
   const mode = searchParams.get("mode") || "";
@@ -757,6 +842,20 @@ export async function GET(req: Request) {
       pinnedProvider.startsWith(cached.provider.toLowerCase()))
   ) {
     return audioResponse(cached.buf, cached.provider);
+  }
+
+  const inflightHit = inFlightAudio.get(cacheKey);
+  if (inflightHit) {
+    const shared = await inflightHit;
+    if (
+      shared &&
+      (!pinnedProvider ||
+        shared.provider.toLowerCase() === pinnedProvider ||
+        shared.provider.toLowerCase().startsWith(pinnedProvider) ||
+        pinnedProvider.startsWith(shared.provider.toLowerCase()))
+    ) {
+      return audioResponse(shared.buf, shared.provider);
+    }
   }
 
   const preferred = (process.env.TTS_PROVIDER || "").trim().toLowerCase();
@@ -853,27 +952,41 @@ export async function GET(req: Request) {
     }
   }
 
-  for (let i = 0; i < tryChain.length; i++) {
-    const provider = tryChain[i];
-    let result = await provider.run();
-    if (!result && i === 0 && hasPinnedTryChainItem) {
-      await new Promise((r) => setTimeout(r, 250));
-      result = await provider.run();
+  const synthTask = (async (): Promise<{ buf: ArrayBuffer; provider: string } | null> => {
+    for (let i = 0; i < tryChain.length; i++) {
+      const provider = tryChain[i];
+      let result = await provider.run();
+      if (!result && i === 0 && hasPinnedTryChainItem) {
+        await new Promise((r) => setTimeout(r, 250));
+        result = await provider.run();
+      }
+      if (result) {
+        setCachedAudio(cacheKey, result.buf, result.provider);
+        return result;
+      }
     }
-    if (result) {
-      setCachedAudio(cacheKey, result.buf, result.provider);
-      return audioResponse(result.buf, result.provider);
+
+    // 最终兜底：有道词典音色 -> 百度词典音色（确保所有网络环境下都能听到声音）
+    for (const src of fallbackChain) {
+      const buf = await fetchAudioBuffer(src.url, src.headers);
+      if (buf) {
+        setCachedAudio(cacheKey, buf, src.name);
+        return { buf, provider: src.name };
+      }
+    }
+    return null;
+  })();
+
+  inFlightAudio.set(cacheKey, synthTask);
+  try {
+    const finalResult = await synthTask;
+    if (finalResult) {
+      return audioResponse(finalResult.buf, finalResult.provider);
+    }
+    return NextResponse.json({ error: "TTS upstream unavailable" }, { status: 502 });
+  } finally {
+    if (inFlightAudio.get(cacheKey) === synthTask) {
+      inFlightAudio.delete(cacheKey);
     }
   }
-
-  // 最终兜底：有道词典音色 -> 百度词典音色（确保所有网络环境下都能听到声音）
-  for (const src of fallbackChain) {
-    const buf = await fetchAudioBuffer(src.url, src.headers);
-    if (buf) {
-      setCachedAudio(cacheKey, buf, src.name);
-      return audioResponse(buf, src.name);
-    }
-  }
-
-  return NextResponse.json({ error: "TTS upstream unavailable" }, { status: 502 });
 }
