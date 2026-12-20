@@ -535,7 +535,7 @@ export default function ReadingPage() {
       setActiveParaId(item.paraId);
       setReadStep({ current: idx + 1, total: chunks.length });
       speakEnglish(item.text, readAccent, {
-        rate: 0.98,
+        rate: 1.0,
         sentenceMode: true,
         voice: "female",
         preferredProvider: lockedProviderRef.current,

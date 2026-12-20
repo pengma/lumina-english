@@ -381,7 +381,7 @@ export default function SpeakingPage() {
   }, [handoff, track, shadowGradeFilter, activeMaxGrade, isEn]);
 
   const [shadowIdx, setShadowIdx] = useState(0);
-  const [shadowRate, setShadowRate] = useState(0.92);
+  const [shadowRate, setShadowRate] = useState(1.0);
   const [shadowSpoken, setShadowSpoken] = useState("");
   const [dailyReviewRecords, setDailyReviewRecords] = useState<DailyReviewRecord[]>([]);
 
@@ -693,7 +693,7 @@ export default function SpeakingPage() {
   }, [stopReplySpeech, stopRecording]);
 
   const speak = useCallback(
-    (text: string, customRate = 0.96, voice: SpeechVoiceRole = "female", dialogueMode = false) => {
+    (text: string, customRate = 1.0, voice: SpeechVoiceRole = "female", dialogueMode = false) => {
       stopReplySpeech();
       const trimmed = text.trim();
       if (!trimmed) return;
@@ -3706,14 +3706,14 @@ export default function SpeakingPage() {
                     </button>
 
                     <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
-                      {[0.8, 0.92, 1.05].map((r) => (
+                      {[0.8, 1.0, 1.1].map((r) => (
                         <button
                           key={r}
                           type="button"
                           onClick={() => setShadowRate(r)}
                           className={`px-2.5 py-1 font-mono ${shadowRate === r ? "bg-white font-semibold text-gray-900" : "text-gray-500"}`}
                         >
-                          {r === 0.8 ? "0.8x" : r === 0.92 ? "1.0x" : "1.1x"}
+                          {r.toFixed(1)}x
                         </button>
                       ))}
                     </div>
@@ -4228,13 +4228,13 @@ export default function SpeakingPage() {
 
               <div className="flex items-center gap-2">
                 <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
-                  {[0.8, 0.92, 1.05].map((r) => (
+                  {[0.8, 1.0, 1.1].map((r) => (
                     <button
                       key={r}
                       onClick={() => setShadowRate(r)}
                       className={`px-2.5 py-1 font-mono ${shadowRate === r ? "bg-white font-semibold text-gray-900" : "text-gray-500"}`}
                     >
-                      {r === 0.8 ? "0.8x" : r === 0.92 ? "1.0x" : "1.1x"}
+                      {r.toFixed(1)}x
                     </button>
                   ))}
                 </div>

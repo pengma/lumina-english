@@ -403,12 +403,13 @@ async function fetchVolcengineTTS(
     const defaultV3Voice = "multi_female_tuanzi_v3_uranus_bigtts";
     let voiceId = "";
     if (voice === "male") {
-      // 若未专门配置豆包 3.0 男声音色，则跳过豆包（不触发熔断），交由后续支持真实男声的引擎（Edge/腾讯）合成，确保男女角色声音明显区分
+      // 优先使用配置的豆包 3.0 男声音色（原生音色直出，不改语速/音调）；若未配置则交由后续支持男声的引擎处理
       const maleVoice =
         accent === "en-GB"
           ? process.env.VOLCENGINE_TTS_VOICE_UK_MALE?.trim() ||
             process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim()
-          : process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim();
+          : process.env.VOLCENGINE_TTS_VOICE_US_MALE?.trim() ||
+            process.env.VOLCENGINE_TTS_VOICE_UK_MALE?.trim();
       if (!maleVoice) return null;
       voiceId = maleVoice;
     } else {

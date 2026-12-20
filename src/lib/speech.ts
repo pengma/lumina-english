@@ -282,7 +282,7 @@ export function subscribePreferLocalVoice(listener: (enabled: boolean) => void):
 }
 
 // IndexedDB 持久化音频缓存：听过或预取过的音频刷新页面不丢失，二次播放 0 流量秒开
-const IDB_NAME = "lumina_tts_cache_v2";
+const IDB_NAME = "lumina_tts_cache_v3";
 const IDB_STORE = "audio";
 const IDB_MAX_ENTRIES = 320;
 const IDB_TTL_STUDIO_MS = 30 * 24 * 60 * 60 * 1000;
@@ -680,8 +680,8 @@ function speakWithBrowserTTS(
     } else {
       utter.lang = accent;
     }
-    utter.rate = options?.rate ?? (isSingleWord ? 0.92 : 0.98);
-    utter.pitch = options?.voice === "male" ? 0.96 : 1.02;
+    utter.rate = options?.rate ?? 1.0;
+    utter.pitch = 1.0;
     utter.volume = 1.0;
 
     let settled = false;
@@ -873,7 +873,7 @@ function buildTtsUrl(
   const providerParam = options?.preferredProvider
     ? `&provider=${encodeURIComponent(options.preferredProvider)}`
     : "";
-  const url = `/api/tts?v=8&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}${providerParam}`;
+  const url = `/api/tts?v=9&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}${providerParam}`;
   return { url, cacheKey };
 }
 
