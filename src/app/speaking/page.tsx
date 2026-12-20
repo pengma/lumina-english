@@ -134,28 +134,12 @@ function writeDailySpeakingParts(
   }
 }
 
-const JUNIOR_GRADE_OPTIONS: { id: JuniorFilter; labelZh: string; labelEn: string }[] = [
-  { id: "all", labelZh: "全部初中", labelEn: "All Junior" },
-  { id: "g7", labelZh: "七年级", labelEn: "Grade 7" },
-  { id: "g8", labelZh: "八年级", labelEn: "Grade 8" },
-  { id: "g9", labelZh: "九年级", labelEn: "Grade 9" },
-];
-
-const HIGH_GRADE_OPTIONS: { id: HighFilter; labelZh: string; labelEn: string }[] = [
-  { id: "all", labelZh: "全部高中", labelEn: "All High" },
-  { id: "g10", labelZh: "高一", labelEn: "Grade 10" },
-  { id: "g11", labelZh: "高二", labelEn: "Grade 11" },
-  { id: "g12", labelZh: "高三", labelEn: "Grade 12" },
-];
-
 export default function SpeakingPage() {
   const {
     user,
     stage,
     uiLang,
     activeGradeLevel,
-    speakingJuniorGrade,
-    setSpeakingJuniorGrade,
     savedWords,
     addSavedWord,
     setSpeakingDone,
@@ -305,8 +289,11 @@ export default function SpeakingPage() {
   const [activeModel, setActiveModel] = useState<string | null>(null);
 
   // --- Tab 2: Part 2 & 3 Cue Cards ---
-  const cueGradeFilter: JuniorFilter = speakingJuniorGrade;
-  const setCueGradeFilter = setSpeakingJuniorGrade;
+  const activeJuniorGradeFilter: JuniorFilter =
+    stage === "zhongkao" && (activeGradeLevel === 7 || activeGradeLevel === 8 || activeGradeLevel === 9)
+      ? (`g${activeGradeLevel}` as JuniorFilter)
+      : "all";
+  const cueGradeFilter: JuniorFilter = activeJuniorGradeFilter;
   const trackCueCards = useMemo(() => {
     const byTrack = SPEAKING_CUE_CARDS.filter((c) => {
       if (c.track !== track) return false;
@@ -348,8 +335,7 @@ export default function SpeakingPage() {
   const [part3Error, setPart3Error] = useState<string | null>(null);
 
   // --- Tab 3: Shadowing ---
-  const shadowGradeFilter: JuniorFilter = speakingJuniorGrade;
-  const setShadowGradeFilter = setSpeakingJuniorGrade;
+  const shadowGradeFilter: JuniorFilter = activeJuniorGradeFilter;
   const [handoff, setHandoff] = useState<ShadowingHandoffPayload | null>(null);
   const shadowingList: ShadowingSentence[] = useMemo(() => {
     if (handoff && handoff.lines.length > 0) {
@@ -406,19 +392,6 @@ export default function SpeakingPage() {
   } | null>(null);
 
   // --- Junior & High School Multi-Turn Roleplay Dialogue Practice ---
-  const [highGradeFilter, setHighGradeFilter] = useState<HighFilter>(() => {
-    if (activeGradeLevel === 10) return "g10";
-    if (activeGradeLevel === 11) return "g11";
-    if (activeGradeLevel === 12) return "g12";
-    return "all";
-  });
-  useEffect(() => {
-    if (stage !== "gaokao") return;
-    if (activeGradeLevel === 10) setHighGradeFilter("g10");
-    else if (activeGradeLevel === 11) setHighGradeFilter("g11");
-    else if (activeGradeLevel === 12) setHighGradeFilter("g12");
-    else setHighGradeFilter("all");
-  }, [stage, activeGradeLevel]);
 
   const [rpCategoryFilter, setRpCategoryFilter] = useState<"all" | DialogueCategory>("all");
   const [rpDialogueIdx, setRpDialogueIdx] = useState(0);
@@ -444,21 +417,54 @@ export default function SpeakingPage() {
     }>;
   } | null>(null);
 
+  const hasTopGradeSelected =
+    (stage === "zhongkao" && (activeGradeLevel === 7 || activeGradeLevel === 8 || activeGradeLevel === 9)) ||
+    (stage === "gaokao" && (activeGradeLevel === 10 || activeGradeLevel === 11 || activeGradeLevel === 12));
+
   const baseRoleplayPool =
     isHighStage || stage === "ielts" ? HIGH_ROLEPLAY_DIALOGUES : JUNIOR_ROLEPLAY_DIALOGUES;
-  const activeRpGradeFilter =
-    stage === "ielts" ? "all" : isHighStage ? highGradeFilter : shadowGradeFilter;
+  const activeRpGradeFilter: JuniorFilter | HighFilter =
+    stage === "ielts" || !hasTopGradeSelected
+      ? "all"
+      : (`g${activeGradeLevel}` as JuniorFilter | HighFilter);
+
+  const rpGradePool = useMemo(() => {
+    if (activeRpGradeFilter === "all") return baseRoleplayPool;
+    return baseRoleplayPool.filter((d) => d.gradeTag === activeRpGradeFilter);
+  }, [baseRoleplayPool, activeRpGradeFilter]);
+
+  const availableRpCategories = useMemo(() => {
+    const order: DialogueCategory[] = ["life", "travel", "hotel", "study", "business"];
+    const present = new Set(rpGradePool.map((d) => d.category));
+    return order.filter((cat) => present.has(cat));
+  }, [rpGradePool]);
 
   const roleplayDialogues = useMemo(() => {
-    return baseRoleplayPool.filter((d) => {
-      if (activeRpGradeFilter !== "all" && d.gradeTag !== activeRpGradeFilter) return false;
+    return rpGradePool.filter((d) => {
       if (rpCategoryFilter !== "all" && d.category !== rpCategoryFilter) return false;
       return true;
     });
-  }, [baseRoleplayPool, activeRpGradeFilter, rpCategoryFilter]);
+  }, [rpGradePool, rpCategoryFilter]);
+
+  const formatRoleplayBadge = useCallback(
+    (raw: string, category: DialogueCategory) => {
+      const formatted = formatOralUnitBadge(raw, uiLang);
+      if (!hasTopGradeSelected) return formatted;
+      const stripped = formatted
+        .replace(
+          /^(?:七年级|八年级|九年级|高一|高二|高三|Grade\s*(?:7|8|9|10|11|12)|G(?:7|8|9|10|11|12))(?:\s*[·•\-–—|]\s*)?/i,
+          ""
+        )
+        .trim();
+      if (stripped) return stripped;
+      return isEn ? DIALOGUE_CATEGORY_META[category].labelEn : DIALOGUE_CATEGORY_META[category].labelZh;
+    },
+    [uiLang, hasTopGradeSelected, isEn]
+  );
 
   const currentRoleplay =
     roleplayDialogues[Math.min(rpDialogueIdx, Math.max(0, roleplayDialogues.length - 1))] ??
+    rpGradePool[0] ??
     baseRoleplayPool[0];
 
   const rpStudentTurnIndices = useMemo(
@@ -1843,10 +1849,16 @@ export default function SpeakingPage() {
   }, [recording, stopRecording, stopReplySpeech, revokeBlobUrl]);
 
   useEffect(() => {
+    if (rpCategoryFilter !== "all" && !availableRpCategories.includes(rpCategoryFilter)) {
+      setRpCategoryFilter("all");
+    }
+  }, [availableRpCategories, rpCategoryFilter]);
+
+  useEffect(() => {
     setRpDialogueIdx(0);
     resetRoleplayProgress();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, shadowGradeFilter, highGradeFilter, rpCategoryFilter]);
+  }, [stage, activeRpGradeFilter, rpCategoryFilter]);
 
   const selectRoleplayIdx = (nextIdx: number) => {
     resetRoleplayProgress();
@@ -2047,26 +2059,13 @@ export default function SpeakingPage() {
 
   // Overall track mastery metrics (ID-based so future additions never affect completed items)
   const cueMasteredSet = useMemo(() => new Set(cueMasteredIds), [cueMasteredIds]);
-  const allTrackCueCards = useMemo(() => {
-    const byTrack = SPEAKING_CUE_CARDS.filter((c) => c.track === track);
-    if (track === "xiaoxue" && activeMaxGrade !== undefined) {
-      const filtered = byTrack.filter(
-        (c) => c.gradeLevel === undefined || c.gradeLevel <= activeMaxGrade
-      );
-      return filtered.length > 0 ? filtered : byTrack;
-    }
-    return byTrack;
-  }, [track, activeMaxGrade]);
-  const cueTotalCount = allTrackCueCards.length;
+  const cueTotalCount = trackCueCards.length;
   const cueDoneCount = useMemo(
-    () => allTrackCueCards.filter((c) => cueMasteredSet.has(c.id)).length,
-    [allTrackCueCards, cueMasteredSet]
-  );
-  const cuePct = cueTotalCount > 0 ? Math.round((cueDoneCount / cueTotalCount) * 100) : 0;
-  const filteredCueDoneCount = useMemo(
     () => trackCueCards.filter((c) => cueMasteredSet.has(c.id)).length,
     [trackCueCards, cueMasteredSet]
   );
+  const cuePct = cueTotalCount > 0 ? Math.round((cueDoneCount / cueTotalCount) * 100) : 0;
+  const filteredCueDoneCount = cueDoneCount;
   const visibleCueCards = useMemo(
     () => (onlyUnmasteredCue ? trackCueCards.filter((c) => !cueMasteredSet.has(c.id)) : trackCueCards),
     [onlyUnmasteredCue, trackCueCards, cueMasteredSet]
@@ -2089,26 +2088,13 @@ export default function SpeakingPage() {
   }, [onlyUnmasteredCue, cuePhase, part2Transcript, part2Feedback, visibleCueCards, cueMasteredSet, currentCue.id]);
 
   const shadowMasteredSet = useMemo(() => new Set(shadowMasteredIds), [shadowMasteredIds]);
-  const allTrackShadowSentences = useMemo(() => {
-    const byTrack = SHADOWING_SENTENCES.filter((s) => s.track === track);
-    if (track === "xiaoxue" && activeMaxGrade !== undefined) {
-      const filtered = byTrack.filter(
-        (s) => s.gradeLevel === undefined || s.gradeLevel <= activeMaxGrade
-      );
-      return filtered.length > 0 ? filtered : byTrack;
-    }
-    return byTrack;
-  }, [track, activeMaxGrade]);
-  const shadowTotalCount = allTrackShadowSentences.length;
+  const shadowTotalCount = shadowingList.length;
   const shadowDoneCount = useMemo(
-    () => allTrackShadowSentences.filter((s) => shadowMasteredSet.has(s.id)).length,
-    [allTrackShadowSentences, shadowMasteredSet]
-  );
-  const shadowPct = shadowTotalCount > 0 ? Math.round((shadowDoneCount / shadowTotalCount) * 100) : 0;
-  const filteredShadowDoneCount = useMemo(
     () => shadowingList.filter((s) => shadowMasteredSet.has(s.id)).length,
     [shadowingList, shadowMasteredSet]
   );
+  const shadowPct = shadowTotalCount > 0 ? Math.round((shadowDoneCount / shadowTotalCount) * 100) : 0;
+  const filteredShadowDoneCount = shadowDoneCount;
 
   const shadowDailyTarget = Math.min(TARGET_SHADOWING_LINES, Math.max(1, shadowingList.length));
   const part1DoneToday = part1DoneStored || validTurns >= TARGET_CONVERSATION_TURNS;
@@ -2792,7 +2778,7 @@ export default function SpeakingPage() {
                   <p className="mt-0.5 text-[11px] text-gray-600">
                     {isEn
                       ? "Choose a topic from the left list (or click Random Card) and read the prompt and its 4 bullet points."
-                      : "在左侧按年级选题目（或点「随机抽一题」），看懂英文题干和 4 个要讲的小要点。"}
+                      : "在左侧选题目（或点「随机抽一题」），看懂英文题干和 4 个要讲的小要点。"}
                   </p>
                 </div>
                 <div className="rounded-xl bg-white/90 p-2.5 leading-relaxed">
@@ -2872,13 +2858,6 @@ export default function SpeakingPage() {
                     ? `Overall Cue Card Progress: ${cueDoneCount} / ${cueTotalCount} (${cuePct}%)`
                     : `题卡总进度：已练 ${cueDoneCount} / ${cueTotalCount} 题（剩余 ${Math.max(0, cueTotalCount - cueDoneCount)} 题 · ${cuePct}%）`}
                 </span>
-                {track === "pep9" && !isHighStage && cueGradeFilter !== "all" && (
-                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
-                    {isEn
-                      ? `Filtered: ${filteredCueDoneCount}/${trackCueCards.length}`
-                      : `当前年级：${filteredCueDoneCount}/${trackCueCards.length} 题`}
-                  </span>
-                )}
                 <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
                   {user?.id ? (isEn ? "Cloud Synced" : "账号云端已同步") : isEn ? "Saved Locally" : "本地保存"}
                 </span>
@@ -2963,24 +2942,6 @@ export default function SpeakingPage() {
                 </button>
               </div>
 
-              {/* Grade Filter Pills for Junior High */}
-              {track === "pep9" && !isHighStage && (
-                <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                  {JUNIOR_GRADE_OPTIONS.map((g) => (
-                    <button
-                      key={g.id}
-                      onClick={() => setCueGradeFilter(g.id)}
-                      className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
-                        cueGradeFilter === g.id
-                          ? "bg-indigo-600 text-white shadow-sm"
-                          : "bg-white text-gray-600 hover:bg-gray-100"
-                      }`}
-                    >
-                      {isEn ? g.labelEn : g.labelZh}
-                    </button>
-                  ))}
-                </div>
-              )}
 
               <div className="flex gap-2 overflow-x-auto pb-1 lg:max-h-[560px] lg:block lg:space-y-2 lg:overflow-y-auto lg:pr-1 lg:pb-0">
                 {visibleCueCards.length === 0 ? (
@@ -3563,8 +3524,8 @@ export default function SpeakingPage() {
             <div className="space-y-4">
               {/* Roleplay Overall Progress Bar */}
               {(() => {
-                const rpTotal = baseRoleplayPool.length;
-                const rpDone = baseRoleplayPool.filter((d) => shadowMasteredSet.has(d.id)).length;
+                const rpTotal = rpGradePool.length;
+                const rpDone = rpGradePool.filter((d) => shadowMasteredSet.has(d.id)).length;
                 const rpPct = rpTotal > 0 ? Math.round((rpDone / rpTotal) * 100) : 0;
                 return (
                   <div className="rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
@@ -3587,7 +3548,7 @@ export default function SpeakingPage() {
                       <button
                         type="button"
                         onClick={pickRandomRoleplay}
-                        className="inline-flex min-h-[34px] touch-manipulation items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                        className="inline-flex min-h-[38px] touch-manipulation items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
                       >
                         <Shuffle className="h-3.5 w-3.5" />
                         <span>{isEn ? "Random Dialogue" : "随机换一段"}</span>
@@ -3603,54 +3564,21 @@ export default function SpeakingPage() {
                 );
               })()}
 
-              {/* Grade + Category Filters & Dialogue Selector */}
+              {/* Category Filters & Dialogue Selector */}
               <div className="space-y-3 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {stage === "ielts" ? (
-                      <span className="inline-flex min-h-[36px] items-center rounded-lg bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
+                <div className="flex flex-col items-stretch gap-2.5">
+                  <div className="flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto pb-0.5 [-webkit-overflow-scrolling:touch] sm:flex-wrap sm:overflow-visible sm:pb-0">
+                    {stage === "ielts" && (
+                      <span className="inline-flex min-h-[40px] shrink-0 items-center rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700 sm:min-h-[38px] md:min-h-[40px]">
                         {isEn
                           ? `IELTS Roleplay Bank (${baseRoleplayPool.length})`
                           : `雅思高阶角色对练库（共 ${baseRoleplayPool.length} 段）`}
                       </span>
-                    ) : isHighStage ? (
-                      HIGH_GRADE_OPTIONS.map((g) => (
-                        <button
-                          key={g.id}
-                          type="button"
-                          onClick={() => setHighGradeFilter(g.id)}
-                          className={`min-h-[36px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                            highGradeFilter === g.id
-                              ? "bg-indigo-600 text-white shadow-sm"
-                              : "bg-white text-gray-600 hover:bg-gray-100"
-                          }`}
-                        >
-                          {isEn ? g.labelEn : g.labelZh}
-                        </button>
-                      ))
-                    ) : (
-                      JUNIOR_GRADE_OPTIONS.map((g) => (
-                        <button
-                          key={g.id}
-                          type="button"
-                          onClick={() => setShadowGradeFilter(g.id)}
-                          className={`min-h-[36px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                            shadowGradeFilter === g.id
-                              ? "bg-indigo-600 text-white shadow-sm"
-                              : "bg-white text-gray-600 hover:bg-gray-100"
-                          }`}
-                        >
-                          {isEn ? g.labelEn : g.labelZh}
-                        </button>
-                      ))
                     )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setRpCategoryFilter("all")}
-                      className={`min-h-[34px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                      className={`min-h-[40px] shrink-0 touch-manipulation whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition sm:min-h-[38px] md:min-h-[40px] md:px-3.5 ${
                         rpCategoryFilter === "all"
                           ? "bg-gray-900 text-white shadow-sm"
                           : "bg-white text-gray-600 hover:bg-gray-100"
@@ -3658,12 +3586,12 @@ export default function SpeakingPage() {
                     >
                       {isEn ? "All Topics" : "全部场景"}
                     </button>
-                    {(["life", "travel", "hotel", "study", "business"] as DialogueCategory[]).map((cat) => (
+                    {availableRpCategories.map((cat) => (
                       <button
                         key={cat}
                         type="button"
                         onClick={() => setRpCategoryFilter(cat)}
-                        className={`min-h-[34px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                        className={`min-h-[40px] shrink-0 touch-manipulation whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition sm:min-h-[38px] md:min-h-[40px] md:px-3.5 ${
                           rpCategoryFilter === cat
                             ? "bg-gray-900 text-white shadow-sm"
                             : "bg-white text-gray-600 hover:bg-gray-100"
@@ -3675,17 +3603,28 @@ export default function SpeakingPage() {
                   </div>
                 </div>
 
-                <div className="flex gap-2 overflow-x-auto pb-1">
+                <div
+                  className={
+                    roleplayDialogues.length <= 6
+                      ? "flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1.5 [-webkit-overflow-scrolling:touch] md:grid md:grid-cols-2 md:overflow-visible md:pb-0 lg:grid-cols-3 xl:grid-cols-4"
+                      : "flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1.5 [-webkit-overflow-scrolling:touch]"
+                  }
+                >
                   {roleplayDialogues.map((dlg, idx) => {
                     const isSelected = dlg.id === currentRoleplay.id;
                     const isDone = shadowMasteredSet.has(dlg.id);
                     const meta = DIALOGUE_CATEGORY_META[dlg.category];
+                    const cardBadge = formatRoleplayBadge(dlg.unitBadge, dlg.category);
                     return (
                       <button
                         key={dlg.id}
                         type="button"
                         onClick={() => selectRoleplayIdx(idx)}
-                        className={`w-56 shrink-0 touch-manipulation rounded-xl border p-2.5 text-left transition sm:w-64 ${
+                        className={`${
+                          roleplayDialogues.length <= 6
+                            ? "w-[228px] shrink-0 snap-start sm:w-[248px] md:w-auto"
+                            : "w-[228px] shrink-0 snap-start sm:w-[252px] md:w-[272px]"
+                        } touch-manipulation rounded-xl border p-3 text-left transition ${
                           isSelected
                             ? "border-indigo-500 bg-white shadow-sm ring-1 ring-indigo-200"
                             : isDone
@@ -3693,21 +3632,21 @@ export default function SpeakingPage() {
                             : "border-gray-200 bg-white/80 hover:bg-white"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.badgeClass}`}>
-                            {formatOralUnitBadge(dlg.unitBadge, uiLang)}
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className={`truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
+                            {cardBadge}
                           </span>
                           {isDone && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                               <Check className="h-2.5 w-2.5" />
                               {isEn ? "Done" : "已练"}
                             </span>
                           )}
                         </div>
-                        <div className="mt-1.5 truncate text-xs font-semibold text-gray-900">
+                        <div className="mt-2 truncate text-[13px] font-semibold text-gray-900">
                           {isEn ? dlg.titleEn : dlg.title}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-gray-500">
+                        <div className="mt-1 text-[11px] text-gray-500">
                           {isEn
                             ? `${dlg.turns.length} turns · ${dlg.turns.filter((t) => t.speaker === "student").length} replies`
                             : `共 ${dlg.turns.length} 句对话 · 需你回应 ${dlg.turns.filter((t) => t.speaker === "student").length} 轮`}
@@ -3719,21 +3658,34 @@ export default function SpeakingPage() {
               </div>
 
               {/* Active Multi-Turn Roleplay Dialogue Card */}
-              <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
+              <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5 md:p-6">
                 {/* Header: Badges, Roles, Speed & Blind Challenge Toggle */}
-                <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-4">
-                  <div className="min-w-0 space-y-1.5">
+                <div className="mb-4 flex flex-col gap-3 border-b border-gray-100 pb-4 md:flex-row md:items-start md:justify-between">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-                        {formatOralUnitBadge(currentRoleplay.unitBadge, uiLang)}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${DIALOGUE_CATEGORY_META[currentRoleplay.category].badgeClass}`}
-                      >
-                        {isEn
+                      {(() => {
+                        const activeBadge = formatRoleplayBadge(
+                          currentRoleplay.unitBadge,
+                          currentRoleplay.category
+                        );
+                        const catLabel = isEn
                           ? DIALOGUE_CATEGORY_META[currentRoleplay.category].labelEn
-                          : DIALOGUE_CATEGORY_META[currentRoleplay.category].labelZh}
-                      </span>
+                          : DIALOGUE_CATEGORY_META[currentRoleplay.category].labelZh;
+                        return (
+                          <>
+                            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                              {activeBadge}
+                            </span>
+                            {activeBadge !== catLabel && (
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${DIALOGUE_CATEGORY_META[currentRoleplay.category].badgeClass}`}
+                              >
+                                {catLabel}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                       {shadowMasteredSet.has(currentRoleplay.id) && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                           <Check className="h-3 w-3" />
@@ -3744,10 +3696,10 @@ export default function SpeakingPage() {
                     <h2 className="text-base font-bold text-gray-900 sm:text-lg">
                       {isEn ? currentRoleplay.titleEn : currentRoleplay.title}
                     </h2>
-                    <p className="text-xs leading-relaxed text-gray-600">
+                    <p className="text-xs leading-relaxed text-gray-600 sm:text-[13px]">
                       {isEn ? currentRoleplay.scenarioEn : currentRoleplay.scenarioZh}
                     </p>
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] sm:text-xs">
                       <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
                         {isEn ? `AI Role: ${currentRoleplay.aiRoleEn}` : `AI 扮演：${currentRoleplay.aiRoleZh}`}
                       </span>
@@ -3757,11 +3709,11 @@ export default function SpeakingPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
                     <button
                       type="button"
                       onClick={playFullRoleplayDialogue}
-                      className={`inline-flex min-h-[34px] touch-manipulation items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                      className={`inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                         isPlayingFullRoleplay
                           ? "border-rose-300 bg-rose-50 text-rose-700"
                           : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
@@ -3786,7 +3738,7 @@ export default function SpeakingPage() {
                     <button
                       type="button"
                       onClick={() => setRpBlindMode((v) => !v)}
-                      className={`inline-flex min-h-[34px] touch-manipulation items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                      className={`inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                         rpBlindMode
                           ? "border-amber-300 bg-amber-50 text-amber-800"
                           : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
@@ -3804,13 +3756,13 @@ export default function SpeakingPage() {
                       </span>
                     </button>
 
-                    <div className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-[#f7f7f8] text-xs">
+                    <div className="inline-flex min-h-[40px] overflow-hidden rounded-xl border border-gray-200 bg-[#f7f7f8] text-xs">
                       {[0.8, 1.0, 1.1].map((r) => (
                         <button
                           key={r}
                           type="button"
                           onClick={() => setShadowRate(r)}
-                          className={`px-2.5 py-1 font-mono ${shadowRate === r ? "bg-white font-semibold text-gray-900" : "text-gray-500"}`}
+                          className={`min-h-[38px] touch-manipulation px-3 py-1.5 font-mono ${shadowRate === r ? "bg-white font-semibold text-gray-900" : "text-gray-500"}`}
                         >
                           {r.toFixed(1)}x
                         </button>
@@ -4016,11 +3968,11 @@ export default function SpeakingPage() {
                             </div>
                           )}
 
-                          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                          <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
                             <button
                               type="button"
                               onClick={() => void startRecording("roleplay")}
-                              className={`inline-flex min-h-[42px] touch-manipulation items-center gap-2 rounded-xl px-4 text-xs font-semibold transition sm:text-sm ${
+                              className={`inline-flex min-h-[44px] flex-1 touch-manipulation items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition sm:flex-initial sm:text-sm ${
                                 recording && recordingTarget === "roleplay"
                                   ? "animate-pulse bg-rose-600 text-white"
                                   : "bg-indigo-600 text-white hover:bg-indigo-700"
@@ -4043,7 +3995,7 @@ export default function SpeakingPage() {
                               type="button"
                               onClick={confirmRoleplayTurn}
                               disabled={!rpCurrentText.trim() && !rpCurrentAudioUrl}
-                              className="inline-flex min-h-[42px] touch-manipulation items-center gap-1.5 rounded-xl bg-gray-900 px-4 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-40 sm:text-sm"
+                              className="inline-flex min-h-[44px] flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-gray-900 px-4 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-40 sm:flex-initial sm:text-sm"
                             >
                               <Check className="h-4 w-4" />
                               <span>
@@ -4216,13 +4168,6 @@ export default function SpeakingPage() {
                         ? `Overall Roleplay Practice Progress: ${shadowDoneCount} / ${shadowTotalCount} (${shadowPct}%)`
                         : `角色对练单句进度：已练 ${shadowDoneCount} / ${shadowTotalCount} 句（剩余 ${Math.max(0, shadowTotalCount - shadowDoneCount)} 句 · ${shadowPct}%）`}
                     </span>
-                    {track === "pep9" && !isHighStage && shadowGradeFilter !== "all" && (
-                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
-                        {isEn
-                          ? `Filtered: ${filteredShadowDoneCount}/${shadowingList.length}`
-                          : `当前年级：${filteredShadowDoneCount}/${shadowingList.length} 句`}
-                      </span>
-                    )}
                     <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
                       {user?.id ? (isEn ? "Cloud Synced" : "账号云端已同步") : isEn ? "Saved Locally" : "本地保存"}
                     </span>
@@ -4252,19 +4197,11 @@ export default function SpeakingPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-2.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {track === "pep9" && !isHighStage ? (
-                    JUNIOR_GRADE_OPTIONS.map((g) => (
-                      <button
-                        key={g.id}
-                        onClick={() => setShadowGradeFilter(g.id)}
-                        className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                          shadowGradeFilter === g.id
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "bg-white text-gray-600 hover:bg-gray-100"
-                        }`}
-                      >
-                        {isEn ? g.labelEn : g.labelZh}
-                      </button>
-                    ))
+                    <span className="text-xs font-semibold text-indigo-700">
+                      {isEn
+                        ? `Junior High Shadowing Pack (${shadowingList.length} sentences)`
+                        : `初中英语跟读句库（共 ${shadowingList.length} 句）`}
+                    </span>
                   ) : isHighStage ? (
                     <span className="text-xs font-semibold text-indigo-700">
                       {isEn
