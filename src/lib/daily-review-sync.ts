@@ -1,6 +1,13 @@
 import { createClient } from "@/lib/supabase/client";
-import { LISTENING_DIALOGUES, type ListeningLine } from "@/data/modules";
+import {
+  GRAMMAR_QUESTIONS,
+  LISTENING_DIALOGUES,
+  type GrammarQuestion,
+  type ListeningLine,
+} from "@/data/modules";
 import { SHADOWING_SENTENCES, SPEAKING_CUE_CARDS } from "@/data/speaking-ielts";
+import { JUNIOR_ROLEPLAY_DIALOGUES } from "@/data/speaking-junior-dialogues";
+import { HIGH_ROLEPLAY_DIALOGUES } from "@/data/speaking-high-dialogues";
 import { formatGrammarCategory, formatReadingKicker, type UiLanguage } from "@/lib/i18n";
 import type { LearningStage, ReadingPassage, VocabWord } from "@/types/learning";
 import {
@@ -13,6 +20,11 @@ import {
 } from "./daily-review";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
+const ALL_ROLEPLAY_DIALOGUES = [...JUNIOR_ROLEPLAY_DIALOGUES, ...HIGH_ROLEPLAY_DIALOGUES];
+
+function stripOptionLetterPrefix(text: string): string {
+  return String(text ?? "").replace(/^[A-Fa-f][.、:：)]\s*/, "").trim();
+}
 
 function getStartOfLocalTodayIso(): string {
   const d = new Date();
@@ -27,6 +39,11 @@ function maskBlankWord(text: string, blankWord?: string): string {
   const re = new RegExp(`\\b${escaped}\\b`, "i");
   if (re.test(text)) return text.replace(re, "______");
   return text.replace(new RegExp(escaped, "i"), "______");
+}
+
+function buildVocabExplanation(exampleEn?: string | null, exampleZh?: string | null, isEn?: boolean): string | undefined {
+  const parts = [exampleEn?.trim(), !isEn ? exampleZh?.trim() : undefined].filter(Boolean) as string[];
+  return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
 function backfillFromLocalCaches(
@@ -70,6 +87,9 @@ function backfillFromLocalCaches(
               {
                 prompt: isEn ? `Flashcard recall: ${w.word}` : `记忆卡片：${w.word}（${w.meaning}）`,
                 userAnswer: isEn ? "Mastered" : "已掌握",
+                correctAnswer: isEn ? w.meaning : `${w.pos ? `${w.pos} ` : ""}${w.meaning}`,
+                referenceLabel: isEn ? "Meaning: " : "词义：",
+                explanation: buildVocabExplanation(w.exampleEn, w.exampleZh, isEn),
                 isCorrect: true,
               },
             ],
@@ -89,6 +109,7 @@ function backfillFromLocalCaches(
                 prompt: isEn ? `Word Fill: ${w.word}` : `单词拼写补全（${w.meaning}）`,
                 userAnswer: w.word,
                 correctAnswer: w.word,
+                explanation: buildVocabExplanation(w.exampleEn, w.exampleZh, isEn),
                 isCorrect: true,
               },
             ],
@@ -96,50 +117,106 @@ function backfillFromLocalCaches(
         }
       }
     } else if (module === "reading") {
-      const raw = localStorage.getItem(`lumina_reading_session_${uid}_${stage}`);
-      if (raw) {
+      const prefix = `lumina_reading_session_${uid}_${stage}`;
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(prefix)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
         const parsed = JSON.parse(raw) as {
           date?: string;
           passages?: ReadingPassage[];
           completedSessionIds?: string[];
         };
-        if (parsed.date === today && Array.isArray(parsed.passages)) {
-          const doneSet = new Set(parsed.completedSessionIds ?? []);
-          for (const p of parsed.passages) {
-            if (!doneSet.has(p.id)) continue;
-            out.push({
-              id: p.id,
-              title: p.title,
-              subtitle: formatReadingKicker(p.kicker, stage, uiLang),
-              completedAt: getLocalTimeHHMM(),
-              summary:
-                p.questions.length > 0
-                  ? isEn
-                    ? `${p.questions.length}/${p.questions.length} correct`
-                    : `${p.questions.length}/${p.questions.length} 题全对`
-                  : isEn
-                  ? "Completed"
-                  : "已读完成",
-              items:
-                p.questions.length > 0
-                  ? p.questions.map((q) => ({
+        if (parsed.date !== today || !Array.isArray(parsed.passages)) continue;
+        const doneSet = new Set(parsed.completedSessionIds ?? []);
+        for (const p of parsed.passages) {
+          if (!doneSet.has(p.id)) continue;
+          out.push({
+            id: p.id,
+            title: p.title,
+            subtitle: formatReadingKicker(p.kicker, stage, uiLang),
+            completedAt: getLocalTimeHHMM(),
+            summary:
+              p.questions.length > 0
+                ? isEn
+                  ? `${p.questions.length}/${p.questions.length} correct`
+                  : `${p.questions.length}/${p.questions.length} 题全对`
+                : isEn
+                ? "Completed"
+                : "已读完成",
+            items:
+              p.questions.length > 0
+                ? p.questions.map((q) => {
+                    const cleanOpts = q.options.map(stripOptionLetterPrefix);
+                    const ansText = `${LETTERS[q.answer] ?? ""}. ${cleanOpts[q.answer] ?? ""}`;
+                    return {
                       prompt: q.question,
-                      userAnswer: `${LETTERS[q.answer] ?? ""}. ${q.options[q.answer] ?? ""}`,
-                      correctAnswer: `${LETTERS[q.answer] ?? ""}. ${q.options[q.answer] ?? ""}`,
+                      userAnswer: ansText,
+                      correctAnswer: ansText,
+                      explanation: q.explanation || undefined,
                       isCorrect: true,
-                      options: q.options,
+                      options: cleanOpts,
                       userOptionIndex: q.answer,
                       correctOptionIndex: q.answer,
-                    }))
-                  : [
-                      {
-                        prompt: p.title,
-                        userAnswer: isEn ? "Marked as read" : "已完成本篇阅读打卡",
-                        isCorrect: true,
-                      },
-                    ],
-            });
-          }
+                    };
+                  })
+                : [
+                    {
+                      prompt: p.title,
+                      userAnswer: isEn ? "Marked as read" : "已完成本篇阅读打卡",
+                      isCorrect: true,
+                    },
+                  ],
+          });
+        }
+      }
+    } else if (module === "grammar") {
+      const prefix = `lumina_grammar_session_${uid}_${stage}`;
+      const localSeedById = new Map(GRAMMAR_QUESTIONS.map((q) => [q.id, q]));
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(prefix)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as {
+          date?: string;
+          questions?: GrammarQuestion[];
+          passedIds?: string[];
+        };
+        if (parsed.date !== today || !Array.isArray(parsed.passedIds)) continue;
+        const byId = new Map<string, GrammarQuestion>(localSeedById);
+        for (const q of parsed.questions ?? []) {
+          byId.set(q.id, q);
+        }
+        for (const qid of parsed.passedIds) {
+          const q = byId.get(qid);
+          if (!q) continue;
+          const promptText = (q.sentenceParts ?? [])
+            .map((p) => (p.role === "blank" ? "______" : p.text ?? ""))
+            .join("");
+          const cleanOpts = (q.options ?? []).map(stripOptionLetterPrefix);
+          const ansText = `${LETTERS[q.answer] ?? ""}. ${cleanOpts[q.answer] ?? ""}`;
+          const expl = [q.rule, q.explanation].filter(Boolean).join(" · ") || undefined;
+          out.push({
+            id: q.id,
+            title: formatGrammarCategory(q.category, uiLang),
+            subtitle: isEn ? undefined : q.topic,
+            completedAt: getLocalTimeHHMM(),
+            summary: isEn ? "Correct" : "答对通过",
+            items: [
+              {
+                prompt: promptText,
+                userAnswer: ansText,
+                correctAnswer: ansText,
+                explanation: expl,
+                isCorrect: true,
+                options: cleanOpts,
+                userOptionIndex: q.answer,
+                correctOptionIndex: q.answer,
+              },
+            ],
+          });
         }
       }
     } else if (module === "listening") {
@@ -178,6 +255,7 @@ function backfillFromLocalCaches(
                     prompt: `${l.speaker}: ${maskBlankWord(l.text, l.blankWord)}`,
                     userAnswer: l.blankWord,
                     correctAnswer: l.blankWord,
+                    explanation: !isEn && l.zh ? l.zh : undefined,
                     isCorrect: true,
                   }))
                 : [
@@ -198,9 +276,17 @@ function backfillFromLocalCaches(
           part1?: boolean;
           part2?: boolean;
           shadow?: boolean;
+          part1Done?: boolean;
+          part2Done?: boolean;
+          shadowDone?: boolean;
+          shadowPassedIds?: string[];
         };
         if (parsed.date === today) {
-          if (parsed.part1) {
+          const p1Done = Boolean(parsed.part1Done ?? parsed.part1);
+          const p2Done = Boolean(parsed.part2Done ?? parsed.part2);
+          const shadowDone = Boolean(parsed.shadowDone ?? parsed.shadow);
+
+          if (p1Done) {
             out.push({
               id: "p1_today_done",
               title: isEn ? "Part 1 · Scenario Q&A" : "Part 1 · 情景问答",
@@ -216,7 +302,7 @@ function backfillFromLocalCaches(
               ],
             });
           }
-          if (parsed.part2) {
+          if (p2Done) {
             out.push({
               id: "p2_today_done",
               title: isEn ? "Part 2 · Cue Card Speech" : "Part 2 · 题卡独白陈述",
@@ -232,7 +318,54 @@ function backfillFromLocalCaches(
               ],
             });
           }
-          if (parsed.shadow) {
+
+          const shadowById = new Map(SHADOWING_SENTENCES.map((s) => [s.id, s]));
+          const roleplayById = new Map(ALL_ROLEPLAY_DIALOGUES.map((d) => [d.id, d]));
+          let matchedSpecificShadow = false;
+          for (const sid of parsed.shadowPassedIds ?? []) {
+            const s = shadowById.get(sid);
+            if (s) {
+              matchedSpecificShadow = true;
+              out.push({
+                id: `shadow_${s.id}`,
+                title: isEn ? "Shadowing Passed" : "跟读模仿达标",
+                subtitle: s.unitBadge,
+                completedAt: getLocalTimeHHMM(),
+                summary: isEn ? "Passed" : "已达标",
+                items: [
+                  {
+                    prompt: s.sentence,
+                    userAnswer: s.sentence,
+                    correctAnswer: s.sentence,
+                    explanation: isEn ? s.tipEn : s.tip,
+                    isCorrect: true,
+                  },
+                ],
+              });
+              continue;
+            }
+            const rp = roleplayById.get(sid);
+            if (rp) {
+              matchedSpecificShadow = true;
+              const studentTurns = rp.turns.filter((t) => t.speaker === "student");
+              out.push({
+                id: `roleplay_${rp.id}`,
+                title: isEn ? rp.titleEn : rp.title,
+                subtitle: rp.unitBadge,
+                completedAt: getLocalTimeHHMM(),
+                summary: isEn ? "Roleplay Passed" : "角色对话达标",
+                items: studentTurns.map((t) => ({
+                  prompt: isEn ? t.text : `${t.text}（${t.zh}）`,
+                  userAnswer: t.text,
+                  correctAnswer: t.text,
+                  explanation: isEn ? rp.tipEn : rp.tip,
+                  isCorrect: true,
+                })),
+              });
+            }
+          }
+
+          if (shadowDone && !matchedSpecificShadow) {
             out.push({
               id: "shadow_today_done",
               title: isEn ? "Part 3 · Shadowing Practice" : "Part 3 · 跟读模仿",
@@ -296,7 +429,7 @@ async function backfillFromCloud(
 
       const { data: words } = await supabase
         .from("vocab_words")
-        .select("id, word, ipa, meaning, stage")
+        .select("id, word, ipa, pos, meaning, example_en, example_zh, stage")
         .in("id", missingIds)
         .eq("stage", stage);
 
@@ -312,7 +445,9 @@ async function backfillFromCloud(
             {
               prompt: isEn ? `Vocabulary: ${w.word}` : `词汇打卡：${w.word}（${w.meaning}）`,
               userAnswer: w.word,
-              correctAnswer: w.word,
+              correctAnswer: isEn ? w.meaning : `${w.pos ? `${w.pos} ` : ""}${w.meaning}`,
+              referenceLabel: isEn ? "Meaning: " : "词义：",
+              explanation: buildVocabExplanation(w.example_en, w.example_zh, isEn),
               isCorrect: true,
             },
           ],
@@ -345,7 +480,7 @@ async function backfillFromCloud(
           .in("id", missingIds),
         supabase
           .from("reading_questions")
-          .select("id, passage_id, sort_order, prompt, options, correct_index")
+          .select("id, passage_id, sort_order, prompt, options, correct_index, explanation")
           .in("passage_id", missingIds)
           .order("sort_order", { ascending: true }),
       ]);
@@ -369,14 +504,17 @@ async function backfillFromCloud(
           items:
             qs.length > 0
               ? qs.map((q) => {
-                  const opts = Array.isArray(q.options) ? q.options : [];
+                  const rawOpts = Array.isArray(q.options) ? q.options : [];
+                  const cleanOpts = rawOpts.map(stripOptionLetterPrefix);
                   const ansIdx = Number(q.correct_index) || 0;
+                  const ansText = `${LETTERS[ansIdx] ?? ""}. ${cleanOpts[ansIdx] ?? ""}`;
                   return {
                     prompt: q.prompt,
-                    userAnswer: `${LETTERS[ansIdx] ?? ""}. ${opts[ansIdx] ?? ""}`,
-                    correctAnswer: `${LETTERS[ansIdx] ?? ""}. ${opts[ansIdx] ?? ""}`,
+                    userAnswer: ansText,
+                    correctAnswer: ansText,
+                    explanation: q.explanation || undefined,
                     isCorrect: true,
-                    options: opts,
+                    options: cleanOpts,
                     userOptionIndex: ansIdx,
                     correctOptionIndex: ansIdx,
                   };
@@ -412,7 +550,7 @@ async function backfillFromCloud(
 
       const { data: qRows } = await supabase
         .from("grammar_questions")
-        .select("id, category, topic, sentence_parts, options, answer")
+        .select("id, category, topic, sentence_parts, options, answer, rule, explanation")
         .in("id", missingIds);
 
       for (const q of qRows ?? []) {
@@ -423,8 +561,11 @@ async function backfillFromCloud(
         const promptText = parts
           .map((p) => (p.role === "blank" ? "______" : p.text ?? ""))
           .join("");
-        const opts = Array.isArray(q.options) ? q.options : [];
+        const rawOpts = Array.isArray(q.options) ? q.options : [];
+        const cleanOpts = rawOpts.map(stripOptionLetterPrefix);
         const ansIdx = Number(q.answer) || 0;
+        const ansText = `${LETTERS[ansIdx] ?? ""}. ${cleanOpts[ansIdx] ?? ""}`;
+        const expl = [q.rule, q.explanation].filter(Boolean).join(" · ") || undefined;
         out.push({
           id: qid,
           title: formatGrammarCategory(q.category, uiLang),
@@ -434,10 +575,11 @@ async function backfillFromCloud(
           items: [
             {
               prompt: promptText,
-              userAnswer: `${LETTERS[ansIdx] ?? ""}. ${opts[ansIdx] ?? ""}`,
-              correctAnswer: `${LETTERS[ansIdx] ?? ""}. ${opts[ansIdx] ?? ""}`,
+              userAnswer: ansText,
+              correctAnswer: ansText,
+              explanation: expl,
               isCorrect: true,
-              options: opts,
+              options: cleanOpts,
               userOptionIndex: ansIdx,
               correctOptionIndex: ansIdx,
             },
@@ -504,6 +646,7 @@ async function backfillFromCloud(
                   prompt: `${l.speaker}: ${maskBlankWord(l.text, l.blankWord)}`,
                   userAnswer: l.blankWord,
                   correctAnswer: l.blankWord,
+                  explanation: !isEn && l.zh ? l.zh : undefined,
                   isCorrect: true,
                 }))
               : [
@@ -529,6 +672,7 @@ async function backfillFromCloud(
       const existingIds = new Set(existing.map((r) => r.id));
       const cueById = new Map(SPEAKING_CUE_CARDS.map((c) => [c.id, c]));
       const shadowById = new Map(SHADOWING_SENTENCES.map((s) => [s.id, s]));
+      const roleplayById = new Map(ALL_ROLEPLAY_DIALOGUES.map((d) => [d.id, d]));
 
       for (const r of mRows ?? []) {
         const id = String(r.item_id);
@@ -553,25 +697,48 @@ async function backfillFromCloud(
             ],
           });
         } else if (r.module === "speaking_shadow") {
-          const recId = `shadow_${id}`;
-          if (existingIds.has(recId)) continue;
           const s = shadowById.get(id);
-          if (!s) continue;
-          out.push({
-            id: recId,
-            title: isEn ? "Shadowing Passed" : "跟读模仿达标",
-            subtitle: s.unitBadge,
-            completedAt: hhmm,
-            summary: isEn ? "Passed" : "已达标",
-            items: [
-              {
-                prompt: s.sentence,
-                userAnswer: s.sentence,
-                correctAnswer: s.sentence,
+          if (s) {
+            const recId = `shadow_${id}`;
+            if (existingIds.has(recId)) continue;
+            out.push({
+              id: recId,
+              title: isEn ? "Shadowing Passed" : "跟读模仿达标",
+              subtitle: s.unitBadge,
+              completedAt: hhmm,
+              summary: isEn ? "Passed" : "已达标",
+              items: [
+                {
+                  prompt: s.sentence,
+                  userAnswer: s.sentence,
+                  correctAnswer: s.sentence,
+                  explanation: isEn ? s.tipEn : s.tip,
+                  isCorrect: true,
+                },
+              ],
+            });
+            continue;
+          }
+          const rp = roleplayById.get(id);
+          if (rp) {
+            const recId = `roleplay_${id}`;
+            if (existingIds.has(recId)) continue;
+            const studentTurns = rp.turns.filter((t) => t.speaker === "student");
+            out.push({
+              id: recId,
+              title: isEn ? rp.titleEn : rp.title,
+              subtitle: rp.unitBadge,
+              completedAt: hhmm,
+              summary: isEn ? "Roleplay Passed" : "角色对话达标",
+              items: studentTurns.map((t) => ({
+                prompt: isEn ? t.text : `${t.text}（${t.zh}）`,
+                userAnswer: t.text,
+                correctAnswer: t.text,
+                explanation: isEn ? rp.tipEn : rp.tip,
                 isCorrect: true,
-              },
-            ],
-          });
+              })),
+            });
+          }
         }
       }
     }
@@ -603,7 +770,6 @@ export async function hydrateDailyReviewRecords(params: {
   if (userId) {
     const cloudBackfill = await backfillFromCloud(userId, stage, module, merged, isEn, uiLang);
     if (cloudBackfill.length > 0) {
-      // If speaking has real cloud records for p2/shadow, drop generic p2_today_done/shadow_today_done placeholders
       merged = mergeDailyReviewRecords(userId, stage, module, cloudBackfill);
     }
   }

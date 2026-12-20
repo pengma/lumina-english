@@ -6,6 +6,8 @@ export interface DailyReviewSubItem {
   prompt: string;
   userAnswer: string;
   correctAnswer?: string;
+  referenceLabel?: string;
+  explanation?: string;
   isCorrect?: boolean;
   options?: string[];
   userOptionIndex?: number;
@@ -50,6 +52,20 @@ function getDailyReviewKey(
   return `lumina_daily_review_${userId || "guest"}_${stage}_${module}`;
 }
 
+function pruneSupersededSpeakingPlaceholders(records: DailyReviewRecord[]): DailyReviewRecord[] {
+  const hasRealP1 = records.some((r) => r.id.startsWith("p1_") && r.id !== "p1_today_done");
+  const hasRealP2 = records.some((r) => r.id.startsWith("p2_") && r.id !== "p2_today_done");
+  const hasRealShadow = records.some(
+    (r) => (r.id.startsWith("shadow_") || r.id.startsWith("roleplay_")) && r.id !== "shadow_today_done"
+  );
+  return records.filter((r) => {
+    if (r.id === "p1_today_done" && hasRealP1) return false;
+    if (r.id === "p2_today_done" && hasRealP2) return false;
+    if (r.id === "shadow_today_done" && hasRealShadow) return false;
+    return true;
+  });
+}
+
 export function readDailyReviewRecords(
   userId: string | null | undefined,
   stage: LearningStage,
@@ -63,7 +79,8 @@ export function readDailyReviewRecords(
     if (parsed.date !== getLocalTodayStr() || parsed.stage !== stage || parsed.module !== module) {
       return [];
     }
-    return Array.isArray(parsed.records) ? parsed.records : [];
+    const list = Array.isArray(parsed.records) ? parsed.records : [];
+    return module === "speaking" ? pruneSupersededSpeakingPlaceholders(list) : list;
   } catch {
     return [];
   }
@@ -77,11 +94,12 @@ function saveDailyReviewRecords(
 ): void {
   if (typeof window === "undefined") return;
   try {
+    const cleaned = module === "speaking" ? pruneSupersededSpeakingPlaceholders(records) : records;
     const payload: StoredDailyReviewPayload = {
       date: getLocalTodayStr(),
       stage,
       module,
-      records: records.slice(-200),
+      records: cleaned.slice(-200),
     };
     localStorage.setItem(getDailyReviewKey(userId, stage, module), JSON.stringify(payload));
   } catch {
@@ -97,10 +115,11 @@ export function upsertDailyReviewRecord(
 ): DailyReviewRecord[] {
   const existing = readDailyReviewRecords(userId, stage, module);
   const idx = existing.findIndex((r) => r.id === record.id);
-  const next =
+  const rawNext =
     idx >= 0
       ? existing.map((r, i) => (i === idx ? record : r))
       : [...existing, record];
+  const next = module === "speaking" ? pruneSupersededSpeakingPlaceholders(rawNext) : rawNext;
   saveDailyReviewRecords(userId, stage, module, next);
   return next;
 }
@@ -119,7 +138,8 @@ export function mergeDailyReviewRecords(
   const existingIds = new Set(existing.map((r) => r.id));
   const additions = incoming.filter((r) => !existingIds.has(r.id));
   if (additions.length === 0) return existing;
-  const next = [...additions, ...existing];
+  const rawNext = [...additions, ...existing];
+  const next = module === "speaking" ? pruneSupersededSpeakingPlaceholders(rawNext) : rawNext;
   saveDailyReviewRecords(userId, stage, module, next);
   return next;
 }

@@ -1,3 +1,5 @@
+import { normalizeEnglishTextForTTS } from "@/lib/tts-text-normalize";
+
 export type EnglishAccent = "en-US" | "en-GB";
 export type SpeechVoiceRole = "female" | "male";
 
@@ -282,7 +284,7 @@ export function subscribePreferLocalVoice(listener: (enabled: boolean) => void):
 }
 
 // IndexedDB 持久化音频缓存：听过或预取过的音频刷新页面不丢失，二次播放 0 流量秒开
-const IDB_NAME = "lumina_tts_cache_v5";
+const IDB_NAME = "lumina_tts_cache_v6";
 const IDB_STORE = "audio";
 const IDB_MAX_ENTRIES = 320;
 const IDB_TTL_STUDIO_MS = 30 * 24 * 60 * 60 * 1000;
@@ -691,7 +693,7 @@ function speakWithBrowserTTS(
   text: string,
   accent: EnglishAccent,
   gen: number,
-  options?: { rate?: number; onEnd?: () => void; voice?: SpeechVoiceRole }
+  options?: { rate?: number; onEnd?: () => void; voice?: SpeechVoiceRole; onProvider?: (provider: string) => void }
 ) {
   if (gen !== playbackGeneration) return;
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
@@ -700,20 +702,11 @@ function speakWithBrowserTTS(
     options?.onEnd?.();
     return;
   }
+  options?.onProvider?.("browser-local");
   setActiveSpeechProvider("browser-local", false);
 
   const synth = window.speechSynthesis;
-  const pronounced = text
-    .trim()
-    .replace(/\bXi['’\s-]?an\b/gi, "Shee-ahn")
-    .replace(/\bShaanxi\b/gi, "Shahn-shee")
-    .replace(/\bQinling\b/gi, "Chin-ling")
-    .replace(/\bQingdao\b/gi, "Ching-dow")
-    .replace(/\bChongqing\b/gi, "Chong-ching")
-    .replace(/\bSuzhou\b/gi, "Soo-joh")
-    .replace(/\bHangzhou\b/gi, "Hahng-joh")
-    .replace(/\bGuangzhou\b/gi, "Gwahng-joh")
-    .replace(/\bShenzhen\b/gi, "Shun-jen");
+  const pronounced = normalizeEnglishTextForTTS(text.trim());
   const isSingleWord = !pronounced.includes(" ");
   const normalizedText = isSingleWord || /[.!?]$/.test(pronounced) ? pronounced : `${pronounced}.`;
   const chunks = isSingleWord
@@ -919,11 +912,13 @@ function buildTtsUrl(
     dialogueMode?: boolean;
     voice?: SpeechVoiceRole;
     preferredProvider?: string;
+    strictProvider?: boolean;
   }
 ): { url: string; cacheKey: string } {
   const modeTag = options?.dialogueMode ? "dialogue" : options?.sentenceMode ? "sentence" : "auto";
   const voiceTag = options?.voice || "female";
-  const cacheKey = `${accent}::${modeTag}::${voiceTag}::${clean}`;
+  const strictTag = options?.strictProvider && options?.preferredProvider ? `::strict:${options.preferredProvider}` : "";
+  const cacheKey = `${accent}::${modeTag}::${voiceTag}${strictTag}::${clean}`;
   const modeParam = options?.dialogueMode
     ? "&mode=dialogue"
     : options?.sentenceMode
@@ -933,8 +928,9 @@ function buildTtsUrl(
   const providerParam = options?.preferredProvider
     ? `&provider=${encodeURIComponent(options.preferredProvider)}`
     : "";
+  const strictParam = options?.strictProvider && options?.preferredProvider ? "&strict=1" : "";
   const sigParam = activeVoiceSig ? `&sig=${encodeURIComponent(activeVoiceSig)}` : "";
-  const url = `/api/tts?v=10&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}${providerParam}${sigParam}`;
+  const url = `/api/tts?v=11&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}${providerParam}${strictParam}${sigParam}`;
   return { url, cacheKey };
 }
 
@@ -981,6 +977,7 @@ export function prefetchEnglish(
     dialogueMode?: boolean;
     voice?: SpeechVoiceRole;
     preferredProvider?: string;
+    strictProvider?: boolean;
   }
 ) {
   if (typeof window === "undefined") return;
@@ -1019,6 +1016,7 @@ export function speakEnglish(
     dialogueMode?: boolean;
     voice?: SpeechVoiceRole;
     preferredProvider?: string;
+    strictProvider?: boolean;
     onProvider?: (provider: string) => void;
   }
 ) {

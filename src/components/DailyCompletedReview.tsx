@@ -228,7 +228,9 @@ export function DailyCompletedReview({
                                         <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-black/5 text-[10px] font-semibold">
                                           {LETTERS[oIdx] ?? oIdx + 1}
                                         </span>
-                                        <span className="min-w-0 flex-1 break-words">{opt}</span>
+                                        <span className="min-w-0 flex-1 break-words">
+                                          {opt.replace(/^[A-Fa-f][.、:：)]\s*/, "")}
+                                        </span>
                                         {isUserChoice && (
                                           <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-medium text-white">
                                             {isEn ? "Mine" : "我选"}
@@ -255,18 +257,24 @@ export function DailyCompletedReview({
                                   <span className="font-medium">
                                     {isEn ? "My answer: " : "我的答案："}
                                   </span>
-                                  <span className="break-all">{item.userAnswer || (isEn ? "(empty)" : "（未填写）")}</span>
+                                  <span className="break-words">{item.userAnswer || (isEn ? "(empty)" : "（未填写）")}</span>
                                 </span>
 
                                 {item.correctAnswer && item.correctAnswer !== item.userAnswer && (
                                   <span className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-1 text-gray-700">
                                     <span className="font-medium">
-                                      {isEn ? "Correct: " : "参考答案："}
+                                      {item.referenceLabel ?? (isEn ? "Correct: " : "参考答案：")}
                                     </span>
-                                    <span className="break-all">{item.correctAnswer}</span>
+                                    <span className="break-words">{item.correctAnswer}</span>
                                   </span>
                                 )}
                               </div>
+
+                              {item.explanation && (
+                                <p className="whitespace-pre-line break-words rounded-lg border border-gray-200/80 bg-gray-50/80 px-2.5 py-1.5 text-xs leading-relaxed text-gray-600">
+                                  {item.explanation}
+                                </p>
+                              )}
                             </div>
                           ))}
                         </div>

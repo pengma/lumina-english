@@ -554,6 +554,13 @@ export default function GrammarPage() {
       setPassedIds(nextPassedIds);
       nextScore = nextPassedIds.length;
       setScore(nextScore);
+      const cleanOptions = q.options.map(
+        (opt) => opt.replace(/^[A-Fa-f][.、:：)]\s*/, "").trim() || opt
+      );
+      const ruleText = isEn && hasChinese(q.rule) ? stripChineseAnnotations(q.rule) : q.rule;
+      const expText =
+        isEn && hasChinese(q.explanation) ? stripChineseAnnotations(q.explanation) : q.explanation;
+      const reviewExplanation = [ruleText, expText].filter(Boolean).join(" · ") || undefined;
       setDailyReviewRecords(
         upsertDailyReviewRecord(user?.id, stage, "grammar", {
           id: q.id,
@@ -564,10 +571,11 @@ export default function GrammarPage() {
           items: [
             {
               prompt: displaySentenceParts.map((p) => (p.role === "blank" ? "______" : p.text)).join(""),
-              userAnswer: `${letters[selected]}. ${q.options[selected] ?? ""}`,
-              correctAnswer: `${letters[q.answer]}. ${q.options[q.answer] ?? ""}`,
+              userAnswer: `${letters[selected]}. ${cleanOptions[selected] ?? ""}`,
+              correctAnswer: `${letters[q.answer]}. ${cleanOptions[q.answer] ?? ""}`,
+              explanation: reviewExplanation,
               isCorrect: true,
-              options: q.options,
+              options: cleanOptions,
               userOptionIndex: selected,
               correctOptionIndex: q.answer,
             },
@@ -1293,6 +1301,12 @@ export default function GrammarPage() {
               : `你已答对并掌握该范围全部 ${totalCount} 道语法专项题，可重置进度重新刷题或勾选「包含已掌握题目」继续巩固。`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <DailyCompletedReview
+              records={dailyReviewRecords}
+              moduleLabelZh="语法专项"
+              moduleLabelEn="Grammar"
+              buttonVariant="prominent"
+            />
             <button
               onClick={handleResetAll}
               className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"

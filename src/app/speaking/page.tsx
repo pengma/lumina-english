@@ -1217,6 +1217,8 @@ export default function SpeakingPage() {
           : isEn
           ? currentTopic.titleEn
           : currentTopic.title || currentTopic.titleEn;
+        const lastAiPrompt =
+          [...messages].reverse().find((m) => m.role === "ai")?.text || topicLabel;
         const scoreVal = data.feedback?.scores?.overall;
         setDailyReviewRecords(
           upsertDailyReviewRecord(user?.id, stage, "speaking", {
@@ -1234,8 +1236,11 @@ export default function SpeakingPage() {
                 : "有效对话打卡",
             items: [
               {
-                prompt: topicLabel,
+                prompt: lastAiPrompt,
                 userAnswer: content,
+                correctAnswer: data.feedback?.upgradedExpression || undefined,
+                referenceLabel: isEn ? "Upgraded Expression: " : "地道示范：",
+                explanation: data.feedback?.tip || undefined,
                 isCorrect: true,
               },
             ],
@@ -1383,6 +1388,9 @@ export default function SpeakingPage() {
               {
                 prompt: currentCue.prompt,
                 userAnswer: content,
+                correctAnswer: data.feedback?.upgradedExpression || undefined,
+                referenceLabel: isEn ? "High-Score Model: " : "高分示范句：",
+                explanation: data.feedback?.tip || undefined,
                 isCorrect: true,
               },
             ],
@@ -1446,6 +1454,32 @@ export default function SpeakingPage() {
           overall: data.feedback?.scores?.overall,
         },
         user?.id
+      );
+      setDailyReviewRecords(
+        upsertDailyReviewRecord(user?.id, stage, "speaking", {
+          id: `p3_${currentCue.id}_${part3Idx}`,
+          title: `Part 3 · ${isEn ? currentCue.titleEn : currentCue.title || currentCue.titleEn}`,
+          subtitle: isEn ? "Deep Follow-up" : "深度追问",
+          completedAt: getLocalTimeHHMM(),
+          summary:
+            typeof data.feedback?.scores?.overall === "number"
+              ? isEn
+                ? `Score ${data.feedback.scores.overall}`
+                : `综合 ${data.feedback.scores.overall} 分`
+              : isEn
+              ? "Follow-up done"
+              : "追问完成",
+          items: [
+            {
+              prompt: q,
+              userAnswer: content,
+              correctAnswer: data.feedback?.upgradedExpression || undefined,
+              referenceLabel: isEn ? "Upgraded Expression: " : "地道示范：",
+              explanation: data.feedback?.tip || data.reply || undefined,
+              isCorrect: true,
+            },
+          ],
+        })
       );
       if (data.reply) speak(data.reply);
     } catch {
@@ -1773,6 +1807,7 @@ export default function SpeakingPage() {
               prompt: currentShadow.sentence,
               userAnswer: spoken || (isEn ? "(Voice recording submitted)" : "（已提交跟读录音）"),
               correctAnswer: currentShadow.sentence,
+              explanation: isEn ? currentShadow.tipEn : currentShadow.tip,
               isCorrect: true,
             },
           ],
@@ -1978,15 +2013,24 @@ export default function SpeakingPage() {
           subtitle: formatOralUnitBadge(currentRoleplay.unitBadge, uiLang),
           completedAt: getLocalTimeHHMM(),
           summary: isEn ? `All lines ≥${requiredShadowThreshold}% (Avg ${overallScore}%)` : `每句均达 ${requiredShadowThreshold}%+（均分 ${overallScore}%）`,
-          items: rpStudentTurnIndices.map((turnIdx) => {
+          items: rpStudentTurnIndices.map((turnIdx, idx) => {
             const targetTurn = currentRoleplay.turns[turnIdx];
             const resp = rpResponses[turnIdx];
             return {
-              prompt: targetTurn.text,
+              prompt:
+                !isEn && targetTurn.zh
+                  ? `${targetTurn.text}（${targetTurn.zh}）`
+                  : targetTurn.text,
               userAnswer:
                 resp?.text?.trim() ||
                 (isEn ? "(Voice recording submitted)" : "（已提交跟读录音）"),
               correctAnswer: targetTurn.text,
+              explanation:
+                idx === 0
+                  ? isEn
+                    ? currentRoleplay.tipEn
+                    : currentRoleplay.tip
+                  : undefined,
               isCorrect: true,
             };
           }),

@@ -550,11 +550,14 @@ export default function ReadingPage() {
       }
       const item = chunks[idx];
       const nextItem = chunks[idx + 1];
-      if (nextItem) {
+      const useBrowserDirectly = lockedProviderRef.current === "browser-local";
+      // 阅读理解禁止使用豆包语音和微软 TTS，仅允许腾讯 TTS + 浏览器合成
+      if (nextItem && !useBrowserDirectly) {
         prefetchEnglish(nextItem.text, readAccent, {
           sentenceMode: true,
           voice: "female",
-          preferredProvider: lockedProviderRef.current,
+          preferredProvider: "tencent-tts",
+          strictProvider: true,
         });
       }
       setActiveParaId(item.paraId);
@@ -563,7 +566,9 @@ export default function ReadingPage() {
         rate: 1.0,
         sentenceMode: true,
         voice: "female",
-        preferredProvider: lockedProviderRef.current,
+        preferBrowser: useBrowserDirectly,
+        preferredProvider: "tencent-tts",
+        strictProvider: true,
         onProvider: (provider) => {
           if (!lockedProviderRef.current && provider) {
             lockedProviderRef.current = provider;
@@ -1316,7 +1321,13 @@ export default function ReadingPage() {
                       <strong className="font-sans text-lg font-bold text-slate-900">{activeWord.word}</strong>
                       <button
                         type="button"
-                        onClick={() => speakEnglish(activeWord.word, readAccent, { voice: "female" })}
+                        onClick={() =>
+                          speakEnglish(activeWord.word, readAccent, {
+                            voice: "female",
+                            preferredProvider: "tencent-tts",
+                            strictProvider: true,
+                          })
+                        }
                         className="inline-flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-indigo-600 transition hover:bg-indigo-100"
                         title={isEn ? "Pronounce word" : "朗读单词"}
                       >
@@ -1374,7 +1385,13 @@ export default function ReadingPage() {
                       <strong className="font-sans text-lg font-bold text-slate-900">{activeWord.word}</strong>
                       <button
                         type="button"
-                        onClick={() => speakEnglish(activeWord.word, readAccent, { voice: "female" })}
+                        onClick={() =>
+                          speakEnglish(activeWord.word, readAccent, {
+                            voice: "female",
+                            preferredProvider: "tencent-tts",
+                            strictProvider: true,
+                          })
+                        }
                         className="inline-flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-indigo-600 active:bg-indigo-100"
                         title={isEn ? "Pronounce word" : "朗读单词"}
                       >
@@ -1610,15 +1627,23 @@ export default function ReadingPage() {
                         : `${passage.questions.length}/${passage.questions.length} 题全对`,
                       items: passage.questions.map((q) => {
                         const chosenIdx = answers[q.id];
+                        const cleanOptions = q.options.map(
+                          (opt) => opt.replace(/^[A-Fa-f][.、:：)]\s*/, "").trim() || opt
+                        );
+                        const expText =
+                          isEn && hasChinese(q.explanation)
+                            ? stripChineseAnnotations(q.explanation)
+                            : q.explanation;
                         return {
                           prompt: q.question,
                           userAnswer:
                             typeof chosenIdx === "number"
-                              ? `${letters[chosenIdx]}. ${q.options[chosenIdx] ?? ""}`
+                              ? `${letters[chosenIdx]}. ${cleanOptions[chosenIdx] ?? ""}`
                               : "",
-                          correctAnswer: `${letters[q.answer]}. ${q.options[q.answer] ?? ""}`,
+                          correctAnswer: `${letters[q.answer]}. ${cleanOptions[q.answer] ?? ""}`,
+                          explanation: expText || undefined,
                           isCorrect: chosenIdx === q.answer,
-                          options: q.options,
+                          options: cleanOptions,
                           userOptionIndex: chosenIdx,
                           correctOptionIndex: q.answer,
                         };

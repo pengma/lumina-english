@@ -1169,6 +1169,10 @@ export default function VocabPage() {
                 : `单词拼写补全（${current.meaning}）`,
               userAnswer: current.word,
               correctAnswer: current.word,
+              explanation:
+                [current.exampleEn, !isEn ? current.exampleZh : undefined]
+                  .filter(Boolean)
+                  .join("\n") || undefined,
               isCorrect: true,
             },
           ],
@@ -1348,6 +1352,14 @@ export default function VocabPage() {
                   : isEn
                   ? "Good"
                   : "认识",
+              correctAnswer: isEn
+                ? enDef || current.meaning
+                : `${current.pos ? `${current.pos} ` : ""}${current.meaning}`,
+              referenceLabel: isEn ? "Meaning: " : "词义：",
+              explanation:
+                [current.exampleEn, !isEn ? current.exampleZh : undefined]
+                  .filter(Boolean)
+                  .join("\n") || undefined,
               isCorrect: true,
             },
           ],
@@ -1731,6 +1743,12 @@ export default function VocabPage() {
               : `你已认识本阶段全部 ${totalCount} 个单词！可以切换「包含已学单词」随时复习，或重置进度重新挑战。`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <DailyCompletedReview
+              records={dailyReviewRecords}
+              moduleLabelZh="词汇打卡"
+              moduleLabelEn="Vocabulary"
+              buttonVariant="prominent"
+            />
             <button
               onClick={handleResetAll}
               className="inline-flex min-h-[42px] touch-manipulation items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"

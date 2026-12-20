@@ -833,11 +833,29 @@ export default function ListeningPage() {
               ? requiredLineIndices.map((idx) => {
                   const line = dialogue.lines[idx];
                   const split = splitLineForBlank(line.text, line.blankWord);
-                  const blanked = split.hasBlank ? split.parts.join("______") : line.text;
+                  let replacedBlank = false;
+                  const blanked = split.hasBlank
+                    ? split.parts
+                        .map((part) => {
+                          if (
+                            !replacedBlank &&
+                            part.toLowerCase() === split.cleanBlank.toLowerCase()
+                          ) {
+                            replacedBlank = true;
+                            return "______";
+                          }
+                          return part;
+                        })
+                        .join("")
+                    : line.text;
+                  const resolvedZh =
+                    lineTranslations[dialogue.id]?.[idx] ||
+                    (isValidChineseTranslation(line.zh) ? line.zh?.trim() : "");
                   return {
                     prompt: `${line.speaker}: ${blanked}`,
                     userAnswer: (inputs[idx] || "").trim(),
                     correctAnswer: line.blankWord,
+                    explanation: !isEn && resolvedZh ? resolvedZh : undefined,
                     isCorrect: true,
                   };
                 })
@@ -967,16 +985,17 @@ export default function ListeningPage() {
       setDailyReviewRecords(
         upsertDailyReviewRecord(user?.id, stage, "listening", {
           id: `s1_${currentS1.id}`,
-          title: currentS1.title,
+          title: isEn ? currentS1.titleEn : currentS1.title || currentS1.titleEn,
           subtitle: isEn ? "Section 1 Form Completion" : "表格信息填空",
           completedAt: getLocalTimeHHMM(),
           summary: isEn
             ? `${s1CorrectCount}/${currentS1.fields.length} correct`
             : `${s1CorrectCount}/${currentS1.fields.length} 空全对`,
           items: currentS1.fields.map((f) => ({
-            prompt: f.label,
+            prompt: isEn ? f.label : `${f.labelZh} (${f.label})`,
             userAnswer: (s1Inputs[f.id] || "").trim(),
-            correctAnswer: f.acceptedAnswers[0] || "",
+            correctAnswer: f.displayAnswer || f.acceptedAnswers[0] || "",
+            explanation: isEn ? f.trapNoteEn : f.trapNote,
             isCorrect: true,
           })),
         })
@@ -1323,7 +1342,13 @@ export default function ListeningPage() {
                   ? `You've finished all ${totalCount} listening tracks in this stage.`
                   : `你已完成本阶段全部 ${totalCount} 篇精听训练，可重置进度或勾选「包含已听篇目」。`}
               </p>
-              <div className="mt-6 flex gap-3">
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <DailyCompletedReview
+                  records={dailyReviewRecords}
+                  moduleLabelZh="听力精听"
+                  moduleLabelEn="Listening"
+                  buttonVariant="prominent"
+                />
                 <button
                   onClick={handleResetAll}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
@@ -1793,10 +1818,18 @@ export default function ListeningPage() {
                   )}
 
                   {verified && allSessionItemsDone && (
-                    <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
-                      {isEn
-                        ? "✓ All listening tracks in today's batch passed with 100%!"
-                        : "✓ 今日全部听力篇目已一次性全对完成！"}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-800">
+                      <span>
+                        {isEn
+                          ? "✓ All listening tracks in today's batch passed with 100%!"
+                          : "✓ 今日全部听力篇目已一次性全对完成！"}
+                      </span>
+                      <DailyCompletedReview
+                        records={dailyReviewRecords}
+                        moduleLabelZh="听力精听"
+                        moduleLabelEn="Listening"
+                        buttonVariant="prominent"
+                      />
                     </div>
                   )}
                 </>
