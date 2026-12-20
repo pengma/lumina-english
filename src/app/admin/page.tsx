@@ -56,6 +56,23 @@ interface AdminOverviewData {
   dailyCheckIns: DailyCheckInRow[];
 }
 
+function formatDateParts(iso: string | null, isEn: boolean): { date: string; time?: string } {
+  if (!iso) return { date: isEn ? "Never" : "尚未登录" };
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { date: iso };
+  const date = d.toLocaleDateString(isEn ? "en-US" : "zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const time = d.toLocaleTimeString(isEn ? "en-US" : "zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  return { date, time };
+}
+
 function formatDateTime(iso: string | null, isEn: boolean): string {
   if (!iso) return isEn ? "Never" : "尚未登录";
   const d = new Date(iso);
@@ -371,7 +388,7 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-5xl px-3.5 py-5 sm:px-6 sm:py-7">
+    <div className="mx-auto w-full min-w-0 max-w-6xl px-3.5 py-5 sm:px-6 sm:py-7">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700">
@@ -488,8 +505,8 @@ export default function AdminPage() {
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-gray-500">
               {isEn
-                ? "When enabled, all accounts see a floating badge showing the active TTS engine and cache status after refreshing the page."
-                : "开启后，全员账号刷新网页并在朗读时，会在页面上方显示当前发音所使用的语音引擎及本地缓存/实时合成状态。"}
+                ? "When enabled, all accounts see a floating badge showing the active TTS voice engine after refreshing the page."
+                : "开启后，全员账号刷新网页并在朗读时，会在页面上方显示当前发音所使用的语音引擎。"}
             </p>
           </div>
 
@@ -579,7 +596,7 @@ export default function AdminPage() {
         {secMsg && <p className="mt-2 text-xs text-indigo-600">{secMsg}</p>}
       </section>
 
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <div className="grid min-w-0 gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
         {/* Daily Check-ins */}
         <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -733,16 +750,16 @@ export default function AdminPage() {
                         <button
                           type="button"
                           onClick={() => openMotivationModal(u)}
-                          className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 active:scale-[0.98]"
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 active:scale-[0.98]"
                         >
-                          <Gift className="h-3.5 w-3.5" />
-                          {isEn ? "Reward & Cheer" : "奖励与鼓励"}
+                          <Gift className="h-3.5 w-3.5 shrink-0" />
+                          <span>{isEn ? "Reward & Cheer" : "奖励与鼓励"}</span>
                         </button>
                         <button
                           type="button"
                           disabled={resettingId === u.id || u.id === user?.id}
                           onClick={() => setConfirmTarget(u)}
-                          className="min-h-[38px] rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 active:scale-[0.98] disabled:opacity-50"
+                          className="min-h-[38px] whitespace-nowrap rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 active:scale-[0.98] disabled:opacity-50"
                         >
                           {resettingId === u.id
                             ? isEn
@@ -761,76 +778,83 @@ export default function AdminPage() {
               {/* Desktop / iPad Table View */}
               <div className="hidden max-h-[440px] overflow-x-auto overflow-y-auto md:block">
                 <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 border-b border-gray-200 bg-white text-[11px] text-gray-500">
+                  <thead className="sticky top-0 z-10 border-b border-gray-200 bg-white text-[11px] text-gray-500">
                     <tr>
-                      <th className="py-2 pr-3 font-medium">#</th>
-                      <th className="py-2 pr-3 font-medium">{isEn ? "Username" : "用户名"}</th>
-                      <th className="py-2 pr-3 font-medium">{isEn ? "Created" : "注册时间"}</th>
-                      <th className="py-2 pr-3 font-medium">{isEn ? "Last Sign-in" : "最近登录"}</th>
-                      <th className="py-2 text-right font-medium">{isEn ? "Actions" : "操作"}</th>
+                      <th className="w-8 py-2 pr-2 whitespace-nowrap font-medium">#</th>
+                      <th className="py-2 pr-3 whitespace-nowrap font-medium">{isEn ? "Username" : "用户名"}</th>
+                      <th className="py-2 pr-3 whitespace-nowrap font-medium">{isEn ? "Created" : "注册时间"}</th>
+                      <th className="py-2 pr-3 whitespace-nowrap font-medium">{isEn ? "Last Sign-in" : "最近登录"}</th>
+                      <th className="py-2 text-right whitespace-nowrap font-medium">{isEn ? "Actions" : "操作"}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {filteredUsers.map((u, idx) => (
-                      <tr key={u.id} className="hover:bg-gray-50/70">
-                        <td className="py-2.5 pr-3 font-mono text-gray-400">{idx + 1}</td>
-                        <td className="py-2.5 pr-3 font-medium text-gray-900">
-                          <div className="flex flex-col gap-0.5">
-                            <span className="inline-flex items-center gap-1.5">
-                              {u.username}
-                              {isAdminUser(u.username) && (
-                                <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
-                                  {isEn ? "Admin" : "管理员"}
-                                </span>
-                              )}
-                            </span>
-                            {(() => {
-                              const rp = getRewardProgress(u.rewardGoal, u.totalFullDays ?? 0);
-                              if (!u.rewardGoal || !rp) return null;
-                              return (
+                    {filteredUsers.map((u, idx) => {
+                      const createdParts = formatDateParts(u.createdAt, isEn);
+                      const lastSignInParts = formatDateParts(u.lastSignInAt, isEn);
+                      const rp = getRewardProgress(u.rewardGoal, u.totalFullDays ?? 0);
+                      return (
+                        <tr key={u.id} className="hover:bg-gray-50/70">
+                          <td className="py-3 pr-2 align-middle font-mono text-gray-400">{idx + 1}</td>
+                          <td className="py-3 pr-3 align-middle font-medium text-gray-900">
+                            <div className="flex flex-col gap-0.5">
+                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                {u.username}
+                                {isAdminUser(u.username) && (
+                                  <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                                    {isEn ? "Admin" : "管理员"}
+                                  </span>
+                                )}
+                              </span>
+                              {u.rewardGoal && rp && (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-normal text-rose-600">
                                   <Gift className="h-3 w-3 shrink-0" />
-                                  <span className="max-w-[160px] truncate">{u.rewardGoal.title}</span>
-                                  <span className="font-mono">({rp.completed}/{rp.targetDays})</span>
+                                  <span className="max-w-[140px] truncate">{u.rewardGoal.title}</span>
+                                  <span className="shrink-0 font-mono">({rp.completed}/{rp.targetDays})</span>
                                 </span>
-                              );
-                            })()}
-                          </div>
-                        </td>
-                        <td className="py-2.5 pr-3 font-mono text-[11px] text-gray-600">
-                          {formatDateTime(u.createdAt, isEn)}
-                        </td>
-                        <td className="py-2.5 pr-3 font-mono text-[11px] text-gray-400">
-                          {formatDateTime(u.lastSignInAt, isEn)}
-                        </td>
-                        <td className="py-2.5 text-right">
-                          <div className="inline-flex flex-wrap justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openMotivationModal(u)}
-                              className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700 transition hover:bg-rose-100"
-                            >
-                              <Gift className="h-3 w-3" />
-                              {isEn ? "Reward & Cheer" : "奖励与鼓励"}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={resettingId === u.id || u.id === user?.id}
-                              onClick={() => setConfirmTarget(u)}
-                              className="rounded-md border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50"
-                            >
-                              {resettingId === u.id
-                                ? isEn
-                                  ? "Resetting..."
-                                  : "重置中..."
-                                : isEn
-                                ? "Reset to 888888"
-                                : "重置密码为888888"}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 pr-3 align-middle whitespace-nowrap font-mono text-[11px] leading-tight text-gray-600">
+                            <div>{createdParts.date}</div>
+                            {createdParts.time && (
+                              <div className="text-[10px] text-gray-400">{createdParts.time}</div>
+                            )}
+                          </td>
+                          <td className="py-3 pr-3 align-middle whitespace-nowrap font-mono text-[11px] leading-tight text-gray-500">
+                            <div>{lastSignInParts.date}</div>
+                            {lastSignInParts.time && (
+                              <div className="text-[10px] text-gray-400">{lastSignInParts.time}</div>
+                            )}
+                          </td>
+                          <td className="py-3 text-right align-middle whitespace-nowrap">
+                            <div className="inline-flex flex-nowrap items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openMotivationModal(u)}
+                                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-700 transition hover:bg-rose-100"
+                              >
+                                <Gift className="h-3.5 w-3.5 shrink-0" />
+                                <span>{isEn ? "Reward & Cheer" : "奖励与鼓励"}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={resettingId === u.id || u.id === user?.id}
+                                onClick={() => setConfirmTarget(u)}
+                                className="inline-flex shrink-0 items-center whitespace-nowrap rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-gray-700 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50"
+                              >
+                                {resettingId === u.id
+                                  ? isEn
+                                    ? "Resetting..."
+                                    : "重置中..."
+                                  : isEn
+                                  ? "Reset to 888888"
+                                  : "重置密码为888888"}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

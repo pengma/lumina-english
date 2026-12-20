@@ -168,6 +168,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [speechUnavailable]);
 
   useEffect(() => {
+    if (!lastProvider || activeProvider || speechLoading) return;
+    const timer = window.setTimeout(() => setLastProvider(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [lastProvider, activeProvider, speechLoading]);
+
+  useEffect(() => {
     if (!authLoading && !user && pathname !== "/login") {
       router.replace("/login");
     }
@@ -175,6 +181,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setPendingHref(null);
+    setLastProvider(null);
   }, [pathname]);
 
   useEffect(() => {
@@ -787,18 +794,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="truncate">
             <span className="hidden sm:inline">{isEn ? "Voice: " : "当前发音："}</span>
             <strong>{formatSpeechProvider(lastProvider, isEn)}</strong>
-            <span className="ml-1 opacity-80">
-              {lastProvider.fromCache
-                ? isEn
-                  ? "· Cached"
-                  : "· 缓存"
-                : isEn
-                ? "· Live"
-                : "· 实时"}
-            </span>
-            <span className="ml-1 hidden font-mono text-[10px] opacity-65 lg:inline">
-              [{lastProvider.provider}]
-            </span>
           </span>
           <button
             type="button"
