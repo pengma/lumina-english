@@ -3668,5 +3668,485 @@ export const SHADOWING_GLOSSARY: Record<string, ShadowingGlossaryEntry> = {
   "grandma": {
     "ipa": "/ˈɡrænmɑː/",
     "meaning": "n. 奶奶；外婆"
+  },
+  "agenda": {
+    "ipa": "/əˈdʒendə/",
+    "meaning": "n. 议程；日程表"
+  },
+  "proposal": {
+    "ipa": "/prəˈpəʊzl/",
+    "meaning": "n. 提案；建议"
+  },
+  "deadline": {
+    "ipa": "/ˈdedlaɪn/",
+    "meaning": "n. 截止日期"
+  },
+  "budget": {
+    "ipa": "/ˈbʌdʒɪt/",
+    "meaning": "n. 预算 v. 编预算"
+  },
+  "contract": {
+    "ipa": "/ˈkɒntrækt/",
+    "meaning": "n. 合同；协议"
+  },
+  "invoice": {
+    "ipa": "/ˈɪnvɔɪs/",
+    "meaning": "n. 发票；发货清单"
+  },
+  "quotation": {
+    "ipa": "/kwəʊˈteɪʃn/",
+    "meaning": "n. 报价单；引语"
+  },
+  "shipment": {
+    "ipa": "/ˈʃɪpmənt/",
+    "meaning": "n. 装运；一批货物"
+  },
+  "negotiate": {
+    "ipa": "/nɪˈɡəʊʃieɪt/",
+    "meaning": "v. 谈判；协商"
+  },
+  "negotiation": {
+    "ipa": "/nɪˌɡəʊʃiˈeɪʃn/",
+    "meaning": "n. 谈判；磋商"
+  },
+  "client": {
+    "ipa": "/ˈklaɪənt/",
+    "meaning": "n. 客户；委托人"
+  },
+  "clients": {
+    "ipa": "/ˈklaɪənts/",
+    "meaning": "n. 客户们"
+  },
+  "feedback": {
+    "ipa": "/ˈfiːdbæk/",
+    "meaning": "n. 反馈意见"
+  },
+  "deliverable": {
+    "ipa": "/dɪˈlɪvərəbl/",
+    "meaning": "n. 可交付成果"
+  },
+  "deliverables": {
+    "ipa": "/dɪˈlɪvərəblz/",
+    "meaning": "n. 交付物；成果"
+  },
+  "stakeholder": {
+    "ipa": "/ˈsteɪkhəʊldə/",
+    "meaning": "n. 利益相关方"
+  },
+  "quarterly": {
+    "ipa": "/ˈkwɔːtəli/",
+    "meaning": "adj. 季度的 adv. 按季度"
+  },
+  "logistics": {
+    "ipa": "/ləˈdʒɪstɪks/",
+    "meaning": "n. 物流；后勤安排"
+  },
+  "warranty": {
+    "ipa": "/ˈwɒrənti/",
+    "meaning": "n. 保修；质量保证"
+  },
+  "reimburse": {
+    "ipa": "/ˌriːɪmˈbɜːs/",
+    "meaning": "v. 报销；偿还"
+  },
+  "reimbursement": {
+    "ipa": "/ˌriːɪmˈbɜːsmənt/",
+    "meaning": "n. 报销款；报销"
+  },
+  "itinerary": {
+    "ipa": "/aɪˈtɪnərəri/",
+    "meaning": "n. 行程单；旅行路线"
+  },
+  "consensus": {
+    "ipa": "/kənˈsensəs/",
+    "meaning": "n. 共识；一致意见"
+  },
+  "benchmark": {
+    "ipa": "/ˈbentʃmɑːk/",
+    "meaning": "n. 基准；标杆 v. 对标"
+  },
+  "forecast": {
+    "ipa": "/ˈfɔːkɑːst/",
+    "meaning": "n./v. 预测；预估"
+  },
+  "revenue": {
+    "ipa": "/ˈrevənjuː/",
+    "meaning": "n. 营收；财政收入"
+  },
+  "margin": {
+    "ipa": "/ˈmɑːdʒɪn/",
+    "meaning": "n. 利润率；余量"
+  },
+  "compliance": {
+    "ipa": "/kəmˈplaɪəns/",
+    "meaning": "n. 合规；遵守"
+  },
+  "colleague": {
+    "ipa": "/ˈkɒliːɡ/",
+    "meaning": "n. 同事"
+  },
+  "colleagues": {
+    "ipa": "/ˈkɒliːɡz/",
+    "meaning": "n. 同事们"
+  },
+  "department": {
+    "ipa": "/dɪˈpɑːtmənt/",
+    "meaning": "n. 部门；科系"
+  },
+  "appointment": {
+    "ipa": "/əˈpɔɪntmənt/",
+    "meaning": "n. 预约；约定"
+  },
+  "reschedule": {
+    "ipa": "/ˌriːˈʃedjuːl/",
+    "meaning": "v. 改期；重新安排"
+  },
+  "supplier": {
+    "ipa": "/səˈplaɪə/",
+    "meaning": "n. 供应商"
+  },
+  "conference": {
+    "ipa": "/ˈkɒnfərəns/",
+    "meaning": "n. 会议；研讨会"
+  },
+  "interview": {
+    "ipa": "/ˈɪntəvjuː/",
+    "meaning": "n./v. 面试；采访"
+  },
+  "intern": {
+    "ipa": "/ˈɪntɜːn/",
+    "meaning": "n. 实习生 v. 实习"
+  },
+  "internship": {
+    "ipa": "/ˈɪntɜːnʃɪp/",
+    "meaning": "n. 实习岗位；实习期"
+  },
+  "partnership": {
+    "ipa": "/ˈpɑːtnəʃɪp/",
+    "meaning": "n. 合作关系；伙伴关系"
+  },
+  "strategy": {
+    "ipa": "/ˈstrætədʒi/",
+    "meaning": "n. 战略；策略"
+  },
+  "workflow": {
+    "ipa": "/ˈwɜːkfləʊ/",
+    "meaning": "n. 工作流程"
+  },
+  "milestone": {
+    "ipa": "/ˈmaɪlstəʊn/",
+    "meaning": "n. 里程碑；关键节点"
+  },
+  "priority": {
+    "ipa": "/praɪˈɒrəti/",
+    "meaning": "n. 优先事项；优先级"
+  },
+  "prototype": {
+    "ipa": "/ˈprəʊtətaɪp/",
+    "meaning": "n. 原型；样机"
+  },
+  "onboarding": {
+    "ipa": "/ˈɒnbɔːdɪŋ/",
+    "meaning": "n. 入职引导；上线对接"
+  },
+  "procurement": {
+    "ipa": "/prəˈkjʊəmənt/",
+    "meaning": "n. 采购"
+  },
+  "renewal": {
+    "ipa": "/rɪˈnjuːəl/",
+    "meaning": "n. 续约；更新"
+  },
+  "clause": {
+    "ipa": "/klɔːz/",
+    "meaning": "n. 条款；从句"
+  },
+  "contingency": {
+    "ipa": "/kənˈtɪndʒənsi/",
+    "meaning": "n. 应急预案；突发情况"
+  },
+  "mitigate": {
+    "ipa": "/ˈmɪtɪɡeɪt/",
+    "meaning": "v. 缓解；减轻"
+  },
+  "mitigation": {
+    "ipa": "/ˌmɪtɪˈɡeɪʃn/",
+    "meaning": "n. 风险缓解"
+  },
+  "scalable": {
+    "ipa": "/ˈskeɪləbl/",
+    "meaning": "adj. 可扩展的；可规模化的"
+  },
+  "allocation": {
+    "ipa": "/ˌæləˈkeɪʃn/",
+    "meaning": "n. 分配；配额"
+  },
+  "audit": {
+    "ipa": "/ˈɔːdɪt/",
+    "meaning": "n./v. 审计；核查"
+  },
+  "briefing": {
+    "ipa": "/ˈbriːfɪŋ/",
+    "meaning": "n. 简报会；情况介绍"
+  },
+  "escalate": {
+    "ipa": "/ˈeskəleɪt/",
+    "meaning": "v. 升级处理；上报"
+  },
+  "retention": {
+    "ipa": "/rɪˈtenʃn/",
+    "meaning": "n. 留存率；保留"
+  },
+  "turnaround": {
+    "ipa": "/ˈtɜːnəraʊnd/",
+    "meaning": "n. 周转周期；好转"
+  },
+  "brochure": {
+    "ipa": "/ˈbrəʊʃə/",
+    "meaning": "n. 宣传册；小册子"
+  },
+  "exhibition": {
+    "ipa": "/ˌeksɪˈbɪʃn/",
+    "meaning": "n. 展览会；展会"
+  },
+  "warehouse": {
+    "ipa": "/ˈweəhaʊs/",
+    "meaning": "n. 仓库"
+  },
+  "inventory": {
+    "ipa": "/ˈɪnvəntri/",
+    "meaning": "n. 库存；存货"
+  },
+  "customs": {
+    "ipa": "/ˈkʌstəmz/",
+    "meaning": "n. 海关；关税"
+  },
+  "refund": {
+    "ipa": "/ˈriːfʌnd/",
+    "meaning": "n. 退款 v. 退还"
+  },
+  "apologize": {
+    "ipa": "/əˈpɒlədʒaɪz/",
+    "meaning": "v. 道歉"
+  },
+  "cooperation": {
+    "ipa": "/kəʊˌɒpəˈreɪʃn/",
+    "meaning": "n. 合作；协作"
+  },
+  "credentials": {
+    "ipa": "/krəˈdenʃlz/",
+    "meaning": "n. 证件；资历证明"
+  },
+  "escort": {
+    "ipa": "/ɪˈskɔːt/",
+    "meaning": "v. 陪同；护送"
+  },
+  "insightful": {
+    "ipa": "/ˈɪnsaɪtfl/",
+    "meaning": "adj. 有深刻见解的"
+  },
+  "collaboration": {
+    "ipa": "/kəˌlæbəˈreɪʃn/",
+    "meaning": "n. 协作；合作"
+  },
+  "liability": {
+    "ipa": "/ˌlaɪəˈbɪləti/",
+    "meaning": "n. 法律责任；赔偿责任"
+  },
+  "feasible": {
+    "ipa": "/ˈfiːzəbl/",
+    "meaning": "adj. 可行的"
+  },
+  "circulate": {
+    "ipa": "/ˈsɜːkjəleɪt/",
+    "meaning": "v. 分发；传阅"
+  },
+  "calibrated": {
+    "ipa": "/ˈkælɪbreɪtɪd/",
+    "meaning": "adj. 校准过的"
+  },
+  "encrypted": {
+    "ipa": "/ɪnˈkrɪptɪd/",
+    "meaning": "adj. 加密的"
+  },
+  "certification": {
+    "ipa": "/ˌsɜːtɪfɪˈkeɪʃn/",
+    "meaning": "n. 认证；证书"
+  },
+  "specifications": {
+    "ipa": "/ˌspesɪfɪˈkeɪʃnz/",
+    "meaning": "n. 规格；技术参数"
+  },
+  "consignment": {
+    "ipa": "/kənˈsaɪnmənt/",
+    "meaning": "n. 托运货物；一批货"
+  },
+  "amended": {
+    "ipa": "/əˈmendɪd/",
+    "meaning": "adj. 修订后的；更正后的"
+  },
+  "disruption": {
+    "ipa": "/dɪsˈrʌpʃn/",
+    "meaning": "n. 中断；扰乱"
+  },
+  "bottleneck": {
+    "ipa": "/ˈbɒtlnek/",
+    "meaning": "n. 瓶颈；卡点"
+  },
+  "reallocate": {
+    "ipa": "/ˌriːˈæləkeɪt/",
+    "meaning": "v. 重新调配"
+  },
+  "candor": {
+    "ipa": "/ˈkændə/",
+    "meaning": "n. 坦诚；直率"
+  },
+  "biodegradable": {
+    "ipa": "/ˌbaɪəʊdɪˈɡreɪdəbl/",
+    "meaning": "adj. 可生物降解的"
+  },
+  "replenishment": {
+    "ipa": "/rɪˈplenɪʃmənt/",
+    "meaning": "n. 补货；补充"
+  },
+  "ambiguous": {
+    "ipa": "/æmˈbɪɡjuəs/",
+    "meaning": "adj. 模糊的；不明确的"
+  },
+  "acquisition": {
+    "ipa": "/ˌækwɪˈzɪʃn/",
+    "meaning": "n. 获客；收购"
+  },
+  "anonymized": {
+    "ipa": "/əˈnɒnɪmaɪzd/",
+    "meaning": "adj. 匿名化处理的"
+  },
+  "perpetual": {
+    "ipa": "/pəˈpetʃuəl/",
+    "meaning": "adj. 永久的；长期的"
+  },
+  "jeopardize": {
+    "ipa": "/ˈdʒepədaɪz/",
+    "meaning": "v. 危及；损害"
+  },
+  "phased": {
+    "ipa": "/feɪzd/",
+    "meaning": "adj. 分阶段的"
+  },
+  "governance": {
+    "ipa": "/ˈɡʌvənəns/",
+    "meaning": "n. 治理；管理规范"
+  },
+  "confidentiality": {
+    "ipa": "/ˌkɒnfɪˌdenʃiˈæləti/",
+    "meaning": "n. 保密性；机密"
+  },
+  "blurry": {
+    "ipa": "/ˈblɜːri/",
+    "meaning": "adj. 模糊不清的"
+  },
+  "prescription": {
+    "ipa": "/prɪˈskrɪpʃn/",
+    "meaning": "n. 验光度数；处方"
+  },
+  "lightweight": {
+    "ipa": "/ˈlaɪtweɪt/",
+    "meaning": "adj. 轻便的"
+  },
+  "parcel": {
+    "ipa": "/ˈpɑːsl/",
+    "meaning": "n. 包裹"
+  },
+  "airmail": {
+    "ipa": "/ˈeəmeɪl/",
+    "meaning": "n. 航空邮件"
+  },
+  "cavity": {
+    "ipa": "/ˈkævəti/",
+    "meaning": "n. 蛀牙洞；腔"
+  },
+  "sensitive": {
+    "ipa": "/ˈsensətɪv/",
+    "meaning": "adj. 敏感的"
+  },
+  "refundable": {
+    "ipa": "/rɪˈfʌndəbl/",
+    "meaning": "adj. 可退还的"
+  },
+  "ceramics": {
+    "ipa": "/səˈræmɪks/",
+    "meaning": "n. 陶瓷器"
+  },
+  "transfer": {
+    "ipa": "/trænsˈfɜː/",
+    "meaning": "v./n. 换乘；转移"
+  },
+  "scenic": {
+    "ipa": "/ˈsiːnɪk/",
+    "meaning": "adj. 风景优美的"
+  },
+  "binoculars": {
+    "ipa": "/bɪˈnɒkjələz/",
+    "meaning": "n. 双筒望远镜"
+  },
+  "souvenirs": {
+    "ipa": "/ˌsuːvəˈnɪəz/",
+    "meaning": "n. 纪念品"
+  },
+  "complimentary": {
+    "ipa": "/ˌkɒmplɪˈmentri/",
+    "meaning": "adj. 免费的；赠送的"
+  },
+  "shuttle": {
+    "ipa": "/ˈʃʌtl/",
+    "meaning": "n. 穿梭巴士；班车"
+  },
+  "wrinkled": {
+    "ipa": "/ˈrɪŋkld/",
+    "meaning": "adj. 起皱的"
+  },
+  "detergent": {
+    "ipa": "/dɪˈtɜːdʒənt/",
+    "meaning": "n. 洗衣液；洗涤剂"
+  },
+  "resistance": {
+    "ipa": "/rɪˈzɪstəns/",
+    "meaning": "n. 电阻；阻力"
+  },
+  "ammeter": {
+    "ipa": "/ˈæmiːtə/",
+    "meaning": "n. 电流表"
+  },
+  "overwhelmed": {
+    "ipa": "/ˌəʊvəˈwelmd/",
+    "meaning": "adj. 压力山大的；不堪重负的"
+  },
+  "intermission": {
+    "ipa": "/ˌɪntəˈmɪʃn/",
+    "meaning": "n. 中场休息"
+  },
+  "bouquet": {
+    "ipa": "/buˈkeɪ/",
+    "meaning": "n. 花束"
+  },
+  "carnations": {
+    "ipa": "/kɑːˈneɪʃnz/",
+    "meaning": "n. 康乃馨"
+  },
+  "chewable": {
+    "ipa": "/ˈtʃuːəbl/",
+    "meaning": "adj. 可咀嚼的"
+  },
+  "faucet": {
+    "ipa": "/ˈfɔːsɪt/",
+    "meaning": "n. 水龙头"
+  },
+  "cluttered": {
+    "ipa": "/ˈklʌtəd/",
+    "meaning": "adj. 杂乱的；拥挤的"
+  },
+  "calligraphy": {
+    "ipa": "/kəˈlɪɡrəfi/",
+    "meaning": "n. 书法"
   }
 };

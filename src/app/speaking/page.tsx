@@ -15,7 +15,6 @@ import {
   HelpCircle,
   Lightbulb,
   Loader2,
-  MessageSquare,
   Mic,
   MicOff,
   Play,
@@ -24,7 +23,6 @@ import {
   Shuffle,
   Sparkles,
   Square,
-  Users,
   Volume2,
   Waves,
 } from "lucide-react";
@@ -167,7 +165,7 @@ export default function SpeakingPage() {
 
   const isXiaoxueStage = stage === "xiaoxue";
   const isHighStage = stage === "gaokao";
-  const isRoleplayStage = stage === "zhongkao" || stage === "gaokao";
+  const isRoleplayStage = !isXiaoxueStage;
   const requiredShadowThreshold = stage === "gaokao" || stage === "ielts" ? 80 : 70;
   const activeMaxGrade = activeGradeLevel;
   const [track, setTrack] = useState<OralTrack>(
@@ -422,9 +420,6 @@ export default function SpeakingPage() {
     else setHighGradeFilter("all");
   }, [stage, activeGradeLevel]);
 
-  const [shadowMode, setShadowMode] = useState<"dialogue" | "sentence">(
-    isRoleplayStage ? "dialogue" : "sentence"
-  );
   const [rpCategoryFilter, setRpCategoryFilter] = useState<"all" | DialogueCategory>("all");
   const [rpDialogueIdx, setRpDialogueIdx] = useState(0);
   const [rpStep, setRpStep] = useState(0);
@@ -448,8 +443,10 @@ export default function SpeakingPage() {
     }>;
   } | null>(null);
 
-  const baseRoleplayPool = isHighStage ? HIGH_ROLEPLAY_DIALOGUES : JUNIOR_ROLEPLAY_DIALOGUES;
-  const activeRpGradeFilter = isHighStage ? highGradeFilter : shadowGradeFilter;
+  const baseRoleplayPool =
+    isHighStage || stage === "ielts" ? HIGH_ROLEPLAY_DIALOGUES : JUNIOR_ROLEPLAY_DIALOGUES;
+  const activeRpGradeFilter =
+    stage === "ielts" ? "all" : isHighStage ? highGradeFilter : shadowGradeFilter;
 
   const roleplayDialogues = useMemo(() => {
     return baseRoleplayPool.filter((d) => {
@@ -474,7 +471,7 @@ export default function SpeakingPage() {
   const rpAllRecorded = rpStep >= rpStudentTurnIndices.length;
   const rpActiveTurnIdx = rpAllRecorded ? -1 : rpStudentTurnIndices[rpStep];
   const rpEffectiveTurnIdx = rpEditingTurnIdx !== null ? rpEditingTurnIdx : rpActiveTurnIdx;
-  const isRoleplayActive = isRoleplayStage && !handoff && shadowMode === "dialogue";
+  const isRoleplayActive = isRoleplayStage && !handoff;
 
   // --- Shared Audio Recorder + Speech Recognition ---
   const [recording, setRecording] = useState(false);
@@ -521,7 +518,6 @@ export default function SpeakingPage() {
 
   // Reset track-scoped selections ONLY when `track` or `stage` actually changes (not on free-mode or handoff toggles!)
   useEffect(() => {
-    setShadowMode(isRoleplayStage ? "dialogue" : "sentence");
     const firstTopic = SPEAKING_PART1_TOPICS.find((t) => t.track === track);
     if (firstTopic && !isFreeModeRef.current) {
       setScenarioId(firstTopic.id);
@@ -3192,11 +3188,11 @@ export default function SpeakingPage() {
                   {isRoleplayActive ? (
                     isEn ? (
                       <>
-                        <strong>Roleplay Practice</strong> puts you inside real-life scenarios (daily life, travel, hotel, study). AI plays one role and speaks first; you record your reply turn by turn until the whole conversation finishes, and <strong>every single line must reach {requiredShadowThreshold}%+</strong> to pass.
+                        <strong>Roleplay Practice</strong> puts you inside real-life scenarios (daily life, travel, hotel, study, and business). AI plays one role and speaks first; you record your reply turn by turn until the whole conversation finishes, and <strong>every single line must reach {requiredShadowThreshold}%+</strong> to pass.
                       </>
                     ) : (
                       <>
-                        <strong>角色对练</strong>模拟真实生活、旅游、酒店与学习场景：AI 扮演对话搭档先说一句，你必须录制下一句回应并推进剧情，<strong>整段对话全部录完</strong>后统一检测，且<strong>每一句都必须达到 {requiredShadowThreshold}% 以上</strong>才算通关（未达标的句子支持单独「重录这句」）。
+                        <strong>角色对练</strong>模拟真实生活、旅游、酒店、学习与商务场景：AI 扮演对话搭档先说一句，你必须录制下一句回应并推进剧情，<strong>整段对话全部录完</strong>后统一检测，且<strong>每一句都必须达到 {requiredShadowThreshold}% 以上</strong>才算通关（未达标的句子支持单独「重录这句」）。
                       </>
                     )
                   ) : isXiaoxueStage ? (
@@ -3211,11 +3207,11 @@ export default function SpeakingPage() {
                     )
                   ) : isEn ? (
                     <>
-                      <strong>Roleplay Practice (Single-Line Drill)</strong> trains authentic pronunciation, linking, and rhythm. Each sentence requires <strong>{requiredShadowThreshold}%+ match</strong> to pass.
+                      <strong>Roleplay Practice (Listening Import)</strong> lets you practice sentences imported from Listening. Each line requires <strong>{requiredShadowThreshold}%+ match</strong> to pass.
                     </>
                   ) : (
                     <>
-                      <strong>角色对练（单句精练模式）</strong>重点打磨高频地道表达与连读语调，每句匹配度需达到 <strong>{requiredShadowThreshold}% 及以上</strong>才算过关。
+                      <strong>角色对练（精听联动）</strong>支持逐句跟读从听力精听导入的对话原句，每句匹配度需达到 <strong>{requiredShadowThreshold}% 及以上</strong>才算过关。
                     </>
                   )}
                 </p>
@@ -3337,55 +3333,6 @@ export default function SpeakingPage() {
             )}
           </div>
 
-          {/* Junior & High School Mode Switcher: Multi-Turn Roleplay Dialogue vs Single-Sentence */}
-          {isRoleplayStage && !handoff && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200/80 bg-indigo-50/50 px-3.5 py-2.5">
-              <div className="inline-flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopReplySpeech();
-                    if (recording) stopRecording();
-                    setShadowMode("dialogue");
-                  }}
-                  className={`inline-flex min-h-[38px] touch-manipulation items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                    shadowMode === "dialogue"
-                      ? "bg-indigo-600 text-white shadow-sm"
-                      : "bg-white text-gray-700 hover:bg-indigo-50"
-                  }`}
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  <span>{isEn ? "Roleplay Practice (Multi-Turn)" : "角色对练（多轮互动）"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopReplySpeech();
-                    if (recording) stopRecording();
-                    setShadowMode("sentence");
-                  }}
-                  className={`inline-flex min-h-[38px] touch-manipulation items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                    shadowMode === "sentence"
-                      ? "bg-indigo-600 text-white shadow-sm"
-                      : "bg-white text-gray-700 hover:bg-indigo-50"
-                  }`}
-                >
-                  <MessageSquare className="h-3.5 w-3.5" />
-                  <span>{isEn ? "Single Sentence" : "单句精练"}</span>
-                </button>
-              </div>
-              <span className="text-[11px] text-indigo-700/90">
-                {shadowMode === "dialogue"
-                  ? isEn
-                    ? `AI speaks → You reply → Every line ≥ ${requiredShadowThreshold}% to pass`
-                    : `AI 说上一句 → 你录下一句 → 每句均需达 ${requiredShadowThreshold}%+ 通关`
-                  : isEn
-                  ? `Single-sentence drill · ${requiredShadowThreshold}%+ to pass`
-                  : `单句模仿连读、重音与升降调 · 每句需达 ${requiredShadowThreshold}%+`}
-              </span>
-            </div>
-          )}
-
           {isRoleplayActive ? (
             <div className="space-y-4">
               {/* Roleplay Overall Progress Bar */}
@@ -3434,35 +3381,43 @@ export default function SpeakingPage() {
               <div className="space-y-3 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {isHighStage
-                      ? HIGH_GRADE_OPTIONS.map((g) => (
-                          <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => setHighGradeFilter(g.id)}
-                            className={`min-h-[36px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                              highGradeFilter === g.id
-                                ? "bg-indigo-600 text-white shadow-sm"
-                                : "bg-white text-gray-600 hover:bg-gray-100"
-                            }`}
-                          >
-                            {isEn ? g.labelEn : g.labelZh}
-                          </button>
-                        ))
-                      : JUNIOR_GRADE_OPTIONS.map((g) => (
-                          <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => setShadowGradeFilter(g.id)}
-                            className={`min-h-[36px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                              shadowGradeFilter === g.id
-                                ? "bg-indigo-600 text-white shadow-sm"
-                                : "bg-white text-gray-600 hover:bg-gray-100"
-                            }`}
-                          >
-                            {isEn ? g.labelEn : g.labelZh}
-                          </button>
-                        ))}
+                    {stage === "ielts" ? (
+                      <span className="inline-flex min-h-[36px] items-center rounded-lg bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
+                        {isEn
+                          ? `IELTS Roleplay Bank (${baseRoleplayPool.length})`
+                          : `雅思高阶角色对练库（共 ${baseRoleplayPool.length} 段）`}
+                      </span>
+                    ) : isHighStage ? (
+                      HIGH_GRADE_OPTIONS.map((g) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => setHighGradeFilter(g.id)}
+                          className={`min-h-[36px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                            highGradeFilter === g.id
+                              ? "bg-indigo-600 text-white shadow-sm"
+                              : "bg-white text-gray-600 hover:bg-gray-100"
+                          }`}
+                        >
+                          {isEn ? g.labelEn : g.labelZh}
+                        </button>
+                      ))
+                    ) : (
+                      JUNIOR_GRADE_OPTIONS.map((g) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => setShadowGradeFilter(g.id)}
+                          className={`min-h-[36px] touch-manipulation whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                            shadowGradeFilter === g.id
+                              ? "bg-indigo-600 text-white shadow-sm"
+                              : "bg-white text-gray-600 hover:bg-gray-100"
+                          }`}
+                        >
+                          {isEn ? g.labelEn : g.labelZh}
+                        </button>
+                      ))
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -3477,7 +3432,7 @@ export default function SpeakingPage() {
                     >
                       {isEn ? "All Topics" : "全部场景"}
                     </button>
-                    {(["life", "travel", "hotel", "study"] as DialogueCategory[]).map((cat) => (
+                    {(["life", "travel", "hotel", "study", "business"] as DialogueCategory[]).map((cat) => (
                       <button
                         key={cat}
                         type="button"

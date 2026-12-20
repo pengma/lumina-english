@@ -1,7 +1,10 @@
 import { JUNIOR_ROLEPLAY_EXTRA_1 } from "./speaking-junior-dialogues-extra-1";
 import { JUNIOR_ROLEPLAY_EXTRA_2 } from "./speaking-junior-dialogues-extra-2";
+import { JUNIOR_ROLEPLAY_G9_EXTRA_1 } from "./speaking-junior-dialogues-g9-extra-1";
+import { JUNIOR_ROLEPLAY_G9_EXTRA_2 } from "./speaking-junior-dialogues-g9-extra-2";
+import { JUNIOR_ROLEPLAY_BUSINESS } from "./speaking-junior-dialogues-business";
 
-export type DialogueCategory = "life" | "travel" | "hotel" | "study";
+export type DialogueCategory = "life" | "travel" | "hotel" | "study" | "business";
 export type RoleplayGradeTag = "g7" | "g8" | "g9" | "g10" | "g11" | "g12";
 
 export interface RoleplayDialogueTurn {
@@ -56,6 +59,11 @@ export const DIALOGUE_CATEGORY_META: Record<
     labelZh: "校园学习",
     labelEn: "Study",
     badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  business: {
+    labelZh: "商务对话",
+    labelEn: "Business",
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-300",
   },
 };
 
@@ -899,4 +907,7 @@ export const JUNIOR_ROLEPLAY_DIALOGUES: JuniorRoleplayDialogue[] = [
   },
   ...JUNIOR_ROLEPLAY_EXTRA_1,
   ...JUNIOR_ROLEPLAY_EXTRA_2,
+  ...JUNIOR_ROLEPLAY_G9_EXTRA_1,
+  ...JUNIOR_ROLEPLAY_G9_EXTRA_2,
+  ...JUNIOR_ROLEPLAY_BUSINESS,
 ];
