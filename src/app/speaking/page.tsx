@@ -3564,96 +3564,41 @@ export default function SpeakingPage() {
                 );
               })()}
 
-              {/* Category Filters & Dialogue Selector */}
-              <div className="space-y-3 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
-                <div className="flex flex-col items-stretch gap-2.5">
-                  <div className="flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto pb-0.5 [-webkit-overflow-scrolling:touch] sm:flex-wrap sm:overflow-visible sm:pb-0">
-                    {stage === "ielts" && (
-                      <span className="inline-flex min-h-[40px] shrink-0 items-center rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700 sm:min-h-[38px] md:min-h-[40px]">
-                        {isEn
-                          ? `IELTS Roleplay Bank (${baseRoleplayPool.length})`
-                          : `雅思高阶角色对练库（共 ${baseRoleplayPool.length} 段）`}
-                      </span>
-                    )}
+              {/* Category Filters */}
+              <div className="rounded-2xl border border-gray-200 bg-[#f7f7f8] px-3 py-2.5 sm:px-4 sm:py-3">
+                <div className="flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto pb-0.5 [-webkit-overflow-scrolling:touch] sm:flex-wrap sm:overflow-visible sm:pb-0">
+                  {stage === "ielts" && (
+                    <span className="inline-flex min-h-[40px] shrink-0 items-center rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700 sm:min-h-[38px] md:min-h-[40px]">
+                      {isEn
+                        ? `IELTS Roleplay Bank (${baseRoleplayPool.length})`
+                        : `雅思高阶角色对练库（共 ${baseRoleplayPool.length} 段）`}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setRpCategoryFilter("all")}
+                    className={`min-h-[40px] shrink-0 touch-manipulation whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition sm:min-h-[38px] md:min-h-[40px] md:px-3.5 ${
+                      rpCategoryFilter === "all"
+                        ? "bg-gray-900 text-white shadow-sm"
+                        : "bg-white text-gray-600 hover:bg-gray-100"
+                    }`}
+                  >
+                    {isEn ? "All Topics" : "全部场景"}
+                  </button>
+                  {availableRpCategories.map((cat) => (
                     <button
+                      key={cat}
                       type="button"
-                      onClick={() => setRpCategoryFilter("all")}
+                      onClick={() => setRpCategoryFilter(cat)}
                       className={`min-h-[40px] shrink-0 touch-manipulation whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition sm:min-h-[38px] md:min-h-[40px] md:px-3.5 ${
-                        rpCategoryFilter === "all"
+                        rpCategoryFilter === cat
                           ? "bg-gray-900 text-white shadow-sm"
                           : "bg-white text-gray-600 hover:bg-gray-100"
                       }`}
                     >
-                      {isEn ? "All Topics" : "全部场景"}
+                      {isEn ? DIALOGUE_CATEGORY_META[cat].labelEn : DIALOGUE_CATEGORY_META[cat].labelZh}
                     </button>
-                    {availableRpCategories.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setRpCategoryFilter(cat)}
-                        className={`min-h-[40px] shrink-0 touch-manipulation whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition sm:min-h-[38px] md:min-h-[40px] md:px-3.5 ${
-                          rpCategoryFilter === cat
-                            ? "bg-gray-900 text-white shadow-sm"
-                            : "bg-white text-gray-600 hover:bg-gray-100"
-                        }`}
-                      >
-                        {isEn ? DIALOGUE_CATEGORY_META[cat].labelEn : DIALOGUE_CATEGORY_META[cat].labelZh}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div
-                  className={
-                    roleplayDialogues.length <= 6
-                      ? "flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1.5 [-webkit-overflow-scrolling:touch] md:grid md:grid-cols-2 md:overflow-visible md:pb-0 lg:grid-cols-3 xl:grid-cols-4"
-                      : "flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1.5 [-webkit-overflow-scrolling:touch]"
-                  }
-                >
-                  {roleplayDialogues.map((dlg, idx) => {
-                    const isSelected = dlg.id === currentRoleplay.id;
-                    const isDone = shadowMasteredSet.has(dlg.id);
-                    const meta = DIALOGUE_CATEGORY_META[dlg.category];
-                    const cardBadge = formatRoleplayBadge(dlg.unitBadge, dlg.category);
-                    return (
-                      <button
-                        key={dlg.id}
-                        type="button"
-                        onClick={() => selectRoleplayIdx(idx)}
-                        className={`${
-                          roleplayDialogues.length <= 6
-                            ? "w-[228px] shrink-0 snap-start sm:w-[248px] md:w-auto"
-                            : "w-[228px] shrink-0 snap-start sm:w-[252px] md:w-[272px]"
-                        } touch-manipulation rounded-xl border p-3 text-left transition ${
-                          isSelected
-                            ? "border-indigo-500 bg-white shadow-sm ring-1 ring-indigo-200"
-                            : isDone
-                            ? "border-emerald-200 bg-emerald-50/50 hover:bg-white"
-                            : "border-gray-200 bg-white/80 hover:bg-white"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className={`truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
-                            {cardBadge}
-                          </span>
-                          {isDone && (
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                              <Check className="h-2.5 w-2.5" />
-                              {isEn ? "Done" : "已练"}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-2 truncate text-[13px] font-semibold text-gray-900">
-                          {isEn ? dlg.titleEn : dlg.title}
-                        </div>
-                        <div className="mt-1 text-[11px] text-gray-500">
-                          {isEn
-                            ? `${dlg.turns.length} turns · ${dlg.turns.filter((t) => t.speaker === "student").length} replies`
-                            : `共 ${dlg.turns.length} 句对话 · 需你回应 ${dlg.turns.filter((t) => t.speaker === "student").length} 轮`}
-                        </div>
-                      </button>
-                    );
-                  })}
+                  ))}
                 </div>
               </div>
 
@@ -3693,20 +3638,19 @@ export default function SpeakingPage() {
                         </span>
                       )}
                     </div>
-                    <h2 className="text-base font-bold text-gray-900 sm:text-lg">
-                      {isEn ? currentRoleplay.titleEn : currentRoleplay.title}
-                    </h2>
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <h2 className="text-base font-bold text-gray-900 sm:text-lg">
+                        {isEn ? currentRoleplay.titleEn : currentRoleplay.title}
+                      </h2>
+                      {!isEn && currentRoleplay.titleEn && (
+                        <span className="text-xs font-medium text-gray-500 sm:text-sm">
+                          {currentRoleplay.titleEn}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs leading-relaxed text-gray-600 sm:text-[13px]">
                       {isEn ? currentRoleplay.scenarioEn : currentRoleplay.scenarioZh}
                     </p>
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] sm:text-xs">
-                      <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
-                        {isEn ? `AI Role: ${currentRoleplay.aiRoleEn}` : `AI 扮演：${currentRoleplay.aiRoleZh}`}
-                      </span>
-                      <span className="rounded-lg bg-indigo-50 px-2.5 py-1 font-medium text-indigo-700">
-                        {isEn ? `Your Role: ${currentRoleplay.studentRoleEn}` : `你扮演：${currentRoleplay.studentRoleZh}`}
-                      </span>
-                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
