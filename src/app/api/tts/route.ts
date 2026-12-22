@@ -894,11 +894,18 @@ export async function GET(req: Request) {
 
   const preferred = (process.env.TTS_PROVIDER || "").trim().toLowerCase();
 
-  // 默认优先级：豆包语音 3.0/2.0 -> 腾讯云精品英文语音（大陆直连，男女声齐备）-> 其他已配置云端引擎 -> 微软 Edge 神经语音 -> 有道/百度词典音色
+  // 默认优先级：微软 Edge 神经语音（免费高清，男女声齐全）-> 豆包语音 3.0/2.0 -> 腾讯云精品英文语音 -> 其他已配置云端引擎 -> 有道/百度词典音色
   const tryChain: Array<{
     name: string;
     run: () => Promise<{ buf: ArrayBuffer; provider: string } | null>;
   }> = [
+    {
+      name: "edge-neural",
+      run: async () => {
+        const buf = await fetchEdgeNeuralTTS(text, accent, voice, dialogueMode);
+        return buf ? { buf, provider: "edge-neural" } : null;
+      },
+    },
     { name: "volcengine", run: () => fetchVolcengineTTS(text, accent, voice) },
     {
       name: "tencent-tts",
@@ -926,13 +933,6 @@ export async function GET(req: Request) {
       run: async () => {
         const buf = await fetchElevenLabsTTS(text, accent, voice);
         return buf ? { buf, provider: "elevenlabs" } : null;
-      },
-    },
-    {
-      name: "edge-neural",
-      run: async () => {
-        const buf = await fetchEdgeNeuralTTS(text, accent, voice, dialogueMode);
-        return buf ? { buf, provider: "edge-neural" } : null;
       },
     },
   ];

@@ -551,13 +551,13 @@ export default function ReadingPage() {
       const item = chunks[idx];
       const nextItem = chunks[idx + 1];
       const useBrowserDirectly = lockedProviderRef.current === "browser-local";
-      // 阅读理解禁止使用豆包语音和微软 TTS，仅允许腾讯 TTS + 浏览器合成
+      // 阅读理解优先使用微软 Edge 神经语音，首句成功后锁定整篇音色，失败时自动降级到其他云端/浏览器引擎
+      const targetProvider = lockedProviderRef.current || "edge-neural";
       if (nextItem && !useBrowserDirectly) {
         prefetchEnglish(nextItem.text, readAccent, {
           sentenceMode: true,
           voice: "female",
-          preferredProvider: "tencent-tts",
-          strictProvider: true,
+          preferredProvider: targetProvider,
         });
       }
       setActiveParaId(item.paraId);
@@ -567,8 +567,7 @@ export default function ReadingPage() {
         sentenceMode: true,
         voice: "female",
         preferBrowser: useBrowserDirectly,
-        preferredProvider: "tencent-tts",
-        strictProvider: true,
+        preferredProvider: targetProvider,
         onProvider: (provider) => {
           if (!lockedProviderRef.current && provider) {
             lockedProviderRef.current = provider;
@@ -1325,8 +1324,7 @@ export default function ReadingPage() {
                         onClick={() =>
                           speakEnglish(activeWord.word, readAccent, {
                             voice: "female",
-                            preferredProvider: "tencent-tts",
-                            strictProvider: true,
+                            preferredProvider: "edge-neural",
                           })
                         }
                         className="inline-flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-indigo-600 transition hover:bg-indigo-100"
@@ -1389,8 +1387,7 @@ export default function ReadingPage() {
                         onClick={() =>
                           speakEnglish(activeWord.word, readAccent, {
                             voice: "female",
-                            preferredProvider: "tencent-tts",
-                            strictProvider: true,
+                            preferredProvider: "edge-neural",
                           })
                         }
                         className="inline-flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-indigo-600 active:bg-indigo-100"
