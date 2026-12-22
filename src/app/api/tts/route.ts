@@ -172,7 +172,8 @@ async function fetchEdgeNeuralTTS(
   let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     const synthPromise = (async () => {
-      await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+      // 24kHz 48kbps 单声道 MP3 在人声朗读场景下听感与 96kbps 几乎无差异，但体积直接减半（省 50% 流量且首句加载更快）
+      await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
       const { audioStream } = tts.toStream(
         text,
         dialogueMode ? { rate: "-3%" } : undefined
@@ -813,11 +814,17 @@ async function fetchTencentTTS(
 
 
 function audioResponse(buf: ArrayBuffer, provider: string) {
+  const isFallback = provider.startsWith("fallback-");
   return new NextResponse(buf, {
     status: 200,
     headers: {
       "Content-Type": "audio/mpeg",
-      "Cache-Control": "public, max-age=86400",
+      "Cache-Control": isFallback
+        ? "public, max-age=3600, s-maxage=3600"
+        : "public, max-age=604800, s-maxage=2592000, stale-while-revalidate=86400",
+      "Netlify-CDN-Cache-Control": isFallback
+        ? "public, max-age=3600"
+        : "public, max-age=2592000, durable",
       "X-TTS-Provider": provider,
     },
   });
@@ -825,6 +832,7 @@ function audioResponse(buf: ArrayBuffer, provider: string) {
 
 function getVoiceConfigSignature(): string {
   const parts = [
+    "edge-48k",
     process.env.TTS_PROVIDER?.trim() || "",
     process.env.VOLCENGINE_TTS_RESOURCE_ID?.trim() || "",
     process.env.VOLCENGINE_TTS_MODEL_ID?.trim() || "",
@@ -845,7 +853,12 @@ export async function GET(req: Request) {
   if (searchParams.get("meta") === "1") {
     return NextResponse.json(
       { sig: getVoiceConfigSignature() },
-      { headers: { "Cache-Control": "no-store" } }
+      {
+        headers: {
+          "Cache-Control": "public, max-age=300, s-maxage=3600",
+          "Netlify-CDN-Cache-Control": "public, max-age=3600, durable",
+        },
+      }
     );
   }
 

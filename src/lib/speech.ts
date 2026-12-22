@@ -290,6 +290,8 @@ const IDB_MAX_ENTRIES = 2000;
 const IDB_TTL_STUDIO_MS = 30 * 24 * 60 * 60 * 1000;
 const IDB_TTL_FALLBACK_MS = 6 * 60 * 60 * 1000;
 const VOICE_SIG_STORAGE_KEY = "lumina_tts_voice_sig";
+const VOICE_SIG_CHECKED_AT_KEY = "lumina_tts_voice_sig_checked_at";
+const VOICE_SIG_CHECK_TTL_MS = 30 * 60 * 1000;
 let idbOpenPromise: Promise<IDBDatabase | null> | null = null;
 let activeVoiceSig = "";
 let voiceSigSyncPromise: Promise<string> | null = null;
@@ -319,7 +321,12 @@ function ensureVoiceSigSynced(): Promise<string> {
     try {
       const stored = window.localStorage.getItem(VOICE_SIG_STORAGE_KEY) || "";
       if (stored && !activeVoiceSig) activeVoiceSig = stored;
-      const res = await fetch("/api/tts?meta=1", { cache: "no-store" });
+      const lastCheckedRaw = window.sessionStorage.getItem(VOICE_SIG_CHECKED_AT_KEY);
+      const lastChecked = lastCheckedRaw ? Number(lastCheckedRaw) : 0;
+      if (stored && lastChecked > 0 && Date.now() - lastChecked < VOICE_SIG_CHECK_TTL_MS) {
+        return stored;
+      }
+      const res = await fetch("/api/tts?meta=1");
       if (!res.ok) return activeVoiceSig;
       const data = (await res.json()) as { sig?: string };
       const nextSig = (data?.sig || "").trim();
@@ -330,6 +337,7 @@ function ensureVoiceSigSynced(): Promise<string> {
         activeVoiceSig = nextSig;
         try {
           window.localStorage.setItem(VOICE_SIG_STORAGE_KEY, nextSig);
+          window.sessionStorage.setItem(VOICE_SIG_CHECKED_AT_KEY, String(Date.now()));
         } catch {
           // ignore storage errors
         }
@@ -982,7 +990,7 @@ function buildTtsUrl(
     : "";
   const strictParam = options?.strictProvider && options?.preferredProvider ? "&strict=1" : "";
   const sigParam = activeVoiceSig ? `&sig=${encodeURIComponent(activeVoiceSig)}` : "";
-  const url = `/api/tts?v=11&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}${providerParam}${strictParam}${sigParam}`;
+  const url = `/api/tts?v=12&text=${encodeURIComponent(clean)}&accent=${accent}${modeParam}${voiceParam}${providerParam}${strictParam}${sigParam}`;
   return { url, cacheKey };
 }
 

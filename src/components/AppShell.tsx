@@ -134,13 +134,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    const SETTINGS_CACHE_KEY = "lumina_app_settings_v1";
+    const SETTINGS_CACHE_TTL_MS = 5 * 60 * 1000;
+
     const loadGlobalSettings = async () => {
+      try {
+        const cachedRaw = window.sessionStorage.getItem(SETTINGS_CACHE_KEY);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw) as {
+            showSpeechProviderBadge?: boolean;
+            expiresAt?: number;
+          };
+          if (typeof parsed.expiresAt === "number" && parsed.expiresAt > Date.now()) {
+            if (!cancelled) {
+              setShowSpeechProviderBadge(Boolean(parsed.showSpeechProviderBadge));
+            }
+            return;
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
       try {
         const res = await fetch("/api/app-settings", { cache: "no-store" });
         if (!res.ok) return;
         const data = (await res.json()) as { showSpeechProviderBadge?: boolean };
+        const enabled = Boolean(data.showSpeechProviderBadge);
+        try {
+          window.sessionStorage.setItem(
+            SETTINGS_CACHE_KEY,
+            JSON.stringify({
+              showSpeechProviderBadge: enabled,
+              expiresAt: Date.now() + SETTINGS_CACHE_TTL_MS,
+            })
+          );
+        } catch {
+          // ignore storage errors
+        }
         if (!cancelled) {
-          setShowSpeechProviderBadge(Boolean(data.showSpeechProviderBadge));
+          setShowSpeechProviderBadge(enabled);
         }
       } catch {
         // Keep default false
@@ -152,6 +184,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       const detail = (ev as CustomEvent<{ showSpeechProviderBadge?: boolean }>).detail;
       if (detail && typeof detail.showSpeechProviderBadge === "boolean") {
         setShowSpeechProviderBadge(detail.showSpeechProviderBadge);
+        try {
+          window.sessionStorage.setItem(
+            SETTINGS_CACHE_KEY,
+            JSON.stringify({
+              showSpeechProviderBadge: detail.showSpeechProviderBadge,
+              expiresAt: Date.now() + SETTINGS_CACHE_TTL_MS,
+            })
+          );
+        } catch {
+          // ignore storage errors
+        }
       }
     };
     window.addEventListener("lumina:app-settings-changed", onSettingsChanged);

@@ -25,7 +25,9 @@ interface CachedPoolMeta {
   items?: Array<{ id: string; category: string }>;
 }
 
-const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000;
+const CLIENT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const POOL_META_LS_PREFIX = "lumina_pool_meta_v1:";
+const SUMMARY_LS_PREFIX = "lumina_dash_summary_v1:";
 const poolMetaCache = new Map<string, { data: CachedPoolMeta; expiresAt: number }>();
 const dashboardSummaryCache = new Map<
   LearningStage,
@@ -34,6 +36,33 @@ const dashboardSummaryCache = new Map<
     expiresAt: number;
   }
 >();
+
+function readLocalCache<T>(storageKey: string): T | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data?: T; expiresAt?: number };
+    if (parsed && typeof parsed.expiresAt === "number" && parsed.expiresAt > Date.now() && parsed.data) {
+      return parsed.data;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeLocalCache<T>(storageKey: string, data: T, ttlMs: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({ data, expiresAt: Date.now() + ttlMs })
+    );
+  } catch {
+    // ignore quota / private mode errors
+  }
+}
 
 async function fetchCachedPoolMeta(
   mod: "vocab" | "grammar" | "reading" | "listening",
@@ -48,6 +77,11 @@ async function fetchCachedPoolMeta(
   if (hit && hit.expiresAt > Date.now()) {
     return hit.data;
   }
+  const persisted = readLocalCache<CachedPoolMeta>(`${POOL_META_LS_PREFIX}${cacheKey}`);
+  if (persisted && persisted.source === "supabase") {
+    poolMetaCache.set(cacheKey, { data: persisted, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
+    return persisted;
+  }
   try {
     const qs = new URLSearchParams({ module: mod, stage });
     if (gradeParam) qs.set("maxGrade", gradeParam);
@@ -56,6 +90,7 @@ async function fetchCachedPoolMeta(
     const data = (await res.json()) as CachedPoolMeta;
     if (data.source === "supabase") {
       poolMetaCache.set(cacheKey, { data, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
+      writeLocalCache(`${POOL_META_LS_PREFIX}${cacheKey}`, data, CLIENT_CACHE_TTL_MS);
       return data;
     }
     return null;
@@ -939,6 +974,20 @@ export async function fetchDashboardSummary(stage: LearningStage): Promise<{
     return memHit.data;
   }
 
+  const persistedSummary = readLocalCache<{
+    vocabCount: number;
+    readingTitle: string;
+    readingQuestionCount: number;
+    source: DataSource;
+  }>(`${SUMMARY_LS_PREFIX}${stage}`);
+  if (persistedSummary) {
+    dashboardSummaryCache.set(stage, {
+      data: persistedSummary,
+      expiresAt: Date.now() + CLIENT_CACHE_TTL_MS,
+    });
+    return persistedSummary;
+  }
+
   if (typeof window !== "undefined") {
     try {
       const res = await fetch(`/api/content/summary?stage=${encodeURIComponent(stage)}`);
@@ -950,6 +999,7 @@ export async function fetchDashboardSummary(stage: LearningStage): Promise<{
           source: DataSource;
         };
         dashboardSummaryCache.set(stage, { data, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
+        writeLocalCache(`${SUMMARY_LS_PREFIX}${stage}`, data, CLIENT_CACHE_TTL_MS);
         return data;
       }
     } catch {
