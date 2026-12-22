@@ -3,7 +3,14 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Languages, Loader2, Lock, Shuffle, RotateCcw, Award, Sparkles, Volume2, Square } from "lucide-react";
-import { prefetchEnglish, speakEnglish, stopSpeaking, type EnglishAccent } from "@/lib/speech";
+import {
+  prefetchEnglish,
+  speakEnglish,
+  startPrefetchEnglishQueue,
+  stopSpeaking,
+  type EnglishAccent,
+  type PrefetchTtsItem,
+} from "@/lib/speech";
 import { SEED_READING_PASSAGE } from "@/data/seed";
 import {
   clearCloudMasteredIds,
@@ -500,43 +507,84 @@ export default function ReadingPage() {
     };
   }, [stopArticleReading, selectedIdx, stage, passage?.id]);
 
+  const buildReadingSpeechChunks = useCallback(
+    (targetPassage: ReadingPassage): Array<{ paraId: string; text: string }> => {
+      const chunks: Array<{ paraId: string; text: string }> = [];
+      const cleanTitle = targetPassage.title?.trim();
+      if (cleanTitle) {
+        chunks.push({ paraId: "__title__", text: cleanTitle });
+      }
+      for (const para of targetPassage.paragraphs) {
+        const rawSentences = (para.text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [para.text])
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        // 合并过短的开头/感叹句（如 "Hello!"）与下一句，保证同一段语气连贯、音色一致
+        const sentences: string[] = [];
+        for (const s of rawSentences) {
+          if (
+            sentences.length > 0 &&
+            sentences[sentences.length - 1].length < 32 &&
+            sentences[sentences.length - 1].length + s.length + 1 <= 220
+          ) {
+            sentences[sentences.length - 1] = `${sentences[sentences.length - 1]} ${s}`;
+          } else {
+            sentences.push(s);
+          }
+        }
+
+        for (const s of sentences) {
+          if (s.length <= 260) {
+            chunks.push({ paraId: para.id, text: s });
+          } else {
+            const parts = s.match(/[^,;]+[,;]?/g) || [s];
+            for (const pt of parts) {
+              const clean = pt.trim();
+              if (clean) chunks.push({ paraId: para.id, text: clean });
+            }
+          }
+        }
+      }
+      return chunks;
+    },
+    []
+  );
+
+  // 打开或切换阅读文章/口音时，后台静默按小批次预取整篇文章朗读音频与可点查词汇音频到本地缓存
+  useEffect(() => {
+    if (!passage) return;
+    const chunks = buildReadingSpeechChunks(passage);
+    const dictWords = Object.keys(passage.dictionary || {})
+      .map((w) => w.trim())
+      .filter((w) => w && /^[a-z][a-z' -]{0,30}$/i.test(w));
+
+    const items: PrefetchTtsItem[] = [
+      ...chunks.map((item) => ({
+        text: item.text,
+        accent: readAccent,
+        options: {
+          sentenceMode: true,
+          voice: "female" as const,
+        },
+      })),
+      ...dictWords.map((word) => ({
+        text: word,
+        accent: readAccent,
+        options: {
+          voice: "female" as const,
+        },
+      })),
+    ];
+
+    return startPrefetchEnglishQueue(items, { batchSize: 2, delayMs: 250 });
+  }, [passage, readAccent, buildReadingSpeechChunks]);
+
   const startArticleReading = () => {
     if (!passage) return;
     setReadingStarted();
     stopArticleReading();
 
-    const chunks: Array<{ paraId: string; text: string }> = [];
-    const cleanTitle = passage.title?.trim();
-    if (cleanTitle) {
-      chunks.push({ paraId: "__title__", text: cleanTitle });
-    }
-    for (const para of passage.paragraphs) {
-      const rawSentences = (para.text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [para.text])
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      // 合并过短的开头/感叹句（如 "Hello!"）与下一句，保证同一段语气连贯、音色一致
-      const sentences: string[] = [];
-      for (const s of rawSentences) {
-        if (sentences.length > 0 && sentences[sentences.length - 1].length < 32 && sentences[sentences.length - 1].length + s.length + 1 <= 220) {
-          sentences[sentences.length - 1] = `${sentences[sentences.length - 1]} ${s}`;
-        } else {
-          sentences.push(s);
-        }
-      }
-
-      for (const s of sentences) {
-        if (s.length <= 260) {
-          chunks.push({ paraId: para.id, text: s });
-        } else {
-          const parts = s.match(/[^,;]+[,;]?/g) || [s];
-          for (const pt of parts) {
-            const clean = pt.trim();
-            if (clean) chunks.push({ paraId: para.id, text: clean });
-          }
-        }
-      }
-    }
+    const chunks = buildReadingSpeechChunks(passage);
     if (chunks.length === 0) return;
 
     readActiveRef.current = true;
@@ -551,8 +599,8 @@ export default function ReadingPage() {
       const item = chunks[idx];
       const nextItem = chunks[idx + 1];
       const useBrowserDirectly = lockedProviderRef.current === "browser-local";
-      // 阅读理解优先使用微软 Edge 神经语音，首句成功后锁定整篇音色，失败时自动降级到其他云端/浏览器引擎
-      const targetProvider = lockedProviderRef.current || "edge-neural";
+      // 阅读理解默认走服务端首位引擎（微软 Edge 神经语音），首句成功后锁定整篇音色，降级时也可正常命中缓存
+      const targetProvider = lockedProviderRef.current;
       if (nextItem && !useBrowserDirectly) {
         prefetchEnglish(nextItem.text, readAccent, {
           sentenceMode: true,
@@ -1324,7 +1372,6 @@ export default function ReadingPage() {
                         onClick={() =>
                           speakEnglish(activeWord.word, readAccent, {
                             voice: "female",
-                            preferredProvider: "edge-neural",
                           })
                         }
                         className="inline-flex h-8 w-8 shrink-0 touch-manipulation items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-indigo-600 transition hover:bg-indigo-100"
@@ -1387,7 +1434,6 @@ export default function ReadingPage() {
                         onClick={() =>
                           speakEnglish(activeWord.word, readAccent, {
                             voice: "female",
-                            preferredProvider: "edge-neural",
                           })
                         }
                         className="inline-flex h-9 w-9 shrink-0 touch-manipulation items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-indigo-600 active:bg-indigo-100"

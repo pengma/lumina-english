@@ -63,8 +63,10 @@ import {
   primeAudioPlaybackForIOS,
   releaseAudioSessionForRecording,
   speakEnglish,
+  startPrefetchEnglishQueue,
   stopSpeaking,
   type EnglishAccent,
+  type PrefetchTtsItem,
   type SpeechVoiceRole,
 } from "@/lib/speech";
 import {
@@ -2023,6 +2025,58 @@ export default function SpeakingPage() {
 
   // --- Tab 3 actions (Shadowing) ---
   const currentShadow = shadowingList[Math.min(shadowIdx, Math.max(0, shadowingList.length - 1))];
+
+  // 打开或切换口语模块/对话/跟读/口音时，后台静默预取当前可朗读的全部台词与句子到本地缓存
+  useEffect(() => {
+    const items: PrefetchTtsItem[] = [];
+    const pushSplitText = (text: string, voice: SpeechVoiceRole, dialogueMode: boolean) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      const chunks =
+        trimmed.length <= 240
+          ? [trimmed]
+          : (trimmed.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [trimmed])
+              .map((s) => s.trim())
+              .filter(Boolean);
+      for (const c of chunks) {
+        items.push({
+          text: c,
+          accent,
+          options: { sentenceMode: true, dialogueMode, voice },
+        });
+      }
+    };
+
+    if (activeTab === "shadowing") {
+      if (isRoleplayActive && currentRoleplay?.turns?.length) {
+        for (const turn of currentRoleplay.turns) {
+          const voice: SpeechVoiceRole = turn.speaker === "student" ? "male" : "female";
+          pushSplitText(turn.text, voice, true);
+        }
+      } else if (shadowingList.length > 0) {
+        const startIdx = Math.min(shadowIdx, Math.max(0, shadowingList.length - 1));
+        const ordered = [
+          ...shadowingList.slice(startIdx),
+          ...shadowingList.slice(0, startIdx),
+        ].slice(0, 12);
+        for (const s of ordered) {
+          pushSplitText(s.sentence, "female", false);
+        }
+      }
+    } else if (activeTab === "part1") {
+      for (const m of messages) {
+        if (m.role === "ai") pushSplitText(m.text, "female", false);
+      }
+    } else if (activeTab === "part2" && currentCue) {
+      pushSplitText(currentCue.prompt, "female", false);
+      for (const qText of currentCue.part3Questions || []) {
+        pushSplitText(qText, "female", false);
+      }
+    }
+
+    if (items.length === 0) return;
+    return startPrefetchEnglishQueue(items, { batchSize: 2, delayMs: 250 });
+  }, [activeTab, isRoleplayActive, currentRoleplay, shadowingList, shadowIdx, messages, currentCue, accent]);
   const [activeShadowWord, setActiveShadowWord] = useState<SavedWord | null>(null);
   const [shadowWordPos, setShadowWordPos] = useState<{
     left: number;

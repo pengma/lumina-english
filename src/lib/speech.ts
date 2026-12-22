@@ -286,7 +286,7 @@ export function subscribePreferLocalVoice(listener: (enabled: boolean) => void):
 // IndexedDB 持久化音频缓存：听过或预取过的音频刷新页面不丢失，二次播放 0 流量秒开
 const IDB_NAME = "lumina_tts_cache_v6";
 const IDB_STORE = "audio";
-const IDB_MAX_ENTRIES = 320;
+const IDB_MAX_ENTRIES = 2000;
 const IDB_TTL_STUDIO_MS = 30 * 24 * 60 * 60 * 1000;
 const IDB_TTL_FALLBACK_MS = 6 * 60 * 60 * 1000;
 const VOICE_SIG_STORAGE_KEY = "lumina_tts_voice_sig";
@@ -1031,13 +1031,13 @@ export function prefetchEnglish(
     preferredProvider?: string;
     strictProvider?: boolean;
   }
-) {
-  if (typeof window === "undefined") return;
-  if (getPreferLocalVoice()) return;
+): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (getPreferLocalVoice()) return Promise.resolve(false);
   const clean = text.trim();
-  if (!clean) return;
+  if (!clean) return Promise.resolve(false);
   const firstChunk = splitIntoTtsChunks(clean, 260)[0];
-  if (!firstChunk) return;
+  if (!firstChunk) return Promise.resolve(false);
 
   const { url, cacheKey } = buildTtsUrl(firstChunk, accent, options);
   if (
@@ -1045,16 +1045,99 @@ export function prefetchEnglish(
       providerMatches(ttsProviderCache.get(cacheKey), options?.preferredProvider)) ||
     ttsInFlight.has(cacheKey)
   ) {
-    return;
+    return Promise.resolve(false);
   }
 
-  void idbGetAudio(cacheKey).then((persisted) => {
-    if (persisted && providerMatches(persisted.provider, options?.preferredProvider)) {
-      putMemoryAudioCache(cacheKey, persisted.blob, persisted.provider, Boolean(options?.preferredProvider));
-      return;
-    }
-    void fetchTtsAudioDeduplicated(url, cacheKey, Boolean(options?.preferredProvider));
+  return idbGetAudio(cacheKey)
+    .then((persisted) => {
+      if (persisted && providerMatches(persisted.provider, options?.preferredProvider)) {
+        putMemoryAudioCache(cacheKey, persisted.blob, persisted.provider, Boolean(options?.preferredProvider));
+        return false;
+      }
+      return fetchTtsAudioDeduplicated(url, cacheKey, Boolean(options?.preferredProvider)).then(
+        () => true
+      );
+    })
+    .catch(() => false);
+}
+
+export interface PrefetchTtsItem {
+  text: string;
+  accent?: EnglishAccent;
+  options?: {
+    sentenceMode?: boolean;
+    dialogueMode?: boolean;
+    voice?: SpeechVoiceRole;
+    preferredProvider?: string;
+    strictProvider?: boolean;
+  };
+}
+
+let activePrefetchQueueGen = 0;
+
+function waitUntilPrefetchAllowed(isCancelled: () => boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (isCancelled()) {
+        resolve();
+        return;
+      }
+      const hidden = typeof document !== "undefined" && document.hidden;
+      if (!speechLoading && !hidden) {
+        resolve();
+        return;
+      }
+      window.setTimeout(check, 200);
+    };
+    check();
   });
+}
+
+/**
+ * 后台静默按小并发批次预取一组语音到内存 + IndexedDB 缓存：
+ * - 先等待音色签名同步完成，避免首屏竞态清空刚预取的缓存
+ * - 全局单队列世代隔离，切页/切题立即中止旧队列，回到原页自动跳过已缓存项并断点续传
+ * - 用户点击前台朗读（speechLoading）或 iPad 切后台/锁屏（document.hidden）时自动让路暂停
+ */
+export function startPrefetchEnglishQueue(
+  items: PrefetchTtsItem[],
+  config?: { batchSize?: number; delayMs?: number }
+): () => void {
+  if (typeof window === "undefined" || items.length === 0) return () => {};
+  const queueGen = ++activePrefetchQueueGen;
+  let cancelled = false;
+  const isStopped = () => cancelled || queueGen !== activePrefetchQueueGen;
+  const batchSize = Math.max(1, config?.batchSize ?? 2);
+  const delayMs = Math.max(0, config?.delayMs ?? 200);
+
+  const timer = window.setTimeout(() => {
+    void (async () => {
+      await ensureVoiceSigSynced();
+      if (isStopped()) return;
+
+      for (let i = 0; i < items.length; i += batchSize) {
+        if (isStopped()) return;
+        await waitUntilPrefetchAllowed(isStopped);
+        if (isStopped()) return;
+
+        const batch = items.slice(i, i + batchSize);
+        const results = await Promise.all(
+          batch.map((item) =>
+            prefetchEnglish(item.text, item.accent ?? "en-US", item.options)
+          )
+        );
+        // 仅当本批实际发起了网络请求时才短暂让出 80ms；命中本地缓存的条目零延迟快速跳过
+        if (!isStopped() && results.some(Boolean)) {
+          await new Promise((r) => window.setTimeout(r, 80));
+        }
+      }
+    })();
+  }, delayMs);
+
+  return () => {
+    cancelled = true;
+    window.clearTimeout(timer);
+  };
 }
 
 export function speakEnglish(

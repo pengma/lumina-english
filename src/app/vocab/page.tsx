@@ -49,7 +49,7 @@ import {
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
-import { prefetchEnglish, speakEnglish, stopSpeaking } from "@/lib/speech";
+import { startPrefetchEnglishQueue, speakEnglish, stopSpeaking, type PrefetchTtsItem } from "@/lib/speech";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, FSRSRating, LearningStage, SavedWord, VocabWord } from "@/types/learning";
 
@@ -788,7 +788,6 @@ export default function VocabPage() {
     ? queue
     : completionQueue;
   const current = activeQueue[0];
-  const nextWord = activeQueue[1]?.word;
   const isWordSaved = current ? savedWords.some((w) => w.word === current.word) : false;
 
   const completionSlots = useMemo<CompletionSlot[]>(() => {
@@ -867,19 +866,27 @@ export default function VocabPage() {
     }
   }, [current?.id, studyMode, loading, blankSlots.length, completionAttemptSeq]);
 
-  // 静默预取当前词、下一个词以及展开后的例句发音，点击朗读零等待
-  useEffect(() => {
-    if (loading || !current?.word) return;
-    prefetchEnglish(current.word, accent);
-    if (nextWord) {
-      prefetchEnglish(nextWord, accent);
-    }
-  }, [loading, current?.word, nextWord, accent]);
+  const vocabPrefetchKey = useMemo(
+    () => activeQueue.map((w) => w.id).join(","),
+    [activeQueue]
+  );
 
+  // 打开或切换词汇队列/口音时，后台静默预取当前批次所有单词及例句发音到缓存（先当前词+例句，再其余词+例句）
   useEffect(() => {
-    if (!revealed || !current?.exampleEn) return;
-    prefetchEnglish(current.exampleEn, accent);
-  }, [revealed, current?.exampleEn, accent]);
+    if (loading || activeQueue.length === 0) return;
+    const items: PrefetchTtsItem[] = [];
+    const first = activeQueue[0];
+    if (first?.word) items.push({ text: first.word, accent });
+    if (first?.exampleEn) items.push({ text: first.exampleEn, accent });
+    for (let i = 1; i < activeQueue.length; i++) {
+      if (activeQueue[i]?.word) items.push({ text: activeQueue[i].word, accent });
+    }
+    for (let i = 1; i < activeQueue.length; i++) {
+      if (activeQueue[i]?.exampleEn) items.push({ text: activeQueue[i].exampleEn, accent });
+    }
+    return startPrefetchEnglishQueue(items, { batchSize: 2, delayMs: 200 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, vocabPrefetchKey, accent]);
 
   useEffect(() => {
     if (!isEn || !current?.word) return;

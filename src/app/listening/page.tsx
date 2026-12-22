@@ -54,7 +54,14 @@ import {
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
-import { prefetchEnglish, speakEnglish, stopSpeaking, type SpeechVoiceRole } from "@/lib/speech";
+import {
+  prefetchEnglish,
+  speakEnglish,
+  startPrefetchEnglishQueue,
+  stopSpeaking,
+  type PrefetchTtsItem,
+  type SpeechVoiceRole,
+} from "@/lib/speech";
 import { formatListeningTopic, formatOralUnitBadge, hasChinese } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import type { DataSource, LearningStage } from "@/types/learning";
@@ -549,16 +556,20 @@ export default function ListeningPage() {
     [dialogue]
   );
 
+  // 打开或切换听力材料/口音时，后台静默按小批次预取整篇听力全部对话台词到本地缓存
   useEffect(() => {
     if (!dialogue || loadingPool) return;
     const voiceMap = buildSpeakerVoiceMap(dialogue.lines);
-    dialogue.lines.slice(0, 4).forEach((line) => {
-      prefetchEnglish(line.text, accent, {
+    const items: PrefetchTtsItem[] = dialogue.lines.map((line) => ({
+      text: line.text,
+      accent,
+      options: {
         dialogueMode: true,
         sentenceMode: true,
         voice: voiceMap[line.speaker.trim()] || "female",
-      });
-    });
+      },
+    }));
+    return startPrefetchEnglishQueue(items, { batchSize: 2, delayMs: 200 });
   }, [dialogue, accent, loadingPool]);
 
   const stopAudio = useCallback(() => {
