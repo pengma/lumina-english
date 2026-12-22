@@ -840,7 +840,12 @@ export default function ReadingPage() {
     document.getElementById(evId)?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
-  const renderAnnotatedText = (text: string, para: ReadingParagraph, currentPassage: ReadingPassage) => {
+  const renderAnnotatedText = (
+    text: string,
+    para: ReadingParagraph,
+    currentPassage: ReadingPassage,
+    annotatedWords: Set<string>
+  ) => {
     const validDict: Record<string, { ipa: string; meaning: string }> = {};
     for (const [rawKey, rawVal] of Object.entries(currentPassage.dictionary || {})) {
       const key = rawKey.trim().toLowerCase();
@@ -862,7 +867,8 @@ export default function ReadingPage() {
       return parts.map((part, idx) => {
         const lower = part.toLowerCase();
         const entry = validDict[lower];
-        if (entry) {
+        if (entry && !annotatedWords.has(lower)) {
+          annotatedWords.add(lower);
           const isSelected = activeWord?.word.trim().toLowerCase() === lower;
           return (
             <button
@@ -1483,22 +1489,25 @@ export default function ReadingPage() {
         })()}
 
         <div className="space-y-5 font-sans text-[16.5px] leading-[1.85] tracking-[0.005em] text-slate-800">
-          {passage.paragraphs.map((para, pIdx) => {
-            const paraZh = para.zh?.trim() || passageTranslations[passage.id]?.paragraphsZh?.[pIdx];
-            return (
-              <div
-                key={para.id}
-                className={`rounded-xl transition-colors ${
-                  activeParaId === para.id ? "bg-indigo-50/55 px-3 py-2 -mx-3" : ""
-                }`}
-              >
-                <p>{renderAnnotatedText(para.text, para, passage)}</p>
-                {!isEn && canUseTranslation && showTranslation && paraZh && (
-                  <p className="mt-1.5 font-sans text-[15px] font-bold leading-relaxed text-gray-900">{paraZh}</p>
-                )}
-              </div>
-            );
-          })}
+          {(() => {
+            const annotatedWordsInPassage = new Set<string>();
+            return passage.paragraphs.map((para, pIdx) => {
+              const paraZh = para.zh?.trim() || passageTranslations[passage.id]?.paragraphsZh?.[pIdx];
+              return (
+                <div
+                  key={para.id}
+                  className={`rounded-xl transition-colors ${
+                    activeParaId === para.id ? "bg-indigo-50/55 px-3 py-2 -mx-3" : ""
+                  }`}
+                >
+                  <p>{renderAnnotatedText(para.text, para, passage, annotatedWordsInPassage)}</p>
+                  {!isEn && canUseTranslation && showTranslation && paraZh && (
+                    <p className="mt-1.5 font-sans text-[15px] font-bold leading-relaxed text-gray-900">{paraZh}</p>
+                  )}
+                </div>
+              );
+            });
+          })()}
         </div>
 
         {showGrammar && passage.grammarNotes.length > 0 && (
