@@ -198,9 +198,11 @@ async function fetchEdgeNeuralTTS(
       return result;
     }
     recordEdgeFailure();
+    console.warn("[TTS] edge-neural returned empty or timed out");
     return null;
-  } catch {
+  } catch (err) {
     recordEdgeFailure();
+    console.warn("[TTS] edge-neural error:", err instanceof Error ? err.message : String(err));
     return null;
   } finally {
     if (timer) clearTimeout(timer);
