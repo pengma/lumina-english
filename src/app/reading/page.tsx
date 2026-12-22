@@ -854,9 +854,9 @@ export default function ReadingPage() {
     }
     const dictWords = Object.keys(validDict).sort((a, b) => b.length - a.length);
     const renderWords = (chunk: string, keyPrefix: string) => {
-      if (dictWords.length === 0) return chunk;
+      if (dictWords.length === 0) return renderPromptWithLongBlanks(chunk);
       const escaped = dictWords.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).filter(Boolean);
-      if (escaped.length === 0) return chunk;
+      if (escaped.length === 0) return renderPromptWithLongBlanks(chunk);
       const pattern = new RegExp(`\\b(${escaped.join("|")})\\b`, "gi");
       const parts = chunk.split(pattern);
       return parts.map((part, idx) => {
@@ -898,7 +898,11 @@ export default function ReadingPage() {
             </button>
           );
         }
-        return <React.Fragment key={`${keyPrefix}-t-${idx}`}>{part}</React.Fragment>;
+        return (
+          <React.Fragment key={`${keyPrefix}-t-${idx}`}>
+            {renderPromptWithLongBlanks(part)}
+          </React.Fragment>
+        );
       });
     };
 

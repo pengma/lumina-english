@@ -12,23 +12,23 @@ const LETTERS = ["A", "B", "C", "D", "E", "F"];
  */
 export function renderPromptWithLongBlanks(text: string): React.ReactNode {
   if (!text || !text.includes("_")) return text;
-  const regex = /(^|\s)(_+)(?=\s|[.,?!;:'"”’)\]]|$)/g;
+  const regex = /(^|[\s([{"'“‘])(_+)(?=\s|[.,?!;:'"”’)\]]|$)/g;
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let keyIdx = 0;
 
   while ((match = regex.exec(text)) !== null) {
-    const leadSpace = match[1] ?? "";
+    const leadChar = match[1] ?? "";
     const matchStart = match.index;
     const before = text.slice(lastIndex, matchStart);
-    if (before || leadSpace) {
-      nodes.push(<React.Fragment key={`t-${keyIdx++}`}>{before}{leadSpace}</React.Fragment>);
+    if (before || leadChar) {
+      nodes.push(<React.Fragment key={`t-${keyIdx++}`}>{before}{leadChar}</React.Fragment>);
     }
     nodes.push(
       <span
         key={`b-${keyIdx++}`}
-        className="mx-1 inline-block w-10 border-b-[1.5px] border-gray-800 align-baseline sm:w-12"
+        className="mx-1 inline-block w-14 border-b-[1.5px] border-gray-800 align-baseline sm:w-16"
         aria-label="blank"
       >
         &nbsp;
