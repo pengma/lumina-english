@@ -540,7 +540,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={toggleUiLang}
               title={isEn ? "切换为中文界面" : "Switch to English UI"}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-1.5 py-1 text-[10.5px] font-medium text-slate-700 shadow-xs transition hover:border-indigo-300 hover:text-indigo-700 min-[380px]:px-2 min-[380px]:text-[11px] sm:px-2.5 sm:text-xs"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-1.5 py-1 text-[10.5px] font-medium text-slate-700 shadow-sm transition hover:border-indigo-300 hover:text-indigo-700 min-[380px]:px-2 min-[380px]:text-[11px] sm:px-2.5 sm:text-xs"
             >
               <Languages className="h-3.5 w-3.5 text-indigo-600" />
               <span>{isEn ? "中文" : "EN"}</span>

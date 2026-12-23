@@ -1106,6 +1106,11 @@ export default function SpeakingPage() {
       const isAppleMobileOrIpad =
         /iPad|iPhone|iPod/i.test(ua) ||
         (/Macintosh/i.test(ua) && typeof navigator !== "undefined" && (navigator.maxTouchPoints ?? 0) > 1);
+      const isDesktopSafari =
+        !isAppleMobileOrIpad &&
+        /Safari/i.test(ua) &&
+        !/Chrome|Chromium|Edg|OPR|Firefox/i.test(ua);
+      const isAnySafari = isAppleMobileOrIpad || isDesktopSafari;
       const isThirdPartyApple = isAppleMobileOrIpad && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
 
       if (isAppleMobileOrIpad) {
@@ -1178,13 +1183,20 @@ export default function SpeakingPage() {
           }
           mediaStreamRef.current = stream;
           const localChunks: Blob[] = [];
-          const preferredMimes = [
-            "audio/mp4",
-            "audio/mp4;codecs=mp4a.40.2",
-            "audio/webm;codecs=opus",
-            "audio/webm",
-            "audio/ogg;codecs=opus",
-          ];
+          // Safari prefers MP4 without timeslice; Chrome/Edge on Mac & Windows are most reliable with WebM Opus.
+          const preferredMimes = isAnySafari
+            ? [
+                "audio/mp4",
+                "audio/mp4;codecs=mp4a.40.2",
+                "audio/webm;codecs=opus",
+                "audio/webm",
+              ]
+            : [
+                "audio/webm;codecs=opus",
+                "audio/webm",
+                "audio/mp4",
+                "audio/ogg;codecs=opus",
+              ];
           const chosenMime =
             typeof MediaRecorder.isTypeSupported === "function"
               ? preferredMimes.find((m) => MediaRecorder.isTypeSupported(m))
@@ -1259,7 +1271,8 @@ export default function SpeakingPage() {
               finishFinalizingSession(mySession, isAppleMobileOrIpad ? 250 : 0);
             }
           };
-          if (isAppleMobileOrIpad) {
+          // Safari (both iOS/iPadOS and macOS) produces fragmented/corrupt MP4 blobs when passed a timeslice.
+          if (isAnySafari) {
             recorder.start();
           } else {
             recorder.start(250);
@@ -1514,18 +1527,8 @@ export default function SpeakingPage() {
         return;
       }
 
-      const startedRecorder = await startMediaRecorder();
-      if (mySession !== recSessionIdRef.current) return;
-      if (!startedRecorder && !SpeechRec) {
-        setRecording(false);
-        setRecordingFinalizing(false);
-        setRecordingTarget(null);
-        return;
-      }
-
-      setRecording(true);
-
-      if (SpeechRec && !isAppleMobileOrIpad) {
+      const startDesktopSpeechRec = () => {
+        if (!SpeechRec || isAppleMobileOrIpad) return false;
         try {
           const rec = new SpeechRec();
           rec.lang = accent;
@@ -1538,7 +1541,13 @@ export default function SpeakingPage() {
           };
           rec.onerror = (e: any) => {
             if (mySession !== recSessionIdRef.current) return;
-            if (e?.error === "network" || e?.error === "service-not-allowed" || e?.error === "audio-capture") {
+            const errCode = String(e?.error || "");
+            if (
+              errCode === "network" ||
+              errCode === "service-not-allowed" ||
+              errCode === "audio-capture" ||
+              (errCode === "not-allowed" && Boolean(mediaRecorderRef.current))
+            ) {
               setMicHint(
                 isEn
                   ? "Voice recording active! Live speech-to-text is unavailable on this browser/network — you can play back your recording and type/edit below."
@@ -1556,15 +1565,42 @@ export default function SpeakingPage() {
           };
           speechRecRef.current = rec;
           rec.start();
+          return true;
         } catch {
-          // Audio recording still works without STT
+          return false;
         }
-      } else if (!SpeechRec) {
-        setMicHint(
-          isEn
-            ? "Recording audio for playback! Speech-to-text is unavailable in this browser — type your text below."
-            : "已开启录音（支持回放听自己发音）！当前浏览器不支持自动转文字，可在下方打字配合评分。"
-        );
+      };
+
+      // On desktop macOS Safari, start SpeechRecognition synchronously under the user gesture before awaiting getUserMedia.
+      const startedSafariStt = isDesktopSafari ? startDesktopSpeechRec() : false;
+
+      const startedRecorder = await startMediaRecorder();
+      if (mySession !== recSessionIdRef.current) return;
+      if (!startedRecorder && !startedSafariStt && !SpeechRec) {
+        setRecording(false);
+        setRecordingFinalizing(false);
+        setRecordingTarget(null);
+        return;
+      }
+      if (!startedRecorder && startedSafariStt && !speechRecRef.current) {
+        setRecording(false);
+        setRecordingFinalizing(false);
+        setRecordingTarget(null);
+        return;
+      }
+
+      setRecording(true);
+
+      if (!isDesktopSafari) {
+        if (SpeechRec && !isAppleMobileOrIpad) {
+          startDesktopSpeechRec();
+        } else if (!SpeechRec) {
+          setMicHint(
+            isEn
+              ? "Recording audio for playback! Speech-to-text is unavailable in this browser — type your text below."
+              : "已开启录音（支持回放听自己发音）！当前浏览器不支持自动转文字，可在下方打字配合评分。"
+          );
+        }
       }
     },
     [
@@ -2980,9 +3016,9 @@ export default function SpeakingPage() {
             )}
           </div>
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm lg:grid lg:min-h-[600px] lg:grid-cols-[235px_minmax(0,1fr)] xl:min-h-[640px] xl:grid-cols-[290px_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm lg:grid lg:h-[min(760px,calc(100dvh-230px))] lg:min-h-[540px] lg:grid-cols-[235px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)]">
           {/* Topic Picker */}
-          <aside className="min-w-0 shrink-0 border-b border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4 lg:overflow-y-auto lg:border-r lg:border-b-0">
+          <aside className="min-w-0 shrink-0 border-b border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4 lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-b-0">
             <div className="mb-3 rounded-xl border border-indigo-200 bg-white p-3">
               <button
                 onClick={() => startFreeChat(customTopic)}
@@ -3111,7 +3147,7 @@ export default function SpeakingPage() {
                           </>
                         )}
                         {m.audioUrl && (
-                          <audio controls playsInline src={m.audioUrl} className="mt-1 h-8 w-full max-w-[240px]" />
+                          <audio controls playsInline src={m.audioUrl} className="mt-1 h-10 w-full max-w-[260px]" />
                         )}
                       </div>
                     )}
@@ -3218,7 +3254,7 @@ export default function SpeakingPage() {
                   <span className="font-medium text-indigo-700">
                     {isEn ? "Your recording:" : "刚录制的语音（可先回放听发音）："}
                   </span>
-                  <audio key={pendingAudioUrl} controls playsInline src={pendingAudioUrl} className="h-8 flex-1" />
+                  <audio key={pendingAudioUrl} controls playsInline src={pendingAudioUrl} className="h-10 min-w-0 flex-1" />
                 </div>
               )}
 
@@ -3719,7 +3755,7 @@ export default function SpeakingPage() {
                   {micHint && <p className="mt-1.5 text-[11px] text-amber-700">{micHint}</p>}
 
                   {part2AudioUrl && (
-                    <audio key={part2AudioUrl} controls playsInline src={part2AudioUrl} className="mt-2 h-9 w-full" />
+                    <audio key={part2AudioUrl} controls playsInline src={part2AudioUrl} className="mt-2 h-10 w-full" />
                   )}
 
                   {part2Error && (
@@ -4370,7 +4406,7 @@ export default function SpeakingPage() {
                                 (isEn ? "(Voice recording submitted)" : "（已提交原声录音）")}
                             </p>
                             {savedResp.audioUrl && (
-                              <audio key={savedResp.audioUrl} controls playsInline src={savedResp.audioUrl} className="mt-2 h-8 w-full" />
+                              <audio key={savedResp.audioUrl} controls playsInline src={savedResp.audioUrl} className="mt-2 h-10 w-full" />
                             )}
                             <div className="mt-2 rounded-lg bg-white/90 px-3 py-2 text-xs text-gray-600">
                               <span className="font-semibold text-gray-500">
@@ -4571,7 +4607,7 @@ export default function SpeakingPage() {
                               controls
                               playsInline
                               src={rpCurrentAudioUrl}
-                              className="mt-2.5 h-9 w-full"
+                              className="mt-2.5 h-10 w-full"
                             />
                           )}
 
@@ -4908,7 +4944,7 @@ export default function SpeakingPage() {
                   {isEn ? "Your Voice Playback (Compare with Native)" : "回放自己的录音（与原声对比语调）"}
                 </div>
                 {shadowAudioUrl ? (
-                  <audio key={shadowAudioUrl} controls playsInline src={shadowAudioUrl} className="h-9 w-full" />
+                  <audio key={shadowAudioUrl} controls playsInline src={shadowAudioUrl} className="h-10 w-full" />
                 ) : (
                   <p className="text-xs text-gray-400">
                     {isEn ? "Record yourself above to hear your own voice." : "点击「录音跟读」后，这里会出现你的录音播放器。"}

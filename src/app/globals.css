@@ -3,6 +3,10 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    color-scheme: light;
+  }
+
   html,
   body {
     height: 100%;
@@ -14,6 +18,36 @@
 
   body {
     @apply bg-slate-50 text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-900;
+  }
+
+  /* 保证 Windows Chrome / Edge（含系统深色模式下）原生下拉选项文字与背景清晰一致 */
+  option {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+
+  /* 统一 Windows Chrome / Edge 与 macOS Safari 的滚动条观感，避免 Windows 17px 粗灰色滚动条挤压侧边栏、表格和横向标签栏 */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.45);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(100, 116, 139, 0.65);
   }
 
   button,

@@ -104,7 +104,7 @@ export function StageOnboardingGate() {
           <button
             type="button"
             onClick={() => setUiLang(isEn ? "zh" : "en")}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs backdrop-blur transition hover:border-indigo-300 hover:text-indigo-700"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm backdrop-blur transition hover:border-indigo-300 hover:text-indigo-700"
             title={isEn ? "切换到中文界面" : "Switch to English UI"}
           >
             <Languages className="h-3.5 w-3.5 text-indigo-600" />

@@ -507,6 +507,13 @@ function isIOSLike(): boolean {
   );
 }
 
+function isSafariLike(): boolean {
+  if (typeof navigator === "undefined") return false;
+  if (isIOSLike()) return true;
+  const ua = navigator.userAgent || "";
+  return /Safari/i.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox/i.test(ua);
+}
+
 function getSharedAudio(): HTMLAudioElement | null {
   if (typeof window === "undefined") return null;
   if (!sharedAudio) {
@@ -590,7 +597,7 @@ export function releaseAudioSessionForRecording(): void {
  * so delayed TTS playback (e.g. next Roleplay AI turn) continues to autoplay cleanly.
  */
 export function primeAudioPlaybackForIOS(): void {
-  if (!isIOSLike()) return;
+  if (!isSafariLike()) return;
   const audio = getSharedAudio();
   if (!audio) return;
   try {
@@ -700,8 +707,8 @@ function hasHighQualityBrowserDialogueVoice(
 }
 
 function enhanceAudioClarity(audio: HTMLAudioElement): void {
-  // iOS / iPadOS Safari 在异步播放中将 HTMLAudioElement 接入 suspended AudioContext 会导致完全静音，因此移动端苹果设备直接走原生输出
-  if (typeof window === "undefined" || isIOSLike()) return;
+  // iOS / iPadOS / macOS Safari 在异步播放中将 HTMLAudioElement 接入 suspended AudioContext 可能导致静音，因此 Safari 系列直接走原生输出
+  if (typeof window === "undefined" || isSafariLike()) return;
   try {
     const AudioCtx =
       window.AudioContext ||
@@ -1170,9 +1177,9 @@ export function speakEnglish(
   setSpeechUnavailable(false);
   stopSpeaking();
   const gen = playbackGeneration;
-  // 在用户点击手势同步阶段提前初始化/唤醒共享 Audio 元素，避免 iOS Safari 在异步 fetch 后拦截播放
+  // 在用户点击手势同步阶段提前初始化/唤醒共享 Audio 元素，避免 iOS / macOS Safari 在异步 fetch 或连续分句播放时拦截音频
   const unlockedEl = getSharedAudio();
-  if (unlockedEl && isIOSLike()) {
+  if (unlockedEl && isSafariLike()) {
     try {
       unlockedEl.load();
     } catch {
@@ -1231,7 +1238,7 @@ export function speakEnglish(
         options?.onProvider?.(provider);
         setActiveSpeechProvider(provider, fromCache);
       }
-      const useShared = isIOSLike();
+      const useShared = isSafariLike();
       const audio = useShared ? getSharedAudio() || new Audio(blobUrl) : new Audio(blobUrl);
       if (useShared) {
         audio.pause();

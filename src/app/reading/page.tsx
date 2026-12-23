@@ -1157,9 +1157,9 @@ export default function ReadingPage() {
         )}
       </div>
 
-      <div className="min-h-0 w-full min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      <div className="min-h-0 w-full min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:grid-rows-[minmax(0,1fr)]">
       {/* Left: Article */}
-      <article id="reading-article-panel" className="min-w-0 border-b border-gray-200 bg-white px-4 py-5 sm:px-7 sm:py-6 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-6 lg:pb-12 xl:px-10">
+      <article id="reading-article-panel" className="min-w-0 border-b border-gray-200 bg-white px-4 py-5 sm:px-7 sm:py-6 lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-6 lg:pb-12 xl:px-10">
 
         {/* Mastery Progress Bar (Countdown) + Session Progress Bar (L->R) */}
         <div className="mb-5 rounded-xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-3 text-xs">
@@ -1337,7 +1337,7 @@ export default function ReadingPage() {
                   type="button"
                   onClick={() => setReadAccent(a)}
                   className={`min-h-[34px] touch-manipulation px-2.5 py-1 font-medium transition sm:min-h-0 ${
-                    readAccent === a ? "bg-white text-gray-900 shadow-xs" : "text-gray-500 hover:text-gray-700"
+                    readAccent === a ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
                   }`}
                 >
                   {a === "en-US" ? (isEn ? "US" : "美音") : isEn ? "UK" : "英音"}
@@ -1533,7 +1533,7 @@ export default function ReadingPage() {
       </article>
 
       {/* Right: Questions */}
-      <aside className="min-w-0 bg-[#f7f7f8] p-4 sm:p-6 lg:overflow-y-auto lg:p-5 lg:pb-12 xl:p-6 xl:pb-12">
+      <aside className="min-w-0 bg-[#f7f7f8] p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto lg:p-5 lg:pb-12 xl:p-6 xl:pb-12">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-gray-900">

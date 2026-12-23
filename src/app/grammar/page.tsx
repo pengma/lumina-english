@@ -1115,7 +1115,7 @@ export default function GrammarPage() {
 
 
       {weakSpots.topGrammarWeakSpot && (
-        <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-amber-200/90 bg-gradient-to-r from-amber-50/90 via-orange-50/50 to-white px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-amber-200/90 bg-gradient-to-r from-amber-50/90 via-orange-50/50 to-white px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
             <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700 sm:mt-0">
               <Target className="h-4 w-4" />
