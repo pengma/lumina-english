@@ -3,6 +3,10 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --netlify-badge-offset: 0px;
+  }
+
   html {
     color-scheme: light;
   }

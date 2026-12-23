@@ -1645,7 +1645,7 @@ export default function GrammarPage() {
           </div>
 
           {/* 手机与平板竖屏底部吸顶操作栏（适配 iPhone 安全区与 Safari/Chrome） */}
-          <div className="sticky bottom-[calc(3.25rem+env(safe-area-inset-bottom))] z-20 -mx-5 mt-5 flex items-center justify-end gap-3 rounded-xl border-t border-gray-200/90 bg-white/95 px-5 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur sm:-mx-7 sm:px-7 lg:hidden">
+          <div className="sticky bottom-[max(var(--netlify-badge-offset,0px),env(safe-area-inset-bottom))] z-20 -mx-5 mt-5 flex items-center justify-end gap-3 rounded-xl border-t border-gray-200/90 bg-white/95 px-5 py-3 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur sm:-mx-7 sm:px-7 lg:hidden">
             {!checked ? (
               <button
                 type="button"

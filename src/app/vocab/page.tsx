@@ -2312,7 +2312,7 @@ export default function VocabPage() {
 
             {/* 右侧（桌面/iPad 横屏）或底部吸顶（iPhone/Android/iPad 竖屏）：记忆卡片评估栏 / 单词补全严格结算栏 */}
             {revealed && studyMode === "flashcard" && (
-              <div className="sticky bottom-[calc(3.25rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-3 grid grid-cols-4 gap-1.5 rounded-xl border-t border-slate-200/90 bg-white/95 px-3 py-2.5 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur sm:-mx-6 sm:px-6 md:-mx-8 md:px-8 lg:static lg:mx-0 lg:mt-0 lg:flex lg:flex-col lg:justify-center lg:gap-2.5 lg:rounded-none lg:border-t-0 lg:border-l lg:border-slate-100 lg:bg-transparent lg:p-0 lg:pl-6 lg:shadow-none">
+              <div className="sticky bottom-[max(var(--netlify-badge-offset,0px),env(safe-area-inset-bottom))] z-20 -mx-4 mt-3 grid grid-cols-4 gap-1.5 rounded-xl border-t border-slate-200/90 bg-white/95 px-3 py-2.5 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur sm:-mx-6 sm:px-6 md:-mx-8 md:px-8 lg:static lg:mx-0 lg:mt-0 lg:flex lg:flex-col lg:justify-center lg:gap-2.5 lg:rounded-none lg:border-t-0 lg:border-l lg:border-slate-100 lg:bg-transparent lg:p-0 lg:pl-6 lg:shadow-none">
                 <div className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 lg:block">
                   {isEn ? "Rate Mastery" : "掌握程度评估"}
                 </div>
@@ -2329,7 +2329,7 @@ export default function VocabPage() {
               </div>
             )}
             {revealed && studyMode === "completion" && (
-              <div className="sticky bottom-[calc(3.25rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-3 flex flex-col gap-2 rounded-xl border-t border-slate-200/90 bg-white/95 px-3 py-2.5 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur sm:-mx-6 sm:px-6 md:-mx-8 md:px-8 lg:static lg:mx-0 lg:mt-0 lg:justify-center lg:gap-2.5 lg:rounded-none lg:border-t-0 lg:border-l lg:border-slate-100 lg:bg-transparent lg:p-0 lg:pl-6 lg:shadow-none">
+              <div className="sticky bottom-[max(var(--netlify-badge-offset,0px),env(safe-area-inset-bottom))] z-20 -mx-4 mt-3 flex flex-col gap-2 rounded-xl border-t border-slate-200/90 bg-white/95 px-3 py-2.5 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur sm:-mx-6 sm:px-6 md:-mx-8 md:px-8 lg:static lg:mx-0 lg:mt-0 lg:justify-center lg:gap-2.5 lg:rounded-none lg:border-t-0 lg:border-l lg:border-slate-100 lg:bg-transparent lg:p-0 lg:pl-6 lg:shadow-none">
                 <div className="hidden text-[11px] font-semibold uppercase tracking-wider text-slate-400 lg:block">
                   {isEn ? "Spelling Check" : "拼写验收结果"}
                 </div>

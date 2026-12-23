@@ -227,6 +227,157 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setLastProvider(null);
   }, [pathname]);
 
+  // 自动检测页面右下角是否存在平台注入的悬浮徽章（例如 Netlify 免费版「Powered by Netlify」），
+  // 存在时动态设置 --netlify-badge-offset 以精确避让，升级关闭徽章或本地/其他平台部署时自动回落为 0px（零多余空白）。
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+
+    const IGNORED_TAGS = new Set(["SCRIPT", "STYLE", "LINK", "NOSCRIPT", "TEMPLATE", "NEXTJS-PORTAL"]);
+    let rafId: number | null = null;
+    let lastApplied = "";
+
+    const isVisibleElement = (el: Element): boolean => {
+      try {
+        const style = window.getComputedStyle(el);
+        return (
+          style.display !== "none" &&
+          style.visibility !== "hidden" &&
+          parseFloat(style.opacity || "1") > 0.05
+        );
+      } catch {
+        return false;
+      }
+    };
+
+    const hasNetlifySignal = (el: Element): boolean => {
+      const tag = el.tagName || "";
+      const id = el.id || "";
+      const cls = typeof el.className === "string" ? el.className : "";
+      const aria = el.getAttribute("aria-label") || "";
+      const title = el.getAttribute("title") || "";
+      const href = el.getAttribute("href") || "";
+      const src = el.getAttribute("src") || "";
+      if (/netlify/i.test(`${tag} ${id} ${cls} ${aria} ${title} ${href} ${src}`)) {
+        return true;
+      }
+      if (el.hasAttribute("data-netlify") || el.hasAttribute("data-netlify-badge")) {
+        return true;
+      }
+      const txt = (el.textContent || "").trim();
+      if (txt.length > 0 && txt.length <= 80 && /powered\s+by\s+netlify/i.test(txt)) {
+        return true;
+      }
+      return false;
+    };
+
+    const measureNetlifyBadgeOffset = (): number => {
+      const vh = window.innerHeight;
+      const vw = window.innerWidth;
+      if (vh <= 0 || vw <= 0) return 0;
+
+      const appRoot = document.querySelector("[data-lumina-root='true']");
+      let maxOffset = 0;
+
+      const inspectNode = (node: Element, isExternalToApp: boolean) => {
+        if (IGNORED_TAGS.has(node.tagName)) return;
+        if (!isVisibleElement(node)) return;
+
+        const rect = node.getBoundingClientRect();
+        const isReasonableSize =
+          rect.width >= 60 && rect.width <= 420 && rect.height >= 18 && rect.height <= 110;
+        const isNearBottom = rect.bottom >= vh - 64 && rect.top >= vh - 160 && rect.top < vh;
+
+        if (isReasonableSize && isNearBottom) {
+          const explicitSignal = hasNetlifySignal(node);
+          let isFixedBottomRight = false;
+          if (isExternalToApp && !explicitSignal) {
+            try {
+              const pos = window.getComputedStyle(node).position;
+              isFixedBottomRight = pos === "fixed" && rect.right >= vw - 64;
+            } catch {
+              isFixedBottomRight = false;
+            }
+          }
+          if (explicitSignal || isFixedBottomRight) {
+            const occupied = Math.min(96, Math.max(52, Math.ceil(vh - rect.top) + 10));
+            if (occupied > maxOffset) maxOffset = occupied;
+          }
+        }
+      };
+
+      const walkExternalSubtree = (root: Element) => {
+        const queue: Element[] = [root];
+        let visited = 0;
+        while (queue.length > 0 && visited < 28) {
+          const cur = queue.shift()!;
+          visited += 1;
+          inspectNode(cur, true);
+          if (cur.shadowRoot) {
+            Array.from(cur.shadowRoot.children).forEach((child) => queue.push(child));
+          }
+          if (cur.children.length > 0) {
+            Array.from(cur.children).forEach((child) => queue.push(child));
+          }
+        }
+      };
+
+      // 1. 扫描挂载在 document.body 下、位于应用根节点之外的第三方节点
+      Array.from(document.body.children).forEach((child) => {
+        if (IGNORED_TAGS.has(child.tagName)) return;
+        if (appRoot && (child === appRoot || child.contains(appRoot))) return;
+        walkExternalSubtree(child);
+      });
+
+      // 2. 兜底扫描明确带有 Netlify 特征的链接或 iframe
+      if (maxOffset === 0) {
+        document
+          .querySelectorAll(
+            'a[href*="netlify" i], iframe[src*="netlify" i], [id*="netlify" i], [class*="netlify" i], [data-netlify-badge]'
+          )
+          .forEach((el) => {
+            if (appRoot && appRoot.contains(el)) return;
+            inspectNode(el, true);
+          });
+      }
+
+      return maxOffset;
+    };
+
+    const applyOffset = () => {
+      const next = measureNetlifyBadgeOffset();
+      const val = next > 0 ? `${next}px` : "0px";
+      if (val !== lastApplied) {
+        lastApplied = val;
+        document.documentElement.style.setProperty("--netlify-badge-offset", val);
+      }
+    };
+
+    const scheduleApply = () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        applyOffset();
+      });
+    };
+
+    applyOffset();
+    const timers = [300, 1200, 3000].map((ms) => window.setTimeout(applyOffset, ms));
+
+    const observer = new MutationObserver(scheduleApply);
+    observer.observe(document.body, { childList: true });
+
+    window.addEventListener("resize", scheduleApply);
+    window.addEventListener("orientationchange", scheduleApply);
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+      window.removeEventListener("resize", scheduleApply);
+      window.removeEventListener("orientationchange", scheduleApply);
+    };
+  }, []);
+
   useEffect(() => {
     if (!pendingHref) return;
     const timer = window.setTimeout(() => setPendingHref(null), 4000);
@@ -263,12 +414,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   if (pathname === "/login") {
-    return <div className="min-h-dvh bg-[#f7f7f8]">{children}</div>;
+    return (
+      <div data-lumina-root="true" className="min-h-dvh bg-[#f7f7f8]">
+        {children}
+      </div>
+    );
   }
 
   if (authLoading || !user || !stageHydrated) {
     return (
-      <div className="flex h-dvh items-center justify-center bg-[#f7f7f8] px-4 text-center text-sm text-gray-500">
+      <div
+        data-lumina-root="true"
+        className="flex h-dvh items-center justify-center bg-[#f7f7f8] px-4 text-center text-sm text-gray-500"
+      >
         {authLoading
           ? isEn
             ? "Verifying account session..."
@@ -286,7 +444,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (needsStageSelection) {
     return (
-      <>
+      <div data-lumina-root="true">
         <StageOnboardingGate />
         <AccountSecurityModal
           open={Boolean(user.mustChangePassword) || securityOpen}
@@ -294,7 +452,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClose={() => setSecurityOpen(false)}
           onPasswordChanged={clearMustChangePassword}
         />
-      </>
+      </div>
     );
   }
 
@@ -362,7 +520,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex h-dvh w-full max-w-full overflow-hidden bg-slate-50 text-slate-900">
+    <div
+      data-lumina-root="true"
+      className="flex h-dvh w-full max-w-full overflow-hidden bg-slate-50 text-slate-900"
+    >
       {/* Desktop / iPad Sidebar */}
       <aside className="hidden w-48 shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r border-slate-200/80 bg-slate-100/75 py-4 pr-2.5 pl-[max(0.625rem,env(safe-area-inset-left))] md:flex lg:w-56 lg:px-3 lg:py-5 xl:w-60 xl:px-3.5">
         <div className="mb-5 flex items-center gap-2.5 px-2">
@@ -654,7 +815,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70 pr-[env(safe-area-inset-right)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:pb-[calc(4rem+env(safe-area-inset-bottom))] md:pl-0">
+          <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70 pr-[env(safe-area-inset-right)] pb-[max(var(--netlify-badge-offset,0px),env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:pl-0">
             {children}
           </main>
 
@@ -834,7 +995,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div
           role="alert"
           aria-live="assertive"
-          className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-4 z-50 mx-auto flex max-w-md items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-white/95 px-4 py-2.5 text-xs font-medium text-rose-700 shadow-lg backdrop-blur-md md:right-6 md:bottom-16 md:left-auto"
+          className="fixed right-4 bottom-[calc(1rem+max(var(--netlify-badge-offset,0px),env(safe-area-inset-bottom)))] left-4 z-50 mx-auto flex max-w-md items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-white/95 px-4 py-2.5 text-xs font-medium text-rose-700 shadow-lg backdrop-blur-md md:right-6 md:bottom-[calc(1.25rem+var(--netlify-badge-offset,0px))] md:left-auto"
         >
           <span className="inline-flex items-center gap-1.5">
             <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
@@ -859,7 +1020,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white/95 px-3.5 py-2 text-xs font-medium text-indigo-700 shadow-lg backdrop-blur-md md:right-6 md:bottom-16"
+          className="pointer-events-none fixed right-4 bottom-[calc(1rem+max(var(--netlify-badge-offset,0px),env(safe-area-inset-bottom)))] z-40 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white/95 px-3.5 py-2 text-xs font-medium text-indigo-700 shadow-lg backdrop-blur-md md:right-6 md:bottom-[calc(1.25rem+var(--netlify-badge-offset,0px))]"
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
           <span>{isEn ? "Loading neural voice..." : "正在加载神经语音..."}</span>
