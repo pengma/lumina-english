@@ -19,6 +19,7 @@ import {
   Loader2,
   Lock,
   Mic,
+  Pause,
   Play,
   Repeat,
   RotateCcw,
@@ -295,6 +296,8 @@ export default function ListeningPage() {
   const loopLineRef = useRef<number | null>(null);
   const loopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playAllActiveRef = useRef(false);
+  const primaryPlayAnchorRef = useRef<HTMLDivElement | null>(null);
+  const [showFloatingMobilePlay, setShowFloatingMobilePlay] = useState(false);
   const loadSeqRef = useRef(0);
   const activeDialogueIdRef = useRef<string | null>(null);
 
@@ -589,6 +592,38 @@ export default function ListeningPage() {
       stopAudio();
     };
   }, [stopAudio]);
+
+  // 移动端：仅当用户向上滑动把顶部主「播放整段」按钮滚出视口后，才在右上角显示单个轻量悬浮播放/停止按钮
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const anchor = primaryPlayAnchorRef.current;
+    if (!anchor) {
+      setShowFloatingMobilePlay(false);
+      return;
+    }
+    const scrollRoot = anchor.closest("main");
+    if (typeof IntersectionObserver !== "undefined") {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          const rootTop = entry.rootBounds?.top ?? 0;
+          setShowFloatingMobilePlay(!entry.isIntersecting && entry.boundingClientRect.bottom <= rootTop + 16);
+        },
+        { root: scrollRoot || null, threshold: 0 }
+      );
+      observer.observe(anchor);
+      return () => observer.disconnect();
+    }
+    const onScroll = () => {
+      const rootTop = scrollRoot ? scrollRoot.getBoundingClientRect().top : 0;
+      setShowFloatingMobilePlay(anchor.getBoundingClientRect().bottom <= rootTop + 16);
+    };
+    const target: EventTarget = scrollRoot || window;
+    target.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => target.removeEventListener("scroll", onScroll);
+  }, [activeTab, dialogue?.id, s1TaskId, loadingPool]);
 
   const speakLine = useCallback(
     (text: string, lineId: number, speaker: string, loop = false) => {
@@ -1018,7 +1053,64 @@ export default function ListeningPage() {
     dictationStep === 1 ? false : examMode && !verified ? true : showTranscript;
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-4xl px-3.5 py-4 pb-24 sm:px-6 sm:py-7 sm:pb-12">
+    <div className="mx-auto w-full min-w-0 max-w-4xl px-3.5 py-4 sm:px-6 sm:py-7">
+      {/* 移动端向上滑动后在右上角展示单个紧凑悬浮播放/停止按钮，不占整行不遮挡正文 */}
+      {showFloatingMobilePlay && (
+        <div className="pointer-events-none sticky top-2.5 z-30 -mb-9 flex h-9 justify-end md:hidden">
+          {(() => {
+            const isPlayingAudio = activeLineId !== null;
+            const mobilePlayLocked =
+              !isPlayingAudio &&
+              ((activeTab === "dictation" && examMode && examPlayedOnce && !verified) ||
+                (activeTab === "section1" && examMode && s1PlayedOnce && !s1Verified));
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isPlayingAudio) stopAudio();
+                  else if (activeTab === "dictation") playAllDictation();
+                  else playAllSection1();
+                }}
+                disabled={mobilePlayLocked}
+                aria-label={
+                  isPlayingAudio
+                    ? isEn
+                      ? "Stop Audio"
+                      : "停止播放"
+                    : isEn
+                    ? "Play Audio"
+                    : "播放听力"
+                }
+                className={`pointer-events-auto inline-flex h-9 touch-manipulation items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold shadow-lg backdrop-blur-md transition active:scale-95 disabled:opacity-40 ${
+                  isPlayingAudio
+                    ? "bg-rose-600/95 text-white hover:bg-rose-700"
+                    : "bg-gray-900/95 text-white hover:bg-gray-800"
+                }`}
+              >
+                {isPlayingAudio ? (
+                  <>
+                    <Pause className="h-3.5 w-3.5 shrink-0" />
+                    <span>{isEn ? "Stop" : "停止播放"}</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {mobilePlayLocked
+                        ? isEn
+                          ? "Played Once"
+                          : "已播 1 遍"
+                        : isEn
+                        ? "Play"
+                        : "播放听力"}
+                    </span>
+                  </>
+                )}
+              </button>
+            );
+          })()}
+        </div>
+      )}
       {/* Top Bar */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -1454,29 +1546,37 @@ export default function ListeningPage() {
                         : "第二步：逐句精听填空，需一次性全部填对才算过关（桌面按 R 重听当前句）。"}
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div ref={primaryPlayAnchorRef} className="flex flex-wrap gap-2">
                     <button
-                      onClick={playAllDictation}
-                      disabled={examMode && examPlayedOnce && !verified}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gray-900 px-4 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-40"
+                      type="button"
+                      onClick={() => (activeLineId !== null ? stopAudio() : playAllDictation())}
+                      disabled={activeLineId === null && examMode && examPlayedOnce && !verified}
+                      className={`inline-flex h-10 touch-manipulation items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white transition disabled:opacity-40 ${
+                        activeLineId !== null
+                          ? "bg-rose-600 hover:bg-rose-700"
+                          : "bg-gray-900 hover:bg-gray-800"
+                      }`}
                     >
-                      <Play className="h-3.5 w-3.5" />
-                      {examMode && examPlayedOnce && !verified
-                        ? isEn
-                          ? "Played Once"
-                          : "已播 1 遍"
-                        : isEn
-                        ? "Play Full Track"
-                        : "播放整段"}
+                      {activeLineId !== null ? (
+                        <>
+                          <Pause className="h-3.5 w-3.5 shrink-0" />
+                          <span>{isEn ? "Stop" : "停止播放"}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {examMode && examPlayedOnce && !verified
+                              ? isEn
+                                ? "Played Once"
+                                : "已播 1 遍"
+                              : isEn
+                              ? "Play Full Track"
+                              : "播放整段"}
+                          </span>
+                        </>
+                      )}
                     </button>
-                    {activeLineId !== null && (
-                      <button
-                        onClick={stopAudio}
-                        className="h-10 rounded-xl border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700"
-                      >
-                        {isEn ? "Stop" : "停止"}
-                      </button>
-                    )}
                     {dictationStep >= 2 && !examMode && (
                       <button
                         onClick={() => setShowTranscript((v) => !v)}
@@ -1571,11 +1671,26 @@ export default function ListeningPage() {
                   </p>
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                     <button
-                      onClick={playAllDictation}
-                      className="inline-flex h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700"
+                      type="button"
+                      onClick={() => (activeLineId !== null ? stopAudio() : playAllDictation())}
+                      disabled={activeLineId === null && examMode && examPlayedOnce && !verified}
+                      className={`inline-flex h-11 touch-manipulation items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white transition disabled:opacity-40 ${
+                        activeLineId !== null
+                          ? "bg-rose-600 hover:bg-rose-700"
+                          : "bg-indigo-600 hover:bg-indigo-700"
+                      }`}
                     >
-                      <Play className="h-4 w-4" />
-                      {isEn ? "Play Blind Track Now" : "开始整段盲听"}
+                      {activeLineId !== null ? (
+                        <>
+                          <Pause className="h-4 w-4 shrink-0" />
+                          <span>{isEn ? "Stop" : "停止播放"}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-4 w-4 shrink-0" />
+                          <span>{isEn ? "Play Blind Track Now" : "开始整段盲听"}</span>
+                        </>
+                      )}
                     </button>
                     <button
                       onClick={() => setDictationStep(2)}
@@ -2016,29 +2131,37 @@ export default function ListeningPage() {
                   {isEn ? currentS1.contextEn : currentS1.context}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div ref={primaryPlayAnchorRef} className="flex gap-2">
                 <button
-                  onClick={playAllSection1}
-                  disabled={examMode && s1PlayedOnce && !s1Verified}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gray-900 px-4 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-40"
+                  type="button"
+                  onClick={() => (activeLineId !== null ? stopAudio() : playAllSection1())}
+                  disabled={activeLineId === null && examMode && s1PlayedOnce && !s1Verified}
+                  className={`inline-flex h-10 touch-manipulation items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white transition disabled:opacity-40 ${
+                    activeLineId !== null
+                      ? "bg-rose-600 hover:bg-rose-700"
+                      : "bg-gray-900 hover:bg-gray-800"
+                  }`}
                 >
-                  <Play className="h-3.5 w-3.5" />
-                  {examMode && s1PlayedOnce && !s1Verified
-                    ? isEn
-                      ? "Played Once"
-                      : "考试模式已播 1 遍"
-                    : isEn
-                    ? "Play Audio"
-                    : "播放听力原文"}
+                  {activeLineId !== null ? (
+                    <>
+                      <Pause className="h-3.5 w-3.5 shrink-0" />
+                      <span>{isEn ? "Stop" : "停止播放"}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {examMode && s1PlayedOnce && !s1Verified
+                          ? isEn
+                            ? "Played Once"
+                            : "考试模式已播 1 遍"
+                          : isEn
+                          ? "Play Audio"
+                          : "播放听力原文"}
+                      </span>
+                    </>
+                  )}
                 </button>
-                {activeLineId !== null && (
-                  <button
-                    onClick={stopAudio}
-                    className="h-10 rounded-xl border border-gray-200 px-3 text-xs font-medium text-gray-700"
-                  >
-                    {isEn ? "Stop" : "停止"}
-                  </button>
-                )}
               </div>
             </div>
 
@@ -2180,60 +2303,6 @@ export default function ListeningPage() {
           </div>
         </div>
       )}
-
-      {/* Mobile Sticky Bottom Control Bar (floats cleanly above Netlify badge at bottom-right) */}
-      <div className="sticky bottom-[calc(3.25rem+env(safe-area-inset-bottom))] z-20 -mx-3.5 mt-4 flex items-center justify-between gap-2 rounded-xl border-t border-gray-200 bg-white/95 px-3.5 py-2.5 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur sm:hidden">
-        {(() => {
-          const mobilePlayLocked =
-            activeLineId === null &&
-            ((activeTab === "dictation" && examMode && examPlayedOnce && !verified) ||
-              (activeTab === "section1" && examMode && s1PlayedOnce && !s1Verified));
-          return (
-            <button
-              onClick={() => {
-                if (activeLineId !== null) stopAudio();
-                else if (activeTab === "dictation") playAllDictation();
-                else playAllSection1();
-              }}
-              disabled={mobilePlayLocked}
-              className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gray-900 text-xs font-semibold text-white disabled:opacity-40"
-            >
-              <Play className="h-4 w-4" />
-              {activeLineId !== null
-                ? isEn
-                  ? "Stop"
-                  : "停止播放"
-                : mobilePlayLocked
-                ? isEn
-                  ? "Played Once"
-                  : "已播 1 遍"
-                : isEn
-                ? "Play Audio"
-                : "播放听力"}
-            </button>
-          );
-        })()}
-
-        {activeTab === "dictation" && dictationStep === 2 && !verified && (
-          <button
-            onClick={handleCheckDictation}
-            disabled={filledCount < requiredLineIndices.length}
-            className="h-11 flex-1 rounded-xl bg-indigo-600 text-xs font-semibold text-white disabled:opacity-40"
-          >
-            {isEn ? `Check (${filledCount}/${requiredLineIndices.length})` : `核对 (${filledCount}/${requiredLineIndices.length})`}
-          </button>
-        )}
-
-        {activeTab === "section1" && !s1Verified && (
-          <button
-            onClick={handleCheckSection1}
-            disabled={s1FilledCount < currentS1.fields.length}
-            className="h-11 flex-1 rounded-xl bg-indigo-600 text-xs font-semibold text-white disabled:opacity-40"
-          >
-            {isEn ? `Submit (${s1FilledCount}/${currentS1.fields.length})` : `提交 (${s1FilledCount}/${currentS1.fields.length})`}
-          </button>
-        )}
-      </div>
     </div>
   );
 }
