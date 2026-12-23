@@ -646,7 +646,7 @@ export default function DashboardPage() {
         </span>
       </div>
 
-      <div className="mb-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {tasks.map((t) => {
           const Icon = t.icon;
           return (

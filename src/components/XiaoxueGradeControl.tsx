@@ -73,13 +73,13 @@ export function StageGradeControl({
 
   return (
     <div
-      className={`flex flex-wrap items-center text-xs ${
+      className={`flex flex-wrap items-center text-[11px] min-[375px]:text-xs ${
         compact
           ? "gap-x-2 gap-y-1 rounded-full border border-indigo-200/80 bg-indigo-50/70 px-2.5 py-0.5"
-          : "gap-x-2.5 gap-y-1.5 rounded-xl border border-indigo-200/80 bg-indigo-50/60 px-2.5 py-1.5"
+          : "gap-x-2 gap-y-1 rounded-xl border border-indigo-200/80 bg-indigo-50/60 px-2 py-1 min-[375px]:gap-x-2.5 min-[375px]:px-2.5 min-[375px]:py-1.5"
       } ${className}`}
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-1 min-[375px]:gap-1.5">
         <span className="shrink-0 font-medium text-indigo-900">
           {isEn ? "Grade" : "我的年级"}
         </span>
@@ -89,7 +89,7 @@ export function StageGradeControl({
           className={`max-w-full touch-manipulation border border-indigo-200 bg-white font-medium text-gray-800 outline-none focus:border-indigo-500 ${
             compact
               ? "rounded-full px-2 py-0.5 text-xs"
-              : "min-h-[34px] rounded-lg px-2 py-1 text-base sm:min-h-0 sm:text-xs"
+              : "min-h-[32px] rounded-lg px-1.5 py-0.5 text-base min-[375px]:min-h-[34px] min-[375px]:px-2 min-[375px]:py-1 sm:min-h-0 sm:text-xs"
           }`}
         >
           {config.grades.map((g) => (
@@ -100,9 +100,9 @@ export function StageGradeControl({
         </select>
       </div>
 
-      <span className="text-indigo-300">·</span>
+      <span className="hidden text-indigo-300 min-[375px]:inline">·</span>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-1 min-[375px]:gap-1.5">
         <span className="shrink-0 font-medium text-indigo-900">
           {isEn ? "Bank" : "题库范围"}
         </span>
@@ -112,7 +112,7 @@ export function StageGradeControl({
           className={`max-w-full touch-manipulation border font-medium outline-none focus:border-indigo-500 ${
             compact
               ? "rounded-full px-2 py-0.5 text-xs"
-              : "min-h-[34px] rounded-lg px-2 py-1 text-base sm:min-h-0 sm:text-xs"
+              : "min-h-[32px] rounded-lg px-1.5 py-0.5 text-base min-[375px]:min-h-[34px] min-[375px]:px-2 min-[375px]:py-1 sm:min-h-0 sm:text-xs"
           } ${
             isSingleGrade
               ? "border-amber-300 bg-amber-50 text-amber-900"

@@ -824,8 +824,8 @@ export default function VocabPage() {
   const slotSizeClasses = useMemo(() => {
     if (maxTokenLen >= 12) {
       return {
-        input: "w-6 text-lg sm:w-8 sm:text-2xl md:w-9 md:text-3xl",
-        char: "text-lg sm:text-2xl md:text-3xl",
+        input: "w-5 text-base min-[375px]:w-6 min-[375px]:text-lg sm:w-8 sm:text-2xl md:w-9 md:text-3xl",
+        char: "text-base min-[375px]:text-lg sm:text-2xl md:text-3xl",
         gap: "gap-0.5 sm:gap-1",
       };
     }

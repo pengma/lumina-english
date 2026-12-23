@@ -1056,7 +1056,7 @@ export default function ListeningPage() {
     <div className="mx-auto w-full min-w-0 max-w-4xl px-3.5 py-4 sm:px-6 sm:py-7">
       {/* 移动端向上滑动后在右上角展示单个紧凑悬浮播放/停止按钮，不占整行不遮挡正文 */}
       {showFloatingMobilePlay && (
-        <div className="pointer-events-none sticky top-2.5 z-30 -mb-9 flex h-9 justify-end md:hidden">
+        <div className="pointer-events-none sticky top-2.5 z-30 -mb-9 flex h-9 justify-end lg:hidden">
           {(() => {
             const isPlayingAudio = activeLineId !== null;
             const mobilePlayLocked =

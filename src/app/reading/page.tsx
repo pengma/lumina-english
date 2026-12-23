@@ -170,11 +170,17 @@ export default function ReadingPage() {
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") setActiveWord(null);
     };
+    // 折叠屏展开/收起或 iPad 旋转横竖屏时自动关闭定位弹窗，避免旧像素坐标错位跑出屏幕
+    const onViewportChange = () => setActiveWord(null);
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onViewportChange);
+    window.addEventListener("orientationchange", onViewportChange);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onViewportChange);
+      window.removeEventListener("orientationchange", onViewportChange);
     };
   }, [activeWord]);
   const [answers, setAnswers] = useState<Record<string | number, number>>({});
@@ -1153,7 +1159,7 @@ export default function ReadingPage() {
 
       <div className="min-h-0 w-full min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
       {/* Left: Article */}
-      <article id="reading-article-panel" className="min-w-0 border-b border-gray-200 bg-white px-4 py-5 sm:px-7 sm:py-6 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-10">
+      <article id="reading-article-panel" className="min-w-0 border-b border-gray-200 bg-white px-4 py-5 sm:px-7 sm:py-6 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:px-6 lg:pb-12 xl:px-10">
 
         {/* Mastery Progress Bar (Countdown) + Session Progress Bar (L->R) */}
         <div className="mb-5 rounded-xl border border-gray-200 bg-[#f7f7f8] px-3.5 py-3 text-xs">
@@ -1527,7 +1533,7 @@ export default function ReadingPage() {
       </article>
 
       {/* Right: Questions */}
-      <aside className="min-w-0 bg-[#f7f7f8] p-4 sm:p-6 lg:overflow-y-auto">
+      <aside className="min-w-0 bg-[#f7f7f8] p-4 sm:p-6 lg:overflow-y-auto lg:p-5 lg:pb-12 xl:p-6 xl:pb-12">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-gray-900">

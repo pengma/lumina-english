@@ -364,7 +364,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-dvh w-full max-w-full overflow-hidden bg-slate-50 text-slate-900">
       {/* Desktop / iPad Sidebar */}
-      <aside className="hidden w-52 shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r border-slate-200/80 bg-slate-100/75 py-4 pr-3 pl-[max(0.75rem,env(safe-area-inset-left))] md:flex lg:w-60 lg:px-3.5 lg:py-5">
+      <aside className="hidden w-48 shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r border-slate-200/80 bg-slate-100/75 py-4 pr-2.5 pl-[max(0.625rem,env(safe-area-inset-left))] md:flex lg:w-56 lg:px-3 lg:py-5 xl:w-60 xl:px-3.5">
         <div className="mb-5 flex items-center gap-2.5 px-2">
           <div className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-indigo-600 to-violet-600 font-serif text-base font-bold text-white shadow-sm shadow-indigo-500/25">
             L
@@ -487,7 +487,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="h-full w-2/3 animate-pulse rounded-r-full bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-600" />
           </div>
         )}
-        <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-slate-200/80 bg-white/90 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] backdrop-blur-md sm:min-h-14 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1.25rem,env(safe-area-inset-right))] md:pl-5 lg:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-6">
+        <header className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-1 border-b border-slate-200/80 bg-white/90 py-1.5 pt-[max(0.35rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pl-[max(0.5rem,env(safe-area-inset-left))] backdrop-blur-md sm:min-h-14 sm:gap-x-2 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] md:pr-[max(1.25rem,env(safe-area-inset-right))] md:pl-5 lg:pr-[max(1.5rem,env(safe-area-inset-right))] lg:pl-6 [@media(max-height:480px)]:min-h-10 [@media(max-height:480px)]:py-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-slate-400 sm:gap-2 sm:text-sm md:gap-2.5">
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
               <span className="hidden xl:inline">Lumina</span>
@@ -512,17 +512,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {(stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && pathname !== "/admin" && (
-              <XiaoxueGradeControl compact className="hidden md:inline-flex" />
+              <XiaoxueGradeControl compact className="hidden lg:inline-flex" />
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2 md:gap-3">
-            <div className="inline-flex rounded-full border border-slate-200/80 bg-slate-100/80 p-0.5 md:hidden">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-2 md:gap-2.5">
+            <div className="inline-flex shrink-0 rounded-full border border-slate-200/80 bg-slate-100/80 p-0.5 md:hidden">
               {(["xiaoxue", "zhongkao", "gaokao", "ielts"] as LearningStage[]).map((key) => (
                 <button
                   key={key}
                   onClick={() => setStage(key)}
-                  className={`rounded-full px-1.5 py-1 text-[11px] font-medium transition sm:px-3 sm:text-xs ${
+                  className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-medium transition min-[380px]:py-1 min-[380px]:text-[11px] sm:px-3 sm:text-xs ${
                     stage === key
                       ? "bg-white text-indigo-700 shadow-sm"
                       : "text-slate-500 hover:text-slate-900"
@@ -540,7 +540,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={toggleUiLang}
               title={isEn ? "切换为中文界面" : "Switch to English UI"}
-              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 shadow-xs transition hover:border-indigo-300 hover:text-indigo-700 sm:px-2.5 sm:text-xs"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-1.5 py-1 text-[10.5px] font-medium text-slate-700 shadow-xs transition hover:border-indigo-300 hover:text-indigo-700 min-[380px]:px-2 min-[380px]:text-[11px] sm:px-2.5 sm:text-xs"
             >
               <Languages className="h-3.5 w-3.5 text-indigo-600" />
               <span>{isEn ? "中文" : "EN"}</span>
@@ -552,7 +552,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ? `Consecutive streak: ${consecutiveStreak}d · Total full days: ${streakDays} · Freeze Shields: ${availableFreezeCards}`
                   : `当前连胜 ${consecutiveStreak} 天 · 历史累计全勤 ${streakDays} 天 · 断签保护卡 ×${availableFreezeCards}`
               }
-              className="hidden items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-600 lg:inline-flex"
+              className="hidden items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-600 xl:inline-flex"
             >
               <span className={`h-2 w-2 rounded-full ${consecutiveStreak > 0 ? "bg-emerald-500" : "bg-gray-300"}`} />
               <span>{isEn ? `${consecutiveStreak}-day streak` : `连胜 ${consecutiveStreak} 天`}</span>
@@ -566,11 +566,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="font-serif italic text-indigo-600">{getStreakEncouragement(consecutiveStreak)}</span>
             </div>
 
-            {/* 移动端/平板端：生词本与账号快捷入口（管理后台已在顶部导航栏提供） */}
-            <div className="flex items-center gap-1 md:hidden">
+            {/* 移动端/折叠屏竖屏：生词本与账号快捷入口（管理后台已在顶部导航栏提供） */}
+            <div className="flex shrink-0 items-center gap-1 md:hidden">
               <button
                 onClick={() => setDrawerOpen(true)}
-                className="relative inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700"
+                className="relative inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-1.5 py-1 text-[11px] font-medium text-gray-700 min-[380px]:px-2 min-[380px]:text-xs"
                 title={isEn ? "Vocabulary Book" : "我的生词本"}
               >
                 <Bookmark className="h-3.5 w-3.5 text-indigo-600" />
@@ -595,10 +595,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Mobile Top Navigation Bar (moved to top so Netlify badge at bottom-right never overlaps nav tabs) */}
+        {/* Mobile / Foldable Unfolded-Portrait Top Navigation Bar */}
         <nav
           aria-label={isEn ? "Mobile navigation" : "移动端导航"}
-          className={`grid shrink-0 border-b border-slate-200/80 bg-white/95 px-1 py-1 pr-[max(0.25rem,env(safe-area-inset-right))] pl-[max(0.25rem,env(safe-area-inset-left))] backdrop-blur-md md:hidden ${
+          className={`grid shrink-0 border-b border-slate-200/80 bg-white/95 px-0.5 py-1 pr-[max(0.25rem,env(safe-area-inset-right))] pl-[max(0.25rem,env(safe-area-inset-left))] backdrop-blur-md sm:px-2 md:hidden [@media(max-height:480px)]:py-0.5 ${
             isAdmin ? "grid-cols-8" : "grid-cols-7"
           }`}
         >
@@ -613,12 +613,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 prefetch={true}
                 onTouchStart={() => prefetchRoute(href)}
                 onClick={() => handleNavIntent(href)}
-                className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-medium transition active:scale-95 sm:text-[11px] ${
+                className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[9.5px] font-medium transition active:scale-95 min-[375px]:text-[10px] sm:flex-row sm:gap-1.5 sm:py-1.5 sm:text-xs [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:py-1 ${
                   active ? "bg-indigo-50/90 font-semibold text-indigo-700" : "text-gray-500 hover:text-gray-900"
                 }`}
               >
-                <div className="relative">
-                  <Icon className="h-4 w-4" />
+                <div className="relative shrink-0">
+                  <Icon className="h-3.5 w-3.5 min-[375px]:h-4 min-[375px]:w-4" />
                   {isDone ? (
                     <span className="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   ) : isStarted ? (
@@ -635,20 +635,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               prefetch={true}
               onTouchStart={() => prefetchRoute("/admin")}
               onClick={() => handleNavIntent("/admin")}
-              className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-semibold transition active:scale-95 sm:text-[11px] ${
+              className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[9.5px] font-semibold transition active:scale-95 min-[375px]:text-[10px] sm:flex-row sm:gap-1.5 sm:py-1.5 sm:text-xs [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:py-1 ${
                 activePath === "/admin"
                   ? "bg-indigo-50/90 text-indigo-700"
                   : "text-indigo-500 hover:text-indigo-700"
               }`}
             >
-              <ShieldCheck className="h-4 w-4" />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 min-[375px]:h-4 min-[375px]:w-4" />
               <span className="max-w-full truncate">{isEn ? "Admin" : "后台"}</span>
             </Link>
           )}
         </nav>
 
         {(stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && pathname !== "/admin" && (
-          <div className="shrink-0 border-b border-indigo-100/90 bg-white/95 px-2.5 py-1.5 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:px-4 md:hidden">
+          <div className="shrink-0 border-b border-indigo-100/90 bg-white/95 px-2.5 py-1.5 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:px-4 md:px-5 lg:hidden [@media(max-height:480px)]:py-1">
             <XiaoxueGradeControl className="mx-auto max-w-6xl" />
           </div>
         )}

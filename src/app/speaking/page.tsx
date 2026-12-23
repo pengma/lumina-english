@@ -2096,11 +2096,17 @@ export default function SpeakingPage() {
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") setActiveShadowWord(null);
     };
+    // 折叠屏展开/收起或 iPad 横竖屏旋转时关闭定位查词卡片，防止坐标错位
+    const onViewportChange = () => setActiveShadowWord(null);
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onViewportChange);
+    window.addEventListener("orientationchange", onViewportChange);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onViewportChange);
+      window.removeEventListener("orientationchange", onViewportChange);
     };
   }, [activeShadowWord]);
 
@@ -2974,7 +2980,7 @@ export default function SpeakingPage() {
             )}
           </div>
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm lg:grid lg:min-h-[640px] lg:grid-cols-[290px_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm lg:grid lg:min-h-[600px] lg:grid-cols-[235px_minmax(0,1fr)] xl:min-h-[640px] xl:grid-cols-[290px_minmax(0,1fr)]">
           {/* Topic Picker */}
           <aside className="min-w-0 shrink-0 border-b border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4 lg:overflow-y-auto lg:border-r lg:border-b-0">
             <div className="mb-3 rounded-xl border border-indigo-200 bg-white p-3">
@@ -3429,7 +3435,7 @@ export default function SpeakingPage() {
             </p>
           </div>
 
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
+          <div className="grid min-w-0 gap-4 lg:grid-cols-[245px_minmax(0,1fr)] xl:grid-cols-[310px_minmax(0,1fr)]">
             {/* Cue Card Selector */}
             <aside className="min-w-0 overflow-hidden rounded-2xl border border-gray-200 bg-[#f7f7f8] p-3.5 sm:p-4">
               <div className="mb-2.5 flex items-center justify-between gap-2">
