@@ -2181,8 +2181,8 @@ export default function ListeningPage() {
         </div>
       )}
 
-      {/* Mobile Sticky Bottom Control Bar (leaves clearance for Netlify badge at bottom-right) */}
-      <div className="sticky bottom-0 z-20 -mx-3.5 mt-4 flex items-center justify-between gap-2 border-t border-gray-200 bg-white/95 px-3.5 pt-2.5 pb-[calc(3.25rem+env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
+      {/* Mobile Sticky Bottom Control Bar (floats cleanly above Netlify badge at bottom-right) */}
+      <div className="sticky bottom-[calc(3.25rem+env(safe-area-inset-bottom))] z-20 -mx-3.5 mt-4 flex items-center justify-between gap-2 rounded-xl border-t border-gray-200 bg-white/95 px-3.5 py-2.5 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur sm:hidden">
         {(() => {
           const mobilePlayLocked =
             activeLineId === null &&

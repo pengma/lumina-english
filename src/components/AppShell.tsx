@@ -653,9 +653,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70 pr-[env(safe-area-inset-right)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:pb-[calc(4rem+env(safe-area-inset-bottom))] md:pl-0">
-          {children}
-        </main>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70 pr-[env(safe-area-inset-right)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:pb-[calc(4rem+env(safe-area-inset-bottom))] md:pl-0">
+            {children}
+          </main>
+
+          {showSpeechProviderBadge && lastProvider && !speechUnavailable && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`absolute top-2.5 left-1/2 z-40 inline-flex max-w-[calc(100%-1.25rem)] -translate-x-1/2 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur-md transition-all md:right-5 md:left-auto md:max-w-md md:translate-x-0 md:px-3 md:py-1.5 md:text-xs ${
+                lastProvider.provider.startsWith("volcengine") ||
+                lastProvider.provider === "edge-neural" ||
+                lastProvider.provider === "azure-neural"
+                  ? "border-emerald-200/90 bg-emerald-50/95 text-emerald-800"
+                  : lastProvider.provider.startsWith("fallback-") || lastProvider.provider === "browser-local"
+                  ? "border-rose-200/90 bg-rose-50/95 text-rose-800"
+                  : "border-amber-200/90 bg-amber-50/95 text-amber-800"
+              }`}
+            >
+              {speechLoading ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+              ) : (
+                <Volume2 className={`h-3.5 w-3.5 shrink-0 ${activeProvider ? "animate-pulse" : "opacity-70"}`} />
+              )}
+              <span className="truncate">
+                <span className="hidden sm:inline">{isEn ? "Voice: " : "当前发音："}</span>
+                <strong>{formatSpeechProvider(lastProvider, isEn)}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setLastProvider(null)}
+                aria-label={isEn ? "Hide voice badge" : "关闭发音来源提示"}
+                className="ml-0.5 inline-flex h-5 w-5 shrink-0 touch-manipulation items-center justify-center rounded-full opacity-65 transition hover:bg-black/5 hover:opacity-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Saved Words Drawer */}
@@ -815,38 +851,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="rounded-md p-0.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600"
           >
             <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {showSpeechProviderBadge && lastProvider && !speechUnavailable && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed top-[calc(6.75rem+env(safe-area-inset-top))] left-1/2 z-40 inline-flex max-w-[calc(100vw-1.25rem)] -translate-x-1/2 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur-md transition-all md:top-[3.75rem] md:right-5 md:left-auto md:max-w-md md:translate-x-0 md:px-3 md:py-1.5 md:text-xs ${
-            lastProvider.provider.startsWith("volcengine")
-              ? "border-emerald-200/90 bg-emerald-50/95 text-emerald-800"
-              : lastProvider.provider.startsWith("fallback-") || lastProvider.provider === "browser-local"
-              ? "border-rose-200/90 bg-rose-50/95 text-rose-800"
-              : "border-amber-200/90 bg-amber-50/95 text-amber-800"
-          }`}
-        >
-          {speechLoading ? (
-            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-          ) : (
-            <Volume2 className={`h-3.5 w-3.5 shrink-0 ${activeProvider ? "animate-pulse" : "opacity-70"}`} />
-          )}
-          <span className="truncate">
-            <span className="hidden sm:inline">{isEn ? "Voice: " : "当前发音："}</span>
-            <strong>{formatSpeechProvider(lastProvider, isEn)}</strong>
-          </span>
-          <button
-            type="button"
-            onClick={() => setLastProvider(null)}
-            aria-label={isEn ? "Hide voice badge" : "关闭发音来源提示"}
-            className="ml-0.5 inline-flex h-5 w-5 shrink-0 touch-manipulation items-center justify-center rounded-full opacity-65 transition hover:bg-black/5 hover:opacity-100"
-          >
-            <X className="h-3 w-3" />
           </button>
         </div>
       )}
