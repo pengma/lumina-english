@@ -1645,7 +1645,7 @@ export default function GrammarPage() {
           </div>
 
           {/* 手机与平板竖屏底部吸顶操作栏（适配 iPhone 安全区与 Safari/Chrome） */}
-          <div className="sticky bottom-0 z-20 -mx-5 mt-5 flex items-center justify-end gap-3 rounded-b-2xl border-t border-gray-200/90 bg-white/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-7 sm:px-7 lg:hidden">
+          <div className="sticky bottom-0 z-20 -mx-5 mt-5 flex items-center justify-end gap-3 rounded-b-2xl border-t border-gray-200/90 bg-white/95 px-5 pt-3 pb-[calc(3.25rem+env(safe-area-inset-bottom))] backdrop-blur sm:-mx-7 sm:px-7 lg:hidden">
             {!checked ? (
               <button
                 type="button"

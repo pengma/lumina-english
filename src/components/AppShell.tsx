@@ -566,7 +566,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="font-serif italic text-indigo-600">{getStreakEncouragement(consecutiveStreak)}</span>
             </div>
 
-            {/* 移动端/平板端：生词本与账号快捷入口（管理后台已在底部导航栏提供） */}
+            {/* 移动端/平板端：生词本与账号快捷入口（管理后台已在顶部导航栏提供） */}
             <div className="flex items-center gap-1 md:hidden">
               <button
                 onClick={() => setDrawerOpen(true)}
@@ -595,20 +595,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {(stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && pathname !== "/admin" && (
-          <div className="shrink-0 border-b border-indigo-100/90 bg-white/95 px-2.5 py-1.5 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:px-4 md:hidden">
-            <XiaoxueGradeControl className="mx-auto max-w-6xl" />
-          </div>
-        )}
-
-        <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pb-[env(safe-area-inset-bottom)] md:pl-0">
-          {children}
-        </main>
-
-        {/* Mobile / Tablet Bottom Navigation Bar */}
+        {/* Mobile Top Navigation Bar (moved to top so Netlify badge at bottom-right never overlaps nav tabs) */}
         <nav
-          aria-label={isEn ? "Mobile bottom navigation" : "移动端底部导航"}
-          className={`grid shrink-0 border-t border-slate-200/80 bg-white/95 pt-1 pr-[env(safe-area-inset-right)] pb-[max(0.35rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] backdrop-blur-md md:hidden ${
+          aria-label={isEn ? "Mobile navigation" : "移动端导航"}
+          className={`grid shrink-0 border-b border-slate-200/80 bg-white/95 px-1 py-1 pr-[max(0.25rem,env(safe-area-inset-right))] pl-[max(0.25rem,env(safe-area-inset-left))] backdrop-blur-md md:hidden ${
             isAdmin ? "grid-cols-8" : "grid-cols-7"
           }`}
         >
@@ -623,8 +613,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 prefetch={true}
                 onTouchStart={() => prefetchRoute(href)}
                 onClick={() => handleNavIntent(href)}
-                className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-medium transition active:scale-95 sm:text-[11px] ${
-                  active ? "text-indigo-600" : "text-gray-500 hover:text-gray-900"
+                className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-medium transition active:scale-95 sm:text-[11px] ${
+                  active ? "bg-indigo-50/90 font-semibold text-indigo-700" : "text-gray-500 hover:text-gray-900"
                 }`}
               >
                 <div className="relative">
@@ -645,8 +635,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               prefetch={true}
               onTouchStart={() => prefetchRoute("/admin")}
               onClick={() => handleNavIntent("/admin")}
-              className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[10px] font-semibold transition active:scale-95 sm:text-[11px] ${
-                activePath === "/admin" ? "text-indigo-600" : "text-indigo-500 hover:text-indigo-700"
+              className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] font-semibold transition active:scale-95 sm:text-[11px] ${
+                activePath === "/admin"
+                  ? "bg-indigo-50/90 text-indigo-700"
+                  : "text-indigo-500 hover:text-indigo-700"
               }`}
             >
               <ShieldCheck className="h-4 w-4" />
@@ -654,6 +646,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           )}
         </nav>
+
+        {(stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && pathname !== "/admin" && (
+          <div className="shrink-0 border-b border-indigo-100/90 bg-white/95 px-2.5 py-1.5 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] sm:px-4 md:hidden">
+            <XiaoxueGradeControl className="mx-auto max-w-6xl" />
+          </div>
+        )}
+
+        <main className="w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-50/70 pr-[env(safe-area-inset-right)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] md:pb-[calc(4rem+env(safe-area-inset-bottom))] md:pl-0">
+          {children}
+        </main>
       </div>
 
       {/* Saved Words Drawer */}
@@ -796,7 +798,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div
           role="alert"
           aria-live="assertive"
-          className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-4 z-50 mx-auto flex max-w-md items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-white/95 px-4 py-2.5 text-xs font-medium text-rose-700 shadow-lg backdrop-blur-md md:right-6 md:bottom-5 md:left-auto"
+          className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-4 z-50 mx-auto flex max-w-md items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-white/95 px-4 py-2.5 text-xs font-medium text-rose-700 shadow-lg backdrop-blur-md md:right-6 md:bottom-16 md:left-auto"
         >
           <span className="inline-flex items-center gap-1.5">
             <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
@@ -821,7 +823,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className={`fixed top-[calc(3.25rem+env(safe-area-inset-top))] left-1/2 z-40 inline-flex max-w-[calc(100vw-1.25rem)] -translate-x-1/2 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur-md transition-all md:top-[3.75rem] md:right-5 md:left-auto md:max-w-md md:translate-x-0 md:px-3 md:py-1.5 md:text-xs ${
+          className={`fixed top-[calc(6.75rem+env(safe-area-inset-top))] left-1/2 z-40 inline-flex max-w-[calc(100vw-1.25rem)] -translate-x-1/2 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur-md transition-all md:top-[3.75rem] md:right-5 md:left-auto md:max-w-md md:translate-x-0 md:px-3 md:py-1.5 md:text-xs ${
             lastProvider.provider.startsWith("volcengine")
               ? "border-emerald-200/90 bg-emerald-50/95 text-emerald-800"
               : lastProvider.provider.startsWith("fallback-") || lastProvider.provider === "browser-local"
@@ -853,7 +855,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white/95 px-3.5 py-2 text-xs font-medium text-indigo-700 shadow-lg backdrop-blur-md md:right-6 md:bottom-5"
+          className="pointer-events-none fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white/95 px-3.5 py-2 text-xs font-medium text-indigo-700 shadow-lg backdrop-blur-md md:right-6 md:bottom-16"
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
           <span>{isEn ? "Loading neural voice..." : "正在加载神经语音..."}</span>

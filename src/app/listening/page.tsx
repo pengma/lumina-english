@@ -2181,8 +2181,8 @@ export default function ListeningPage() {
         </div>
       )}
 
-      {/* Mobile Sticky Bottom Control Bar (sits cleanly above AppShell bottom nav) */}
-      <div className="sticky bottom-0 z-20 -mx-3.5 mt-4 flex items-center justify-between gap-2 border-t border-gray-200 bg-white/95 px-3.5 py-2.5 backdrop-blur sm:hidden">
+      {/* Mobile Sticky Bottom Control Bar (leaves clearance for Netlify badge at bottom-right) */}
+      <div className="sticky bottom-0 z-20 -mx-3.5 mt-4 flex items-center justify-between gap-2 border-t border-gray-200 bg-white/95 px-3.5 pt-2.5 pb-[calc(3.25rem+env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
         {(() => {
           const mobilePlayLocked =
             activeLineId === null &&

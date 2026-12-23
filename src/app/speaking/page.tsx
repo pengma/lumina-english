@@ -3186,7 +3186,7 @@ export default function SpeakingPage() {
             </div>
 
             {/* Sticky Bottom Bar: Idea Bank + Recorder + Input */}
-            <div className="sticky bottom-0 border-t border-gray-200 bg-[#f7f7f8] px-3.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
+            <div className="sticky bottom-0 border-t border-gray-200 bg-[#f7f7f8] px-3.5 pt-3 pb-[calc(3.25rem+env(safe-area-inset-bottom))] sm:px-5 sm:pt-3.5 lg:pb-3.5">
               {ideaKeywords.length > 0 && (
                 <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700">
