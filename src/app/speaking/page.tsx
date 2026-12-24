@@ -41,6 +41,9 @@ import {
 } from "@/data/speaking-junior-dialogues";
 import { HIGH_ROLEPLAY_DIALOGUES } from "@/data/speaking-high-dialogues";
 import { DailyCompletedReview } from "@/components/DailyCompletedReview";
+import { BankCompletionCard, GrandStageCelebrationOverlay } from "@/components/BankCompletionModal";
+import { useBankCelebration } from "@/hooks/useBankCelebration";
+import { getSpeakingBankIds } from "@/lib/bank-celebration";
 import {
   getLocalTimeHHMM,
   readDailyReviewRecords,
@@ -55,8 +58,8 @@ import {
   scoreShadowingMatch,
   type ShadowingHandoffPayload,
 } from "@/lib/oral-metrics";
-import { addMasteredIds, getMasteredIds } from "@/lib/mastery";
-import { fetchCloudMasteredIds, upsertCloudMasteredIds } from "@/lib/repository";
+import { addMasteredIds, getMasteredIds, resetMasteredIds } from "@/lib/mastery";
+import { clearCloudMasteredIds, fetchCloudMasteredIds, upsertCloudMasteredIds } from "@/lib/repository";
 import { SHADOWING_GLOSSARY } from "@/data/shadowing-glossary";
 import {
   prefetchEnglish,
@@ -221,47 +224,56 @@ export default function SpeakingPage() {
   const trackStage: LearningStage = stage;
   const [cueMasteredIds, setCueMasteredIds] = useState<string[]>([]);
   const [shadowMasteredIds, setShadowMasteredIds] = useState<string[]>([]);
+  const [speakingMasteryReady, setSpeakingMasteryReady] = useState(false);
   // 默认隐藏已完成题卡，避免手动选题后重复刷到已做题目
   const [onlyUnmasteredCue, setOnlyUnmasteredCue] = useState(true);
   const masterySyncSeqRef = useRef(0);
 
   useEffect(() => {
     const seq = ++masterySyncSeqRef.current;
+    setSpeakingMasteryReady(false);
     const localCue = getMasteredIds("speaking_cue", user?.id, trackStage);
     const localShadow = getMasteredIds("speaking_shadow", user?.id, trackStage);
     setCueMasteredIds(localCue);
     setShadowMasteredIds(localShadow);
 
-    if (!user?.id) return;
+    if (!user?.id) {
+      setSpeakingMasteryReady(true);
+      return;
+    }
     const uid = user.id;
     void Promise.all([
       fetchCloudMasteredIds(uid, "speaking_cue", trackStage),
       fetchCloudMasteredIds(uid, "speaking_shadow", trackStage),
-    ]).then(([cloudCue, cloudShadow]) => {
-      if (seq !== masterySyncSeqRef.current) return;
+    ])
+      .then(([cloudCue, cloudShadow]) => {
+        if (seq !== masterySyncSeqRef.current) return;
 
-      const cloudCueSet = new Set(cloudCue);
-      const mergedCue = Array.from(new Set([...localCue, ...cloudCue]));
-      const missingCueInCloud = localCue.filter((id) => !cloudCueSet.has(id));
-      if (missingCueInCloud.length > 0) {
-        void upsertCloudMasteredIds(uid, "speaking_cue", trackStage, missingCueInCloud);
-      }
-      if (mergedCue.length > 0) {
-        addMasteredIds("speaking_cue", mergedCue, uid, trackStage);
-      }
-      setCueMasteredIds(mergedCue);
+        const cloudCueSet = new Set(cloudCue);
+        const mergedCue = Array.from(new Set([...localCue, ...cloudCue]));
+        const missingCueInCloud = localCue.filter((id) => !cloudCueSet.has(id));
+        if (missingCueInCloud.length > 0) {
+          void upsertCloudMasteredIds(uid, "speaking_cue", trackStage, missingCueInCloud);
+        }
+        if (mergedCue.length > 0) {
+          addMasteredIds("speaking_cue", mergedCue, uid, trackStage);
+        }
+        setCueMasteredIds(mergedCue);
 
-      const cloudShadowSet = new Set(cloudShadow);
-      const mergedShadow = Array.from(new Set([...localShadow, ...cloudShadow]));
-      const missingShadowInCloud = localShadow.filter((id) => !cloudShadowSet.has(id));
-      if (missingShadowInCloud.length > 0) {
-        void upsertCloudMasteredIds(uid, "speaking_shadow", trackStage, missingShadowInCloud);
-      }
-      if (mergedShadow.length > 0) {
-        addMasteredIds("speaking_shadow", mergedShadow, uid, trackStage);
-      }
-      setShadowMasteredIds(mergedShadow);
-    });
+        const cloudShadowSet = new Set(cloudShadow);
+        const mergedShadow = Array.from(new Set([...localShadow, ...cloudShadow]));
+        const missingShadowInCloud = localShadow.filter((id) => !cloudShadowSet.has(id));
+        if (missingShadowInCloud.length > 0) {
+          void upsertCloudMasteredIds(uid, "speaking_shadow", trackStage, missingShadowInCloud);
+        }
+        if (mergedShadow.length > 0) {
+          addMasteredIds("speaking_shadow", mergedShadow, uid, trackStage);
+        }
+        setShadowMasteredIds(mergedShadow);
+      })
+      .finally(() => {
+        if (seq === masterySyncSeqRef.current) setSpeakingMasteryReady(true);
+      });
   }, [user?.id, trackStage]);
 
   // Track all created blob URLs so we revoke them cleanly on unmount (no memory leaks)
@@ -2718,6 +2730,48 @@ export default function SpeakingPage() {
   const shadowPct = shadowTotalCount > 0 ? Math.round((shadowDoneCount / shadowTotalCount) * 100) : 0;
   const filteredShadowDoneCount = shadowDoneCount;
 
+  const speakingBankIds = useMemo(
+    () => getSpeakingBankIds(stage, activeMaxGrade),
+    [stage, activeMaxGrade]
+  );
+  const speakingBankComplete = useMemo(() => {
+    if (speakingBankIds.totalCount <= 0) return false;
+    const cueDone = speakingBankIds.cueIds.every((id) => cueMasteredSet.has(id));
+    const shadowDone = speakingBankIds.shadowIds.every((id) => shadowMasteredSet.has(id));
+    return cueDone && shadowDone;
+  }, [speakingBankIds, cueMasteredSet, shadowMasteredSet]);
+
+  const handleResetSpeakingBank = useCallback(async () => {
+    resetMasteredIds("speaking_cue", user?.id, trackStage);
+    resetMasteredIds("speaking_shadow", user?.id, trackStage);
+    setCueMasteredIds([]);
+    setShadowMasteredIds([]);
+    if (user?.id) {
+      await Promise.all([
+        clearCloudMasteredIds(user.id, "speaking_cue", trackStage),
+        clearCloudMasteredIds(user.id, "speaking_shadow", trackStage),
+      ]);
+    }
+  }, [user?.id, trackStage]);
+
+  const {
+    grandOpen,
+    allFiveMastered,
+    closeGrandCelebration,
+    openGrandCelebration,
+    handleReplayModule,
+    handleReplayAllFive,
+  } = useBankCelebration({
+    module: "speaking",
+    userId: user?.id,
+    stage,
+    activeGradeLevel: activeMaxGrade,
+    loading: !speakingMasteryReady,
+    totalCount: speakingBankIds.totalCount,
+    isBankComplete: speakingBankComplete,
+    onResetModule: handleResetSpeakingBank,
+  });
+
   const shadowDailyTarget = Math.min(TARGET_SHADOWING_LINES, Math.max(1, shadowingList.length));
   const part1DoneToday = part1DoneStored || validTurns >= TARGET_CONVERSATION_TURNS;
   const part2DoneToday = part2Completed;
@@ -2909,6 +2963,25 @@ export default function SpeakingPage() {
         ))}
       </div>
 
+      {speakingMasteryReady && speakingBankComplete ? (
+        <BankCompletionCard
+          module="speaking"
+          totalCount={speakingBankIds.totalCount}
+          onReplay={handleReplayModule}
+          reviewSlot={
+            <DailyCompletedReview
+              records={dailyReviewRecords}
+              moduleLabelZh="口语练习"
+              moduleLabelEn="Speaking"
+              buttonVariant="prominent"
+            />
+          }
+          allFiveMastered={allFiveMastered}
+          onOpenGrand={openGrandCelebration}
+          className="my-2"
+        />
+      ) : (
+        <>
       {/* ================= TAB 1: PART 1 / SCENARIO CHAT ================= */}
       {activeTab === "part1" && (
         <div className="flex flex-1 flex-col gap-3">
@@ -5054,6 +5127,15 @@ export default function SpeakingPage() {
           ) : null}
         </div>
       )}
+        </>
+      )}
+
+      <GrandStageCelebrationOverlay
+        open={grandOpen}
+        module="speaking"
+        onClose={closeGrandCelebration}
+        onReplayAllFive={handleReplayAllFive}
+      />
     </div>
   );
 }

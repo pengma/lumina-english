@@ -99,6 +99,18 @@ async function fetchCachedPoolMeta(
   }
 }
 
+export async function fetchCachedPoolMetaIds(
+  mod: "vocab" | "grammar" | "reading" | "listening",
+  stage: LearningStage,
+  maxGrade?: number
+): Promise<string[]> {
+  const meta = await fetchCachedPoolMeta(mod, stage, maxGrade);
+  if (!meta) return [];
+  if (Array.isArray(meta.ids)) return meta.ids;
+  if (Array.isArray(meta.items)) return meta.items.map((it) => it.id);
+  return [];
+}
+
 function mapVocabRow(row: VocabRow): VocabWord {
   return {
     id: row.id,

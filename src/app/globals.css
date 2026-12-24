@@ -69,3 +69,190 @@
     }
   }
 }
+
+@keyframes celebrationPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(16px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.02) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes celebrationFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(3deg);
+  }
+}
+
+@keyframes celebrationPulseRing {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes celebrationTwinkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.85) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18) rotate(18deg);
+  }
+}
+
+@keyframes celebrationConfetti {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(18px, 210px, 0) rotate(380deg);
+  }
+}
+
+@keyframes celebrationBadgeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.85);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes celebrationRayBurst {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--ray-angle, 0deg)) translateX(22px) scaleX(0.35);
+  }
+  28% {
+    opacity: 0.95;
+  }
+  72% {
+    opacity: 0.85;
+    transform: rotate(var(--ray-angle, 0deg)) translateX(var(--ray-dist, 108px)) scaleX(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--ray-angle, 0deg)) translateX(calc(var(--ray-dist, 108px) + 26px)) scaleX(0.45);
+  }
+}
+
+@keyframes celebrationHaloPulse {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: scale(0.94) rotate(0deg);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.06) rotate(180deg);
+  }
+}
+
+@keyframes celebrationTextShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.celebration-pop {
+  animation: celebrationPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.celebration-float {
+  animation: celebrationFloat 2.8s ease-in-out infinite;
+}
+
+.celebration-pulse-ring {
+  animation: celebrationPulseRing 1.9s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.celebration-twinkle {
+  animation: celebrationTwinkle 1.8s ease-in-out infinite;
+}
+
+.celebration-confetti {
+  animation-name: celebrationConfetti;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  animation-iteration-count: infinite;
+}
+
+.celebration-badge-in {
+  animation: celebrationBadgeIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.celebration-ray {
+  transform-origin: left center;
+  animation-name: celebrationRayBurst;
+  animation-timing-function: cubic-bezier(0.16, 0.84, 0.44, 1);
+  animation-iteration-count: infinite;
+}
+
+.celebration-halo {
+  background: conic-gradient(
+    from 0deg,
+    rgba(251, 191, 36, 0.55),
+    rgba(244, 63, 94, 0.5),
+    rgba(168, 85, 247, 0.5),
+    rgba(56, 189, 248, 0.5),
+    rgba(16, 185, 129, 0.5),
+    rgba(251, 191, 36, 0.55)
+  );
+  animation: celebrationHaloPulse 5.5s ease-in-out infinite;
+}
+
+.celebration-title-gradient {
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  background-size: 220% auto;
+  animation: celebrationTextShimmer 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celebration-pop,
+  .celebration-float,
+  .celebration-pulse-ring,
+  .celebration-twinkle,
+  .celebration-confetti,
+  .celebration-badge-in,
+  .celebration-ray,
+  .celebration-halo,
+  .celebration-title-gradient {
+    animation: none !important;
+  }
+}

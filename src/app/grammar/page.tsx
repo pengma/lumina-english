@@ -25,6 +25,8 @@ import {
   saveModulePrefs,
 } from "@/lib/mastery";
 import { DailyCompletedReview } from "@/components/DailyCompletedReview";
+import { BankCompletionCard, GrandStageCelebrationOverlay } from "@/components/BankCompletionModal";
+import { useBankCelebration } from "@/hooks/useBankCelebration";
 import {
   getLocalTimeHHMM,
   readDailyReviewRecords,
@@ -521,6 +523,24 @@ export default function GrammarPage() {
   const remainingPct =
     totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
+
+  const {
+    grandOpen,
+    allFiveMastered,
+    closeGrandCelebration,
+    openGrandCelebration,
+    handleReplayModule,
+    handleReplayAllFive,
+  } = useBankCelebration({
+    module: "grammar",
+    userId: user?.id,
+    stage,
+    activeGradeLevel: activeMaxGrade,
+    loading: loadingPool,
+    totalCount,
+    isBankComplete: selectedCategory === "全部类型" && allMastered,
+    onResetModule: handleResetAll,
+  });
 
   const sessionTargetCount = batchTotalCount > 0 ? batchTotalCount : sessionQuestions.length || dailyTarget;
   const sessionDoneCount = finished
@@ -1285,6 +1305,24 @@ export default function GrammarPage() {
         <div className="flex min-h-[360px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 shadow-sm">
           {isEn ? "Drawing grammar questions from bank..." : "正在从题库随机抽取语法题目..."}
         </div>
+      ) : selectedCategory === "全部类型" && allMastered && !includeMastered && (finished || sessionQuestions.length === 0) ? (
+        <BankCompletionCard
+          module="grammar"
+          totalCount={totalCount}
+          onReplay={handleReplayModule}
+          onIncludeMastered={handleToggleInclude}
+          includeMasteredLabel={isEn ? "Practice Mastered" : "抽取已掌握题目复习"}
+          reviewSlot={
+            <DailyCompletedReview
+              records={dailyReviewRecords}
+              moduleLabelZh="语法专项"
+              moduleLabelEn="Grammar"
+              buttonVariant="prominent"
+            />
+          }
+          allFiveMastered={allFiveMastered}
+          onOpenGrand={openGrandCelebration}
+        />
       ) : allMastered && !includeMastered && sessionQuestions.length === 0 ? (
         <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
           <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
@@ -1292,18 +1330,16 @@ export default function GrammarPage() {
           </div>
           <h2 className="text-xl font-semibold text-gray-900">
             {isEn
-              ? selectedCategory === "全部类型"
-                ? "All Grammar Questions Mastered (100%)"
-                : `"${displayCat}" Mastered (100%)`
-              : `${selectedCategory === "全部类型" ? "本阶段语法题库已全部掌握" : `「${selectedCategory}」已全部掌握`}（100%）`}
+              ? `"${displayCat}" Mastered (100%)`
+              : `「${selectedCategory}」已全部掌握（100%）`}
           </h2>
           <p className="mt-2 font-serif text-base italic text-indigo-600">
             &ldquo;Brilliant! Solid grammar makes every sentence shine.&rdquo;
           </p>
           <p className="mt-2 max-w-sm text-xs text-gray-500">
             {isEn
-              ? `You've mastered all ${totalCount} questions in this scope. Reset progress or check "Include mastered" to review.`
-              : `你已答对并掌握该范围全部 ${totalCount} 道语法专项题，可重置进度重新刷题或勾选「包含已掌握题目」继续巩固。`}
+              ? `You've mastered all ${totalCount} questions in this topic. Reset progress or check "Include mastered" to review.`
+              : `你已答对并掌握该专项全部 ${totalCount} 道语法题，可切换「全部类型」继续通关，或勾选「包含已掌握题目」巩固。`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <DailyCompletedReview
@@ -1313,11 +1349,11 @@ export default function GrammarPage() {
               buttonVariant="prominent"
             />
             <button
-              onClick={handleResetAll}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+              onClick={() => void handleReplayModule()}
+              className="inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
             >
               <RotateCcw className="h-4 w-4" />
-              {isEn ? "Restart" : "重新开始学习"}
+              {isEn ? "Replay This Bank" : "再学一遍"}
             </button>
             <button
               onClick={handleToggleInclude}
@@ -1681,6 +1717,13 @@ export default function GrammarPage() {
           </div>
         </div>
       )}
+
+      <GrandStageCelebrationOverlay
+        open={grandOpen}
+        module="grammar"
+        onClose={closeGrandCelebration}
+        onReplayAllFive={handleReplayAllFive}
+      />
     </div>
   );
 }

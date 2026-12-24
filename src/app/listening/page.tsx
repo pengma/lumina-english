@@ -25,6 +25,7 @@ import {
   RotateCcw,
   ShieldAlert,
   Shuffle,
+  Sparkles,
   Volume2,
 } from "lucide-react";
 import { LISTENING_DIALOGUES, type ListeningItem } from "@/data/modules";
@@ -35,6 +36,8 @@ import {
 import type { OralTrack } from "@/data/speaking-ielts";
 import { recordListeningMetric, saveShadowingHandoff } from "@/lib/oral-metrics";
 import { DailyCompletedReview } from "@/components/DailyCompletedReview";
+import { BankCompletionCard, GrandStageCelebrationOverlay } from "@/components/BankCompletionModal";
+import { useBankCelebration } from "@/hooks/useBankCelebration";
 import {
   getLocalTimeHHMM,
   readDailyReviewRecords,
@@ -548,6 +551,24 @@ export default function ListeningPage() {
   const remainingPct =
     totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
+
+  const {
+    grandOpen,
+    allFiveMastered,
+    closeGrandCelebration,
+    openGrandCelebration,
+    handleReplayModule,
+    handleReplayAllFive,
+  } = useBankCelebration({
+    module: "listening",
+    userId: user?.id,
+    stage,
+    activeGradeLevel: activeMaxGrade,
+    loading: loadingPool,
+    totalCount,
+    isBankComplete: allMastered,
+    onResetModule: handleResetAll,
+  });
   const sessionTotal = sessionItems.length;
   const sessionDoneCount = completedSessionIds.filter((id) => sessionItems.some((it) => it.id === id)).length;
   const sessionPct = sessionTotal > 0 ? Math.min(100, Math.round((sessionDoneCount / sessionTotal) * 100)) : 0;
@@ -1441,41 +1462,24 @@ export default function ListeningPage() {
             <div className="flex min-h-[340px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 shadow-sm">
               {isEn ? "Drawing listening tracks..." : "正在从题库随机抽取听力素材..."}
             </div>
-          ) : allMastered && !includeMastered && !dialogue ? (
-            <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-10 text-center shadow-sm">
-              <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-                <Award className="h-7 w-7" />
-              </div>
-              <h2 className="text-xl font-semibold text-gray-900">
-                {isEn ? "All Listening Tracks Completed (100%)" : "本阶段听力素材已全部完成（100%）"}
-              </h2>
-              <p className="mt-2 text-xs text-gray-500">
-                {isEn
-                  ? `You've finished all ${totalCount} listening tracks in this stage.`
-                  : `你已完成本阶段全部 ${totalCount} 篇精听训练，可重置进度或勾选「包含已听篇目」。`}
-              </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-3">
+          ) : allMastered && !includeMastered && (!dialogue || dictationStep === 3) ? (
+            <BankCompletionCard
+              module="listening"
+              totalCount={totalCount}
+              onReplay={handleReplayModule}
+              onIncludeMastered={handleToggleInclude}
+              includeMasteredLabel={isEn ? "Practice Completed" : "抽取已听篇目复习"}
+              reviewSlot={
                 <DailyCompletedReview
                   records={dailyReviewRecords}
                   moduleLabelZh="听力精听"
                   moduleLabelEn="Listening"
                   buttonVariant="prominent"
                 />
-                <button
-                  onClick={handleResetAll}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  {isEn ? "Restart" : "重新开始学习"}
-                </button>
-                <button
-                  onClick={handleToggleInclude}
-                  className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
-                >
-                  {isEn ? "Practice Completed" : "抽取已听篇目"}
-                </button>
-              </div>
-            </div>
+              }
+              allFiveMastered={allFiveMastered}
+              onOpenGrand={openGrandCelebration}
+            />
           ) : dialogue ? (
             <>
               {/* 3-Step Guided Stepper */}
@@ -2303,6 +2307,13 @@ export default function ListeningPage() {
           </div>
         </div>
       )}
+
+      <GrandStageCelebrationOverlay
+        open={grandOpen}
+        module="listening"
+        onClose={closeGrandCelebration}
+        onReplayAllFive={handleReplayAllFive}
+      />
     </div>
   );
 }

@@ -29,6 +29,8 @@ import {
 import { formatReadingKicker, formatReadingQuestionType, hasChinese, localizeApiError, stripChineseAnnotations } from "@/lib/i18n";
 import { useLearning } from "@/context/LearningContext";
 import { DailyCompletedReview, renderPromptWithLongBlanks } from "@/components/DailyCompletedReview";
+import { BankCompletionCard, GrandStageCelebrationOverlay } from "@/components/BankCompletionModal";
+import { useBankCelebration } from "@/hooks/useBankCelebration";
 import {
   getLocalTimeHHMM,
   readDailyReviewRecords,
@@ -457,6 +459,33 @@ export default function ReadingPage() {
   const remainingPct =
     totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
+
+  const {
+    grandOpen,
+    allFiveMastered,
+    closeGrandCelebration,
+    openGrandCelebration,
+    handleReplayModule,
+    handleReplayAllFive,
+  } = useBankCelebration({
+    module: "reading",
+    userId: user?.id,
+    stage,
+    activeGradeLevel: activeMaxGrade,
+    loading,
+    totalCount,
+    isBankComplete: allMastered,
+    onResetModule: handleResetAll,
+  });
+
+  const grandOverlay = (
+    <GrandStageCelebrationOverlay
+      open={grandOpen}
+      module="reading"
+      onClose={closeGrandCelebration}
+      onReplayAllFive={handleReplayAllFive}
+    />
+  );
   const sessionTotal = sessionPassages.length;
   const sessionDoneCount = completedSessionIds.filter((id) => sessionPassages.some((p) => p.id === id)).length;
   const sessionPct = sessionTotal > 0 ? Math.min(100, Math.round((sessionDoneCount / sessionTotal) * 100)) : 0;
@@ -965,44 +994,31 @@ export default function ReadingPage() {
     );
   }
 
-  if (allMastered && !includeMastered && sessionPassages.length === 0) {
+  if (
+    allMastered &&
+    !includeMastered &&
+    (sessionPassages.length === 0 || (submitted && isCurrentAllCorrect && allSessionPassagesDone))
+  ) {
     return (
-      <div className="mx-auto flex max-w-xl flex-col items-center justify-center px-6 py-20 text-center">
-        <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-          <Award className="h-7 w-7" />
-        </div>
-        <h2 className="text-xl font-semibold text-gray-900">
-          {isEn ? "All Reading Passages Completed (100%)" : "阅读篇目已全部完成（100%）"}
-        </h2>
-        <p className="mt-2 font-serif text-base italic text-indigo-600">
-          &ldquo;Well done! Deep reading builds lasting comprehension.&rdquo;
-        </p>
-        <p className="mt-2 text-xs text-gray-500">
-          {isEn
-            ? `You've finished all ${totalCount} passages in this stage. Reset progress or check "Include read" to review.`
-            : `你已完成本阶段全部 ${totalCount} 篇阅读理解。可重置进度重新阅读，或勾选「包含已读篇目」。`}
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <DailyCompletedReview
-            records={dailyReviewRecords}
-            moduleLabelZh="阅读理解"
-            moduleLabelEn="Reading"
-            buttonVariant="prominent"
-          />
-          <button
-            onClick={handleResetAll}
-            className="inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white"
-          >
-            <RotateCcw className="h-4 w-4" />
-            {isEn ? "Restart" : "重新开始学习"}
-          </button>
-          <button
-            onClick={handleToggleInclude}
-            className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
-          >
-            {isEn ? "Practice Read Passages" : "抽取已读篇目"}
-          </button>
-        </div>
+      <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
+        <BankCompletionCard
+          module="reading"
+          totalCount={totalCount}
+          onReplay={handleReplayModule}
+          onIncludeMastered={handleToggleInclude}
+          includeMasteredLabel={isEn ? "Practice Read Passages" : "抽取已读篇目复习"}
+          reviewSlot={
+            <DailyCompletedReview
+              records={dailyReviewRecords}
+              moduleLabelZh="阅读理解"
+              moduleLabelEn="Reading"
+              buttonVariant="prominent"
+            />
+          }
+          allFiveMastered={allFiveMastered}
+          onOpenGrand={openGrandCelebration}
+        />
+        {grandOverlay}
       </div>
     );
   }
@@ -1880,6 +1896,7 @@ export default function ReadingPage() {
         )}
       </aside>
       </div>
+      {grandOverlay}
     </div>
   );
 }

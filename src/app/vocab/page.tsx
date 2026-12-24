@@ -21,6 +21,8 @@ import {
 import { scheduleNextReview } from "@/lib/fsrs";
 import { buildCompletionSlots, type CompletionSlot } from "@/lib/vocabCompletion";
 import { DailyCompletedReview } from "@/components/DailyCompletedReview";
+import { BankCompletionCard, GrandStageCelebrationOverlay } from "@/components/BankCompletionModal";
+import { useBankCelebration } from "@/hooks/useBankCelebration";
 import {
   getLocalTimeHHMM,
   readDailyReviewRecords,
@@ -944,6 +946,24 @@ export default function VocabPage() {
     totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
 
+  const {
+    grandOpen,
+    allFiveMastered,
+    closeGrandCelebration,
+    openGrandCelebration,
+    handleReplayModule,
+    handleReplayAllFive,
+  } = useBankCelebration({
+    module: "vocab",
+    userId: user?.id,
+    stage,
+    activeGradeLevel: activeMaxGrade,
+    loading,
+    totalCount,
+    isBankComplete: !savedReviewMode && allMastered,
+    onResetModule: handleResetAll,
+  });
+
   const speak = (text: string) => {
     speakEnglish(text, accent);
   };
@@ -1731,46 +1751,24 @@ export default function VocabPage() {
         <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 sm:min-h-[380px]">
           {isEn ? `Drawing words from ${stageMeta.vocabBadge}...` : `正在从${stageMeta.vocabBadge}中随机抽取...`}
         </div>
-      ) : !savedReviewMode && allMastered && !includeMastered && queue.length === 0 && completionQueue.length === 0 ? (
-        <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-sm sm:min-h-[380px] sm:p-10">
-          <div className="mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-            <Award className="h-7 w-7" />
-          </div>
-          <h2 className="text-lg font-semibold text-gray-900 sm:text-xl">
-            {isEn
-              ? `All ${stageMeta.label} Vocabulary Mastered (100%)`
-              : `${stageMeta.label}词库已全部掌握（100%）`}
-          </h2>
-          <p className="mt-2 font-serif text-sm italic text-indigo-600 sm:text-base">
-            &ldquo;Outstanding! Every word mastered brings you closer to fluency.&rdquo;
-          </p>
-          <p className="mt-2 max-w-sm text-xs text-gray-500">
-            {isEn
-              ? `You've mastered all ${totalCount} words in this stage! Enable "Include learned" to review anytime, or reset progress.`
-              : `你已认识本阶段全部 ${totalCount} 个单词！可以切换「包含已学单词」随时复习，或重置进度重新挑战。`}
-          </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
+      ) : !savedReviewMode && allMastered && !includeMastered ? (
+        <BankCompletionCard
+          module="vocab"
+          totalCount={totalCount}
+          onReplay={handleReplayModule}
+          onIncludeMastered={handleToggleInclude}
+          includeMasteredLabel={isEn ? "Review Learned Words" : "抽取已学单词复习"}
+          reviewSlot={
             <DailyCompletedReview
               records={dailyReviewRecords}
               moduleLabelZh="词汇打卡"
               moduleLabelEn="Vocabulary"
               buttonVariant="prominent"
             />
-            <button
-              onClick={handleResetAll}
-              className="inline-flex min-h-[42px] touch-manipulation items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
-            >
-              <RotateCcw className="h-4 w-4" />
-              {isEn ? "Restart Stage" : "重新开始学习"}
-            </button>
-            <button
-              onClick={handleToggleInclude}
-              className="min-h-[42px] touch-manipulation rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              {isEn ? "Review Learned Words" : "抽取已学单词复习"}
-            </button>
-          </div>
-        </div>
+          }
+          allFiveMastered={allFiveMastered}
+          onOpenGrand={openGrandCelebration}
+        />
       ) : !current && !bothGoalsMet ? (
         <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-indigo-200 bg-white p-6 text-center shadow-sm sm:min-h-[380px] sm:p-10">
           <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-indigo-50 text-indigo-600">
@@ -2390,6 +2388,13 @@ export default function VocabPage() {
       )}
 
       {notice && <p className="mt-3 text-center text-xs text-indigo-600">{notice}</p>}
+
+      <GrandStageCelebrationOverlay
+        open={grandOpen}
+        module="vocab"
+        onClose={closeGrandCelebration}
+        onReplayAllFive={handleReplayAllFive}
+      />
     </div>
   );
 }
