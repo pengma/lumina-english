@@ -46,6 +46,27 @@ export function addMasteredIds(
   return arr;
 }
 
+export function removeMasteredIds(
+  module: MasteryModule,
+  idsToRemove: string[],
+  userId?: string | null,
+  stage?: LearningStage
+): string[] {
+  if (typeof window === "undefined") return [];
+  const removeSet = new Set(idsToRemove.map(String));
+  const remaining = getMasteredIds(module, userId, stage).filter((id) => !removeSet.has(String(id)));
+  try {
+    if (remaining.length === 0) {
+      localStorage.removeItem(`lumina_mastered_${module}_${getScope(userId, stage)}`);
+    } else {
+      localStorage.setItem(`lumina_mastered_${module}_${getScope(userId, stage)}`, JSON.stringify(remaining));
+    }
+  } catch {
+    // ignore
+  }
+  return remaining;
+}
+
 export function resetMasteredIds(module: MasteryModule, userId?: string | null, stage?: LearningStage): void {
   if (typeof window === "undefined") return;
   try {

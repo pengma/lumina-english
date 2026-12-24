@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Users,
   CalendarCheck2,
@@ -88,6 +89,7 @@ function formatDateTime(iso: string | null, isEn: boolean): string {
 }
 
 export default function AdminPage() {
+  const router = useRouter();
   const { user, authLoading, uiLang } = useLearning();
   const isEn = uiLang === "en";
   const [data, setData] = useState<AdminOverviewData | null>(null);
@@ -114,6 +116,12 @@ export default function AdminPage() {
   const [settingsMsg, setSettingsMsg] = useState("");
 
   const allowed = Boolean(user?.isAdmin);
+
+  useEffect(() => {
+    if (!authLoading && user && !allowed) {
+      router.replace("/");
+    }
+  }, [authLoading, user, allowed, router]);
 
   const loadOverview = useCallback(async () => {
     if (!allowed) {
@@ -366,20 +374,12 @@ export default function AdminPage() {
   if (!authLoading && !allowed) {
     return (
       <div className="mx-auto flex max-w-lg flex-col items-center justify-center px-6 py-20 text-center">
-        <div className="mb-4 grid h-12 w-12 place-items-center rounded-full bg-rose-50 text-rose-600">
-          <ShieldCheck className="h-6 w-6" />
-        </div>
-        <h1 className="text-lg font-semibold text-gray-900">
-          {isEn ? "Admin Access Only" : "仅管理员可访问"}
-        </h1>
-        <p className="mt-2 text-xs text-gray-500">
-          {isEn
-            ? "Your account does not have permission to view user statistics and daily check-ins."
-            : "当前账号无权查看用户统计与每日打卡数据。"}
+        <p className="text-sm text-gray-500">
+          {isEn ? "Redirecting to Dashboard..." : "正在返回今日任务..."}
         </p>
         <Link
           href="/"
-          className="mt-5 rounded-lg bg-gray-900 px-4 py-2 text-xs font-medium text-white hover:bg-gray-800"
+          className="mt-4 rounded-lg bg-gray-900 px-4 py-2 text-xs font-medium text-white hover:bg-gray-800"
         >
           {isEn ? "Back to Dashboard" : "返回今日任务"}
         </Link>

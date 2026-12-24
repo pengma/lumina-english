@@ -48,6 +48,7 @@ import {
   addMasteredIds,
   getMasteredIds,
   getModulePrefs,
+  removeMasteredIds,
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
@@ -760,7 +761,11 @@ export default function VocabPage() {
     } catch {
       // ignore
     }
-    resetMasteredIds("vocab", user?.id, stage);
+    if (activeMaxGrade !== undefined) {
+      removeMasteredIds("vocab", masteredIds, user?.id, stage);
+    } else {
+      resetMasteredIds("vocab", user?.id, stage);
+    }
     if (user && masteredIds.length > 0) {
       await resetStageVocabProgress(user.id, masteredIds);
     }

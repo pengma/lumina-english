@@ -14,6 +14,8 @@ import {
 import { SEED_READING_PASSAGE } from "@/data/seed";
 import {
   clearCloudMasteredIds,
+  clearCloudMasteredItemIds,
+  fetchCachedPoolMetaIds,
   fetchCloudMasteredIds,
   fetchReadingPoolForPractice,
   recordWrongQuestion,
@@ -23,6 +25,7 @@ import {
   addMasteredIds,
   getMasteredIds,
   getModulePrefs,
+  removeMasteredIds,
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
@@ -447,11 +450,21 @@ export default function ReadingPage() {
     void loadPool(dailyTarget, next);
   };
 
-  const handleResetAll = () => {
+  const handleResetAll = async () => {
     stopArticleReading();
-    resetMasteredIds("reading", user?.id, stage);
-    if (user?.id) {
-      void clearCloudMasteredIds(user.id, "reading", stage);
+    if (activeMaxGrade !== undefined) {
+      const scopedIds = await fetchCachedPoolMetaIds("reading", stage, activeMaxGrade);
+      if (scopedIds.length > 0) {
+        removeMasteredIds("reading", scopedIds, user?.id, stage);
+        if (user?.id) {
+          await clearCloudMasteredItemIds(user.id, "reading", stage, scopedIds);
+        }
+      }
+    } else {
+      resetMasteredIds("reading", user?.id, stage);
+      if (user?.id) {
+        await clearCloudMasteredIds(user.id, "reading", stage);
+      }
     }
     setIncludeMastered(false);
     saveModulePrefs("reading", { dailyTarget, includeMastered: false }, user?.id);

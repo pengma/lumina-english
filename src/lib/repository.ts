@@ -1168,6 +1168,7 @@ export async function fetchGrammarPoolForPractice(params: {
   questions: GrammarQuestion[];
   totalCount: number;
   categoryTotalCount: number;
+  categoryItemIds: string[];
   categories: string[];
   masteredIds: string[];
   categoryMasteredCount: number;
@@ -1200,6 +1201,7 @@ export async function fetchGrammarPoolForPractice(params: {
       questions: copy.slice(0, params.dailyTarget),
       totalCount: fallbackAll.length,
       categoryTotalCount: catPool.length,
+      categoryItemIds: catPool.map((q) => q.id),
       categories,
       masteredIds,
       categoryMasteredCount: catMasteredCount,
@@ -1256,6 +1258,7 @@ export async function fetchGrammarPoolForPractice(params: {
         questions: [],
         totalCount: allStageIds.length,
         categoryTotalCount: categoryIds.length,
+        categoryItemIds: categoryIds,
         categories,
         masteredIds,
         categoryMasteredCount,
@@ -1298,6 +1301,7 @@ export async function fetchGrammarPoolForPractice(params: {
       questions: ordered,
       totalCount: allStageIds.length,
       categoryTotalCount: categoryIds.length,
+      categoryItemIds: categoryIds,
       categories,
       masteredIds,
       categoryMasteredCount,
@@ -1562,6 +1566,30 @@ export async function upsertCloudMasteredIds(
     }
   } catch {
     // ignore if table not created yet
+  }
+}
+
+export async function clearCloudMasteredItemIds(
+  userId: string,
+  module: CloudMasteryModule,
+  stage: LearningStage,
+  itemIds: string[]
+): Promise<void> {
+  const supabase = createClient();
+  if (!supabase || itemIds.length === 0) return;
+  try {
+    const uniqueIds = Array.from(new Set(itemIds.map((id) => String(id))));
+    for (let i = 0; i < uniqueIds.length; i += 200) {
+      await supabase
+        .from("user_item_mastery")
+        .delete()
+        .eq("user_id", userId)
+        .eq("module", module)
+        .eq("stage", stage)
+        .in("item_id", uniqueIds.slice(i, i + 200));
+    }
+  } catch {
+    // ignore
   }
 }
 

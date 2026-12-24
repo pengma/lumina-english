@@ -58,8 +58,13 @@ import {
   scoreShadowingMatch,
   type ShadowingHandoffPayload,
 } from "@/lib/oral-metrics";
-import { addMasteredIds, getMasteredIds, resetMasteredIds } from "@/lib/mastery";
-import { clearCloudMasteredIds, fetchCloudMasteredIds, upsertCloudMasteredIds } from "@/lib/repository";
+import { addMasteredIds, getMasteredIds, removeMasteredIds, resetMasteredIds } from "@/lib/mastery";
+import {
+  clearCloudMasteredIds,
+  clearCloudMasteredItemIds,
+  fetchCloudMasteredIds,
+  upsertCloudMasteredIds,
+} from "@/lib/repository";
 import { SHADOWING_GLOSSARY } from "@/data/shadowing-glossary";
 import {
   prefetchEnglish,
@@ -2749,17 +2754,43 @@ export default function SpeakingPage() {
     stopReplySpeech();
     stopRecording(true);
     setSpeakingPracticeAnyway(false);
-    resetMasteredIds("speaking_cue", user?.id, trackStage);
-    resetMasteredIds("speaking_shadow", user?.id, trackStage);
-    setCueMasteredIds([]);
-    setShadowMasteredIds([]);
-    if (user?.id) {
-      await Promise.all([
-        clearCloudMasteredIds(user.id, "speaking_cue", trackStage),
-        clearCloudMasteredIds(user.id, "speaking_shadow", trackStage),
-      ]);
+    if (activeMaxGrade !== undefined) {
+      const nextCue = removeMasteredIds("speaking_cue", speakingBankIds.cueIds, user?.id, trackStage);
+      const nextShadow = removeMasteredIds(
+        "speaking_shadow",
+        speakingBankIds.shadowIds,
+        user?.id,
+        trackStage
+      );
+      setCueMasteredIds(nextCue);
+      setShadowMasteredIds(nextShadow);
+      if (user?.id) {
+        await Promise.all([
+          clearCloudMasteredItemIds(user.id, "speaking_cue", trackStage, speakingBankIds.cueIds),
+          clearCloudMasteredItemIds(user.id, "speaking_shadow", trackStage, speakingBankIds.shadowIds),
+        ]);
+      }
+    } else {
+      resetMasteredIds("speaking_cue", user?.id, trackStage);
+      resetMasteredIds("speaking_shadow", user?.id, trackStage);
+      setCueMasteredIds([]);
+      setShadowMasteredIds([]);
+      if (user?.id) {
+        await Promise.all([
+          clearCloudMasteredIds(user.id, "speaking_cue", trackStage),
+          clearCloudMasteredIds(user.id, "speaking_shadow", trackStage),
+        ]);
+      }
     }
-  }, [user?.id, trackStage, stopReplySpeech, stopRecording]);
+  }, [
+    user?.id,
+    trackStage,
+    activeMaxGrade,
+    speakingBankIds.cueIds,
+    speakingBankIds.shadowIds,
+    stopReplySpeech,
+    stopRecording,
+  ]);
 
   const showSpeakingBankCompletion =
     speakingMasteryReady && speakingBankComplete && !speakingPracticeAnyway;

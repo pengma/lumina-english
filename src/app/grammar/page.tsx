@@ -9,6 +9,7 @@ import { formatGrammarCategory, hasChinese, localizeApiError, stripChineseAnnota
 import type { LearningStage } from "@/types/learning";
 import {
   clearCloudMasteredIds,
+  clearCloudMasteredItemIds,
   fetchCloudMasteredIds,
   fetchGrammarPoolForPractice,
   fetchWrongQuestions,
@@ -21,6 +22,7 @@ import {
   addMasteredIds,
   getMasteredIds,
   getModulePrefs,
+  removeMasteredIds,
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
@@ -217,6 +219,7 @@ export default function GrammarPage() {
   const [dailyTarget, setDailyTarget] = useState(10);
   const [includeMastered, setIncludeMastered] = useState(false);
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
+  const [categoryItemIds, setCategoryItemIds] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>(["全部类型"]);
   const [totalCount, setTotalCount] = useState(0);
   const [masteredCount, setMasteredCount] = useState(0);
@@ -297,6 +300,7 @@ export default function GrammarPage() {
       }
       const persistedAiNotes = readCachedGrammarAiNotes(user?.id, stage);
       setCategories(res.categories);
+      setCategoryItemIds(res.categoryItemIds);
       setTotalCount(res.categoryTotalCount);
       setMasteredIds(res.masteredIds);
       setMasteredCount(res.categoryMasteredCount);
@@ -509,14 +513,48 @@ export default function GrammarPage() {
     void loadSession(dailyTarget, selectedCategory, next);
   };
 
-  const handleResetAll = () => {
-    resetMasteredIds("grammar", user?.id, stage);
-    if (user?.id) {
-      void clearCloudMasteredIds(user.id, "grammar", stage);
+  const handleResetAll = async () => {
+    const isScopedReset = selectedCategory !== "全部类型" || activeMaxGrade !== undefined;
+    if (isScopedReset) {
+      let targetIds = categoryItemIds;
+      if (targetIds.length === 0) {
+        const fresh = await fetchGrammarPoolForPractice({
+          stage,
+          category: selectedCategory,
+          dailyTarget,
+          includeMastered: true,
+          localMasteredIds: getMasteredIds("grammar", user?.id, stage),
+          userId: user?.id,
+          maxGrade: activeMaxGrade,
+        });
+        targetIds = fresh.categoryItemIds;
+      }
+      if (targetIds.length > 0) {
+        removeMasteredIds("grammar", targetIds, user?.id, stage);
+        if (user?.id) {
+          await clearCloudMasteredItemIds(user.id, "grammar", stage, targetIds);
+        }
+      }
+    } else {
+      resetMasteredIds("grammar", user?.id, stage);
+      if (user?.id) {
+        await clearCloudMasteredIds(user.id, "grammar", stage);
+      }
     }
     setIncludeMastered(false);
     saveModulePrefs("grammar", { dailyTarget, includeMastered: false }, user?.id);
     void loadSession(dailyTarget, selectedCategory, false);
+  };
+
+  const handleResetCurrentCategoryWithConfirm = () => {
+    const label = isEn ? displayCat : selectedCategory;
+    const ok = window.confirm(
+      isEn
+        ? `Reset mastery progress ONLY for "${label}" (${totalCount} questions)? Your mastery in other grammar topics will NOT be affected.`
+        : `确定仅重置「${label}」这 ${totalCount} 道题的进度吗？其他语法类型的已掌握进度不会被清空。`
+    );
+    if (!ok) return;
+    void handleResetAll();
   };
 
   const remainingCount = Math.max(0, totalCount - masteredCount);
@@ -1347,6 +1385,13 @@ export default function GrammarPage() {
               : `你已答对并掌握该专项全部 ${totalCount} 道语法题，可切换「全部类型」继续通关，或勾选「包含已掌握题目」巩固。`}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setGrammarCategory("全部类型", stage)}
+              className="inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700"
+            >
+              {isEn ? "Back to All Topics" : "切回「全部类型」继续刷题"}
+            </button>
             <DailyCompletedReview
               records={dailyReviewRecords}
               moduleLabelZh="语法专项"
@@ -1354,17 +1399,19 @@ export default function GrammarPage() {
               buttonVariant="prominent"
             />
             <button
-              onClick={() => void handleReplayModule()}
-              className="inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800"
+              type="button"
+              onClick={handleToggleInclude}
+              className="min-h-[40px] touch-manipulation rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
             >
-              <RotateCcw className="h-4 w-4" />
-              {isEn ? "Replay This Bank" : "再学一遍"}
+              {isEn ? "Review Mastered" : "复习本专项已掌握题"}
             </button>
             <button
-              onClick={handleToggleInclude}
-              className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700"
+              type="button"
+              onClick={handleResetCurrentCategoryWithConfirm}
+              className="inline-flex min-h-[40px] touch-manipulation items-center gap-1.5 rounded-lg border border-gray-200 px-4 py-2 text-xs font-medium text-gray-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
             >
-              {isEn ? "Practice Mastered" : "抽取已掌握题目"}
+              <RotateCcw className="h-3.5 w-3.5" />
+              {isEn ? "Reset This Topic Only" : "仅重刷本专项"}
             </button>
           </div>
         </div>

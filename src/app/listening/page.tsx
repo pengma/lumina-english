@@ -47,6 +47,8 @@ import {
 import { hydrateDailyReviewRecords } from "@/lib/daily-review-sync";
 import {
   clearCloudMasteredIds,
+  clearCloudMasteredItemIds,
+  fetchCachedPoolMetaIds,
   fetchCloudMasteredIds,
   fetchListeningPoolForPractice,
   upsertCloudMasteredIds,
@@ -55,6 +57,7 @@ import {
   addMasteredIds,
   getMasteredIds,
   getModulePrefs,
+  removeMasteredIds,
   resetMasteredIds,
   saveModulePrefs,
 } from "@/lib/mastery";
@@ -540,10 +543,21 @@ export default function ListeningPage() {
     void loadSession(dailyTarget, next);
   };
 
-  const handleResetAll = () => {
-    resetMasteredIds("listening", user?.id, stage);
-    if (user?.id) {
-      void clearCloudMasteredIds(user.id, "listening", stage);
+  const handleResetAll = async () => {
+    stopAudio();
+    if (activeMaxGrade !== undefined) {
+      const scopedIds = await fetchCachedPoolMetaIds("listening", stage, activeMaxGrade);
+      if (scopedIds.length > 0) {
+        removeMasteredIds("listening", scopedIds, user?.id, stage);
+        if (user?.id) {
+          await clearCloudMasteredItemIds(user.id, "listening", stage, scopedIds);
+        }
+      }
+    } else {
+      resetMasteredIds("listening", user?.id, stage);
+      if (user?.id) {
+        await clearCloudMasteredIds(user.id, "listening", stage);
+      }
     }
     setIncludeMastered(false);
     saveModulePrefs("listening", { dailyTarget, includeMastered: false }, user?.id);

@@ -219,8 +219,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!authLoading && !user && pathname !== "/login") {
       router.replace("/login");
+      return;
     }
-  }, [authLoading, user, pathname, router]);
+    if (!authLoading && user && !isAdmin && pathname === "/admin") {
+      router.replace("/");
+    }
+  }, [authLoading, user, isAdmin, pathname, router]);
 
   useEffect(() => {
     setPendingHref(null);
@@ -421,7 +425,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (authLoading || !user || !stageHydrated) {
+  if (authLoading || !user || !stageHydrated || (!isAdmin && pathname === "/admin")) {
     return (
       <div
         data-lumina-root="true"
@@ -435,6 +439,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ? isEn
             ? "Not signed in, redirecting to login..."
             : "未登录，正在前往登录页面..."
+          : !isAdmin && pathname === "/admin"
+          ? isEn
+            ? "Redirecting to Dashboard..."
+            : "正在前往今日学习主页..."
           : isEn
           ? "Syncing your learning preferences..."
           : "正在同步你的学习偏好..."}
