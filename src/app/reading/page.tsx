@@ -379,7 +379,10 @@ export default function ReadingPage() {
           if (merged.length > 0) {
             addMasteredIds("reading", merged, user.id, stage);
           }
-          setMasteredIds(merged);
+          // 指定单个年级筛选时，cached.masteredIds 已按该年级池过滤，不能直接用全学段 merged 覆盖导致误判 100%
+          if (activeMaxGrade === undefined) {
+            setMasteredIds(merged);
+          }
         });
       }
       return;
@@ -445,6 +448,7 @@ export default function ReadingPage() {
   };
 
   const handleResetAll = () => {
+    stopArticleReading();
     resetMasteredIds("reading", user?.id, stage);
     if (user?.id) {
       void clearCloudMasteredIds(user.id, "reading", stage);

@@ -523,6 +523,11 @@ export default function GrammarPage() {
   const remainingPct =
     totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
+  const showGrammarBankCompletion =
+    selectedCategory === "全部类型" &&
+    allMastered &&
+    !includeMastered &&
+    (finished || sessionQuestions.length === 0);
 
   const {
     grandOpen,
@@ -538,7 +543,7 @@ export default function GrammarPage() {
     activeGradeLevel: activeMaxGrade,
     loading: loadingPool,
     totalCount,
-    isBankComplete: selectedCategory === "全部类型" && allMastered,
+    isBankComplete: showGrammarBankCompletion,
     onResetModule: handleResetAll,
   });
 
@@ -1053,7 +1058,7 @@ export default function GrammarPage() {
 
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandlerRef.current = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || loadingPool || finished || !q) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || loadingPool || finished || !q || grandOpen || showGrammarBankCompletion) return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
     const k = e.key.toLowerCase();
@@ -1305,7 +1310,7 @@ export default function GrammarPage() {
         <div className="flex min-h-[360px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 shadow-sm">
           {isEn ? "Drawing grammar questions from bank..." : "正在从题库随机抽取语法题目..."}
         </div>
-      ) : selectedCategory === "全部类型" && allMastered && !includeMastered && (finished || sessionQuestions.length === 0) ? (
+      ) : showGrammarBankCompletion ? (
         <BankCompletionCard
           module="grammar"
           totalCount={totalCount}

@@ -945,6 +945,12 @@ export default function VocabPage() {
   const remainingPct =
     totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
+  // 仅当本批记忆卡片与单词补全双达标（或重新进入时已无待学词）才展示词库通关画布，避免中途打断单词补全打卡
+  const showVocabBankCompletion =
+    !savedReviewMode &&
+    allMastered &&
+    !includeMastered &&
+    (bothGoalsMet || (queue.length === 0 && completionQueue.length === 0));
 
   const {
     grandOpen,
@@ -960,7 +966,7 @@ export default function VocabPage() {
     activeGradeLevel: activeMaxGrade,
     loading,
     totalCount,
-    isBankComplete: !savedReviewMode && allMastered,
+    isBankComplete: showVocabBankCompletion,
     onResetModule: handleResetAll,
   });
 
@@ -1431,7 +1437,7 @@ export default function VocabPage() {
 
   keyHandlerRef.current = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (!current || loading) return;
+    if (!current || loading || grandOpen || showVocabBankCompletion) return;
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
     if (e.code === "Space" && !revealed && studyMode === "flashcard") {
@@ -1751,7 +1757,7 @@ export default function VocabPage() {
         <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 sm:min-h-[380px]">
           {isEn ? `Drawing words from ${stageMeta.vocabBadge}...` : `正在从${stageMeta.vocabBadge}中随机抽取...`}
         </div>
-      ) : !savedReviewMode && allMastered && !includeMastered ? (
+      ) : showVocabBankCompletion ? (
         <BankCompletionCard
           module="vocab"
           totalCount={totalCount}

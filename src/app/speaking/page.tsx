@@ -225,6 +225,8 @@ export default function SpeakingPage() {
   const [cueMasteredIds, setCueMasteredIds] = useState<string[]>([]);
   const [shadowMasteredIds, setShadowMasteredIds] = useState<string[]>([]);
   const [speakingMasteryReady, setSpeakingMasteryReady] = useState(false);
+  const [speakingPracticeAnyway, setSpeakingPracticeAnyway] = useState(false);
+  const celebrationBlocksShortcutsRef = useRef(false);
   // 默认隐藏已完成题卡，避免手动选题后重复刷到已做题目
   const [onlyUnmasteredCue, setOnlyUnmasteredCue] = useState(true);
   const masterySyncSeqRef = useRef(0);
@@ -232,6 +234,7 @@ export default function SpeakingPage() {
   useEffect(() => {
     const seq = ++masterySyncSeqRef.current;
     setSpeakingMasteryReady(false);
+    setSpeakingPracticeAnyway(false);
     const localCue = getMasteredIds("speaking_cue", user?.id, trackStage);
     const localShadow = getMasteredIds("speaking_shadow", user?.id, trackStage);
     setCueMasteredIds(localCue);
@@ -1634,6 +1637,7 @@ export default function SpeakingPage() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (celebrationBlocksShortcutsRef.current) return;
       if (e.code !== "Space" || e.repeat) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
@@ -2742,6 +2746,9 @@ export default function SpeakingPage() {
   }, [speakingBankIds, cueMasteredSet, shadowMasteredSet]);
 
   const handleResetSpeakingBank = useCallback(async () => {
+    stopReplySpeech();
+    stopRecording(true);
+    setSpeakingPracticeAnyway(false);
     resetMasteredIds("speaking_cue", user?.id, trackStage);
     resetMasteredIds("speaking_shadow", user?.id, trackStage);
     setCueMasteredIds([]);
@@ -2752,7 +2759,10 @@ export default function SpeakingPage() {
         clearCloudMasteredIds(user.id, "speaking_shadow", trackStage),
       ]);
     }
-  }, [user?.id, trackStage]);
+  }, [user?.id, trackStage, stopReplySpeech, stopRecording]);
+
+  const showSpeakingBankCompletion =
+    speakingMasteryReady && speakingBankComplete && !speakingPracticeAnyway;
 
   const {
     grandOpen,
@@ -2771,6 +2781,8 @@ export default function SpeakingPage() {
     isBankComplete: speakingBankComplete,
     onResetModule: handleResetSpeakingBank,
   });
+
+  celebrationBlocksShortcutsRef.current = grandOpen || showSpeakingBankCompletion;
 
   const shadowDailyTarget = Math.min(TARGET_SHADOWING_LINES, Math.max(1, shadowingList.length));
   const part1DoneToday = part1DoneStored || validTurns >= TARGET_CONVERSATION_TURNS;
@@ -2875,6 +2887,27 @@ export default function SpeakingPage() {
         </div>
       </div>
 
+      {showSpeakingBankCompletion ? (
+        <BankCompletionCard
+          module="speaking"
+          totalCount={speakingBankIds.totalCount}
+          onReplay={handleReplayModule}
+          onIncludeMastered={() => setSpeakingPracticeAnyway(true)}
+          includeMasteredLabel={isEn ? "Continue Free Chat & Review" : "继续自由对话 / 复习口语"}
+          reviewSlot={
+            <DailyCompletedReview
+              records={dailyReviewRecords}
+              moduleLabelZh="口语练习"
+              moduleLabelEn="Speaking"
+              buttonVariant="prominent"
+            />
+          }
+          allFiveMastered={allFiveMastered}
+          onOpenGrand={openGrandCelebration}
+          className="my-2"
+        />
+      ) : (
+        <>
       {/* Tab Mode Switcher (2 tabs for Primary School, 3 tabs for Junior/High/IELTS) */}
       <div
         className={`mb-4 grid min-w-0 gap-1.5 rounded-2xl border border-gray-200 bg-[#f7f7f8] p-1.5 sm:gap-2 ${
@@ -2963,25 +2996,6 @@ export default function SpeakingPage() {
         ))}
       </div>
 
-      {speakingMasteryReady && speakingBankComplete ? (
-        <BankCompletionCard
-          module="speaking"
-          totalCount={speakingBankIds.totalCount}
-          onReplay={handleReplayModule}
-          reviewSlot={
-            <DailyCompletedReview
-              records={dailyReviewRecords}
-              moduleLabelZh="口语练习"
-              moduleLabelEn="Speaking"
-              buttonVariant="prominent"
-            />
-          }
-          allFiveMastered={allFiveMastered}
-          onOpenGrand={openGrandCelebration}
-          className="my-2"
-        />
-      ) : (
-        <>
       {/* ================= TAB 1: PART 1 / SCENARIO CHAT ================= */}
       {activeTab === "part1" && (
         <div className="flex flex-1 flex-col gap-3">

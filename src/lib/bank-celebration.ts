@@ -405,21 +405,25 @@ export function clearBankCelebrated(
 ): void {
   if (typeof window === "undefined") return;
   try {
+    const uid = userId || "guest";
+    const stagePrefix = `lumina_bank_celebrated_v1_${uid}_${stage}_`;
     if (suffix) {
       window.localStorage.removeItem(getCelebrationStorageKey(userId, stage, activeGradeLevel, suffix));
       window.localStorage.removeItem(getCelebrationStorageKey(userId, stage, activeGradeLevel, "all5"));
+      // 同时清理同阶段其他年级视角下该模块与全满贯的旧庆祝标记，避免重刷后切回“全部”无法再触发
+      for (let i = window.localStorage.length - 1; i >= 0; i--) {
+        const key = window.localStorage.key(i);
+        if (key && key.startsWith(stagePrefix) && (key.endsWith(`_${suffix}`) || key.endsWith("_all5"))) {
+          window.localStorage.removeItem(key);
+        }
+      }
       return;
     }
-    const keys: Array<BankModuleKey | "all5"> = [
-      "vocab",
-      "grammar",
-      "reading",
-      "listening",
-      "speaking",
-      "all5",
-    ];
-    for (const k of keys) {
-      window.localStorage.removeItem(getCelebrationStorageKey(userId, stage, activeGradeLevel, k));
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith(stagePrefix)) {
+        window.localStorage.removeItem(key);
+      }
     }
   } catch {
     // ignore storage errors
@@ -527,6 +531,27 @@ export async function resetAllFiveBanksForStage(
   resetMasteredIds("speaking_cue", userId, stage);
   resetMasteredIds("speaking_shadow", userId, stage);
   clearBankCelebrated(userId, stage, activeGradeLevel);
+
+  // 同步清理本阶段各模块当日会话快照，避免全科重刷后切到其他模块读到旧的 100% 空队列缓存
+  if (typeof window !== "undefined") {
+    try {
+      const uid = userId || "guest";
+      const sessionPrefixes = [
+        `lumina_vocab_session_${uid}_${stage}`,
+        `lumina_grammar_session_${uid}_${stage}`,
+        `lumina_reading_session_${uid}_${stage}`,
+        `lumina_listening_session_${uid}_${stage}`,
+      ];
+      for (let i = window.localStorage.length - 1; i >= 0; i--) {
+        const key = window.localStorage.key(i);
+        if (key && sessionPrefixes.some((prefix) => key.startsWith(prefix))) {
+          window.localStorage.removeItem(key);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   if (userId) {
     const cloudVocabIds = await fetchCloudVocabMasteredIds(userId, stage, activeGradeLevel);

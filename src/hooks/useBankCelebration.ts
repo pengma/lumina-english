@@ -60,30 +60,34 @@ export function useBankCelebration({
       return;
     }
 
-    if (checkingRef.current) return;
     let cancelled = false;
-    checkingRef.current = true;
+    // 短暂防抖 180ms：防止切换学段/年级瞬间在页面将 loading 置 true 前用旧一帧状态误触发核验
+    const timer = window.setTimeout(() => {
+      if (cancelled || checkingRef.current) return;
+      checkingRef.current = true;
 
-    void checkAllFiveBanksMastered({
-      userId,
-      stage,
-      activeGradeLevel,
-      justCompletedModule: module,
-    })
-      .then((allFiveDone) => {
-        if (cancelled) return;
-        setAllFiveMastered(allFiveDone);
-        if (allFiveDone && !hasCelebratedBank(userId, stage, activeGradeLevel, "all5")) {
-          markBankCelebrated(userId, stage, activeGradeLevel, "all5");
-          setGrandOpen(true);
-        }
+      void checkAllFiveBanksMastered({
+        userId,
+        stage,
+        activeGradeLevel,
+        justCompletedModule: module,
       })
-      .finally(() => {
-        checkingRef.current = false;
-      });
+        .then((allFiveDone) => {
+          if (cancelled) return;
+          setAllFiveMastered(allFiveDone);
+          if (allFiveDone && !hasCelebratedBank(userId, stage, activeGradeLevel, "all5")) {
+            markBankCelebrated(userId, stage, activeGradeLevel, "all5");
+            setGrandOpen(true);
+          }
+        })
+        .finally(() => {
+          checkingRef.current = false;
+        });
+    }, 180);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [loading, totalCount, isBankComplete, userId, stage, activeGradeLevel, module]);
 

@@ -275,6 +275,7 @@ export default function ListeningPage() {
 
   const [dictationStep, setDictationStep] = useState<DictationStep>(1);
   const [examPlayedOnce, setExamPlayedOnce] = useState(false);
+  const celebrationBlocksShortcutsRef = useRef(false);
   const [accent, setAccent] = useState<"en-US" | "en-GB">(stage === "ielts" ? "en-GB" : "en-US");
   const [rate, setRate] = useState<number>(1.0);
   const [showTranscript, setShowTranscript] = useState(true);
@@ -475,7 +476,10 @@ export default function ListeningPage() {
           if (merged.length > 0) {
             addMasteredIds("listening", merged, user.id, stage);
           }
-          setMasteredIds(merged);
+          // 指定单个年级筛选时，避免用全学段 merged 覆盖已按年级过滤的 cached.masteredIds 导致误判 100%
+          if (activeMaxGrade === undefined) {
+            setMasteredIds(merged);
+          }
         });
       }
       return;
@@ -546,11 +550,16 @@ export default function ListeningPage() {
     void loadSession(dailyTarget, false);
   };
 
+  const dialogue = sessionItems[selectedIdx];
+  activeDialogueIdRef.current = dialogue?.id ?? null;
+
   const masteredCount = masteredIds.length;
   const remainingCount = Math.max(0, totalCount - masteredCount);
   const remainingPct =
     totalCount > 0 ? Math.max(0, Math.min(100, Number(((remainingCount / totalCount) * 100).toFixed(1)))) : 0;
   const allMastered = totalCount > 0 && masteredCount >= totalCount;
+  const showListeningBankCompletion =
+    allMastered && !includeMastered && (!dialogue || dictationStep === 3);
 
   const {
     grandOpen,
@@ -566,15 +575,16 @@ export default function ListeningPage() {
     activeGradeLevel: activeMaxGrade,
     loading: loadingPool,
     totalCount,
-    isBankComplete: allMastered,
+    isBankComplete: showListeningBankCompletion,
     onResetModule: handleResetAll,
   });
+
+  celebrationBlocksShortcutsRef.current =
+    grandOpen || (activeTab === "dictation" && showListeningBankCompletion);
   const sessionTotal = sessionItems.length;
   const sessionDoneCount = completedSessionIds.filter((id) => sessionItems.some((it) => it.id === id)).length;
   const sessionPct = sessionTotal > 0 ? Math.min(100, Math.round((sessionDoneCount / sessionTotal) * 100)) : 0;
 
-  const dialogue = sessionItems[selectedIdx];
-  activeDialogueIdRef.current = dialogue?.id ?? null;
   const speakerVoiceMap = useMemo(
     () => (dialogue ? buildSpeakerVoiceMap(dialogue.lines) : {}),
     [dialogue]
@@ -760,6 +770,7 @@ export default function ListeningPage() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (celebrationBlocksShortcutsRef.current) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
       if (e.code === "Space" && !e.repeat) {
@@ -1462,7 +1473,7 @@ export default function ListeningPage() {
             <div className="flex min-h-[340px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-400 shadow-sm">
               {isEn ? "Drawing listening tracks..." : "正在从题库随机抽取听力素材..."}
             </div>
-          ) : allMastered && !includeMastered && (!dialogue || dictationStep === 3) ? (
+          ) : showListeningBankCompletion ? (
             <BankCompletionCard
               module="listening"
               totalCount={totalCount}

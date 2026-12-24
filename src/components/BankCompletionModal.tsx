@@ -20,6 +20,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
+import { stopSpeaking } from "@/lib/speech";
 import {
   getGrandScopeLabel,
   getModuleBankCelebrationCopy,
@@ -191,7 +192,7 @@ function RadiantTitle({
   id?: string;
 }) {
   return (
-    <div className="relative mx-auto mt-2.5 flex w-full items-center justify-center py-3 sm:mt-3.5 sm:py-4 [@media(max-height:560px)]:mt-1.5 [@media(max-height:560px)]:py-2">
+    <div className="relative mx-auto mt-2.5 flex w-full items-center justify-center overflow-x-clip py-3 sm:mt-3.5 sm:py-4 [@media(max-height:560px)]:mt-1.5 [@media(max-height:560px)]:py-2">
       {/* 柔和旋转五彩光晕 */}
       <div
         aria-hidden="true"
@@ -290,12 +291,17 @@ export function BankCompletionCard({
   const [busyAction, setBusyAction] = useState<"replay" | "levelup" | null>(null);
   const isEn = uiLang === "en";
 
+  useEffect(() => {
+    setBusyAction(null);
+  }, [stage, activeGradeLevel, module]);
+
   const copy = getModuleBankCelebrationCopy(module, stage, activeGradeLevel, totalCount, user?.username);
   const theme = THEME_STYLES[copy.theme];
   const nextTarget = getNextLevelTarget(stage, activeGradeLevel);
 
   const handleLevelUp = () => {
     if (!nextTarget || busyAction) return;
+    stopSpeaking();
     setBusyAction("levelup");
     nextTarget.apply({
       setStage,
@@ -306,10 +312,12 @@ export function BankCompletionCard({
       setGaokaoGrade,
       setGaokaoScopeGrade,
     });
+    window.setTimeout(() => setBusyAction(null), 350);
   };
 
   const handleReplayClick = async () => {
     if (busyAction) return;
+    stopSpeaking();
     setBusyAction("replay");
     try {
       await onReplay();
@@ -448,7 +456,10 @@ export function BankCompletionCard({
             <button
               type="button"
               disabled={busyAction !== null}
-              onClick={() => router.push("/")}
+              onClick={() => {
+                stopSpeaking();
+                router.push("/");
+              }}
               className="inline-flex min-h-[44px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 active:scale-[0.99] disabled:opacity-60"
             >
               <Home className="h-4 w-4 shrink-0" />
@@ -535,6 +546,7 @@ export function GrandStageCelebrationOverlay({
 
   const handleLevelUp = () => {
     if (!nextTarget || busyAction) return;
+    stopSpeaking();
     setBusyAction("levelup");
     nextTarget.apply({
       setStage,
@@ -550,6 +562,7 @@ export function GrandStageCelebrationOverlay({
 
   const handleReplayAllClick = async () => {
     if (busyAction) return;
+    stopSpeaking();
     setBusyAction("replay");
     try {
       await onReplayAllFive();
@@ -715,6 +728,7 @@ export function GrandStageCelebrationOverlay({
               type="button"
               disabled={busyAction !== null}
               onClick={() => {
+                stopSpeaking();
                 onClose();
                 router.push("/");
               }}
