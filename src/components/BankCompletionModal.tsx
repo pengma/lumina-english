@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { FireworksCanvas } from "@/components/FireworksCanvas";
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,18 +10,22 @@ import {
   BookOpen,
   CheckCircle2,
   Crown,
+  Download,
   Headphones,
   Home,
   Loader2,
   Mic,
   PenTool,
   RotateCcw,
+  Share2,
   Sparkles,
   Star,
   Trophy,
+  X,
 } from "lucide-react";
 import { useLearning } from "@/context/LearningContext";
 import { stopSpeaking } from "@/lib/speech";
+import { captureAndShareCelebration } from "@/lib/share-celebration";
 import {
   getGrandScopeLabel,
   getModuleBankCelebrationCopy,
@@ -85,34 +90,6 @@ const GRAND_CONFETTI: ConfettiPiece[] = [
 ];
 
 const ALL_FIVE_MODULES: BankModuleKey[] = ["vocab", "grammar", "reading", "listening", "speaking"];
-
-interface TitleRaySpec {
-  angle: string;
-  dist: string;
-  length: number;
-  thickness: number;
-  color: string;
-  delay: string;
-  duration: string;
-}
-
-// 14 道五彩光芒围绕“恭喜”标题向外放射，呈现节日礼花般的散射辉光
-const TITLE_RAYS: TitleRaySpec[] = [
-  { angle: "-165deg", dist: "122px", length: 34, thickness: 3.5, color: "#f43f5e", delay: "0s", duration: "1.9s" },
-  { angle: "-142deg", dist: "94px", length: 28, thickness: 3, color: "#f59e0b", delay: "0.25s", duration: "2.1s" },
-  { angle: "-118deg", dist: "68px", length: 24, thickness: 3, color: "#eab308", delay: "0.45s", duration: "1.8s" },
-  { angle: "-90deg", dist: "56px", length: 22, thickness: 3, color: "#10b981", delay: "0.15s", duration: "2.0s" },
-  { angle: "-62deg", dist: "68px", length: 24, thickness: 3, color: "#06b6d4", delay: "0.35s", duration: "1.85s" },
-  { angle: "-38deg", dist: "94px", length: 28, thickness: 3, color: "#6366f1", delay: "0.1s", duration: "2.1s" },
-  { angle: "-15deg", dist: "122px", length: 34, thickness: 3.5, color: "#ec4899", delay: "0.3s", duration: "1.95s" },
-  { angle: "12deg", dist: "124px", length: 34, thickness: 3.5, color: "#f97316", delay: "0.5s", duration: "1.9s" },
-  { angle: "36deg", dist: "96px", length: 28, thickness: 3, color: "#a855f7", delay: "0.2s", duration: "2.05s" },
-  { angle: "62deg", dist: "66px", length: 24, thickness: 3, color: "#3b82f6", delay: "0.4s", duration: "1.85s" },
-  { angle: "90deg", dist: "54px", length: 22, thickness: 3, color: "#14b8a6", delay: "0.05s", duration: "2.0s" },
-  { angle: "118deg", dist: "66px", length: 24, thickness: 3, color: "#f59e0b", delay: "0.55s", duration: "1.9s" },
-  { angle: "144deg", dist: "96px", length: 28, thickness: 3, color: "#ec4899", delay: "0.18s", duration: "2.1s" },
-  { angle: "168deg", dist: "124px", length: 34, thickness: 3.5, color: "#8b5cf6", delay: "0.38s", duration: "1.95s" },
-];
 
 const THEME_STYLES = {
   indigo: {
@@ -201,29 +178,6 @@ function RadiantTitle({
         }`}
       />
 
-      {/* 14 道五彩光芒向外散射 */}
-      <div aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 h-0 w-0">
-        {TITLE_RAYS.map((ray, idx) => (
-          <span
-            key={idx}
-            className="celebration-ray absolute top-0 left-0 block rounded-full"
-            style={
-              {
-                width: `${isGrand ? ray.length + 10 : ray.length}px`,
-                height: `${isGrand ? ray.thickness + 0.5 : ray.thickness}px`,
-                marginTop: `${-(isGrand ? ray.thickness + 0.5 : ray.thickness) / 2}px`,
-                background: `linear-gradient(90deg, transparent 0%, ${ray.color} 55%, #ffffff 100%)`,
-                boxShadow: `0 0 12px ${ray.color}`,
-                animationDelay: ray.delay,
-                animationDuration: ray.duration,
-                "--ray-angle": ray.angle,
-                "--ray-dist": isGrand ? `calc(${ray.dist} + 36px)` : ray.dist,
-              } as CSSProperties
-            }
-          />
-        ))}
-      </div>
-
       {/* 四角闪烁彩星 */}
       <Sparkles
         aria-hidden="true"
@@ -253,6 +207,90 @@ function RadiantTitle({
       >
         {text}
       </h2>
+    </div>
+  );
+}
+
+function PosterPreviewModal({
+  preview,
+  isEn,
+  onClose,
+}: {
+  preview: { url: string; filename: string; isMobile: boolean } | null;
+  isEn: boolean;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [preview, onClose]);
+
+  if (!preview) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[80] flex items-center justify-center overscroll-contain bg-slate-900/75 px-3.5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="relative max-h-[90dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white p-4 text-center shadow-2xl sm:p-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-slate-800 sm:text-sm">
+            {isEn ? "Achievement Poster Ready" : "高清喜报已生成"}
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isEn ? "Close preview" : "关闭预览"}
+            className="grid h-8 w-8 touch-manipulation place-items-center rounded-full border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* 允许 iPhone / iPad / Android 长按保存图片或转发给微信好友 */}
+        <img
+          src={preview.url}
+          alt={isEn ? "Lumina English Achievement Poster" : "Lumina English 通关喜报"}
+          className="mx-auto w-full rounded-2xl border border-slate-200 shadow-sm select-auto [-webkit-touch-callout:default]"
+        />
+
+        <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium leading-relaxed text-emerald-800">
+          {preview.isMobile
+            ? isEn
+              ? "Long-press the image above to Save to Photos or Share directly to WeChat!"
+              : "长按上方喜报图片，即可「存储到相册」或直接转发给微信好友 / 朋友圈！"
+            : isEn
+            ? "Image downloaded! You can also right-click to copy and paste into WeChat."
+            : "高清喜报已保存，也可右键复制直接粘贴到微信发送！"}
+        </p>
+
+        <div className="mt-3 flex gap-2">
+          <a
+            href={preview.url}
+            download={preview.filename}
+            className="inline-flex min-h-[42px] flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{isEn ? "Download PNG" : "下载原图"}</span>
+          </a>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex min-h-[42px] touch-manipulation items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            {isEn ? "Done" : "完成"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -288,16 +326,91 @@ export function BankCompletionCard({
     setGaokaoScopeGrade,
   } = useLearning();
 
-  const [busyAction, setBusyAction] = useState<"replay" | "levelup" | null>(null);
+  const [busyAction, setBusyAction] = useState<"replay" | "levelup" | "share" | null>(null);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+  const [posterPreview, setPosterPreview] = useState<{
+    url: string;
+    filename: string;
+    isMobile: boolean;
+  } | null>(null);
   const isEn = uiLang === "en";
+
+  const closePosterPreview = () => {
+    setPosterPreview((prev) => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  };
 
   useEffect(() => {
     setBusyAction(null);
+    setShareToast(null);
   }, [stage, activeGradeLevel, module]);
+
+  useEffect(() => {
+    return () => {
+      setPosterPreview((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return null;
+      });
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!shareToast) return;
+    const t = window.setTimeout(() => setShareToast(null), 4500);
+    return () => window.clearTimeout(t);
+  }, [shareToast]);
 
   const copy = getModuleBankCelebrationCopy(module, stage, activeGradeLevel, totalCount, user?.username);
   const theme = THEME_STYLES[copy.theme];
   const nextTarget = getNextLevelTarget(stage, activeGradeLevel);
+
+  const handleShareClick = async () => {
+    if (busyAction) return;
+    setBusyAction("share");
+    setShareToast(null);
+    try {
+      const res = await captureAndShareCelebration({
+        variant: "module",
+        module,
+        stage,
+        activeGradeLevel,
+        totalCount,
+        username: user?.username,
+        lang: uiLang,
+      });
+      if (res.status === "shared") {
+        setShareToast(
+          isEn
+            ? "Share sheet opened! Choose WeChat or Save Image."
+            : "已调起系统分享，可直接发送到微信或保存相册！"
+        );
+      } else if (res.status === "preview") {
+        setPosterPreview((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url);
+          return { url: res.previewUrl, filename: res.filename, isMobile: res.isMobile };
+        });
+      } else if (res.status === "downloaded") {
+        URL.revokeObjectURL(res.previewUrl);
+        setShareToast(
+          res.copiedToClipboard
+            ? isEn
+              ? "Achievement poster saved & copied to clipboard! Paste into WeChat to share."
+              : "已保存高清喜报图并复制到剪贴板，打开微信粘贴即可直接发送！"
+            : isEn
+            ? "Achievement poster saved to your device!"
+            : "已保存高清喜报图到设备，可直接发到微信分享！"
+        );
+      } else if (res.status === "error") {
+        setShareToast(
+          isEn ? "Could not generate image. Please try again." : "生成截图失败，请稍后重试。"
+        );
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const handleLevelUp = () => {
     if (!nextTarget || busyAction) return;
@@ -328,12 +441,17 @@ export function BankCompletionCard({
 
   return (
     <div
-      className={`celebration-pop relative overflow-hidden rounded-3xl border bg-white shadow-sm ${theme.border} ${className}`}
+      className={`celebration-pop relative overflow-hidden rounded-3xl border bg-gradient-to-b shadow-sm ${theme.border} ${theme.headerBg} ${className}`}
     >
+      {/* 覆盖整张恭喜卡片的震撼五彩烟花画布（大范围绽放、不阻挡点击） */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-3xl">
+        <FireworksCanvas mode="card" />
+      </div>
+
       {/* 彩色飘带纸屑 */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-60 overflow-hidden rounded-t-3xl"
+        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-64 overflow-hidden rounded-t-3xl"
       >
         {MODULE_CONFETTI.map((piece, idx) => (
           <span
@@ -354,10 +472,8 @@ export function BankCompletionCard({
       </div>
 
       {/* 顶部发光头部 */}
-      <div
-        className={`relative overflow-hidden bg-gradient-to-b px-4 pt-7 pb-4 text-center sm:px-8 sm:pt-9 sm:pb-5 ${theme.headerBg}`}
-      >
-        <div className="relative mx-auto mb-3.5 flex h-16 w-16 items-center justify-center sm:h-[74px] sm:w-[74px]">
+      <div className="relative z-20 overflow-hidden px-4 pt-8 pb-4 text-center sm:px-8 sm:pt-10 sm:pb-5">
+        <div className="relative z-10 mx-auto mb-3.5 flex h-16 w-16 items-center justify-center sm:h-[74px] sm:w-[74px]">
           <span
             aria-hidden="true"
             className="celebration-pulse-ring absolute inset-0 rounded-full bg-indigo-400/20"
@@ -372,7 +488,7 @@ export function BankCompletionCard({
         </div>
 
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold ring-1 ${theme.badge}`}
+          className={`relative z-10 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold ring-1 ${theme.badge}`}
         >
           <ModuleIcon module={module} className="h-3.5 w-3.5" />
           {isEn ? copy.badgeEn : copy.badgeZh}
@@ -386,8 +502,8 @@ export function BankCompletionCard({
       </div>
 
       {/* 正文鼓励与按钮区 */}
-      <div className="mx-auto max-w-2xl px-4 pb-6 sm:px-8 sm:pb-8">
-        <div className={`mb-5 rounded-2xl border p-4 text-left sm:p-5 ${theme.quoteBg}`}>
+      <div className="relative z-20 mx-auto max-w-2xl px-4 pb-6 sm:px-8 sm:pb-8">
+        <div className={`mb-5 rounded-2xl border bg-white/85 p-4 text-left shadow-sm backdrop-blur-sm sm:p-5 ${theme.quoteBg}`}>
           <p className="text-sm leading-relaxed font-medium text-slate-800 sm:text-[15px]">
             {isEn ? copy.messageEn : copy.messageZh}
           </p>
@@ -434,7 +550,21 @@ export function BankCompletionCard({
             </button>
           )}
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-2.5">
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => void handleShareClick()}
+              className="inline-flex min-h-[44px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition hover:border-emerald-300 hover:bg-emerald-100/90 active:scale-[0.99] disabled:opacity-60"
+            >
+              {busyAction === "share" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Share2 className="h-4 w-4 shrink-0" />
+              )}
+              <span>{isEn ? "Screenshot & Share" : "截图并分享"}</span>
+            </button>
+
             <button
               type="button"
               disabled={busyAction !== null}
@@ -442,7 +572,7 @@ export function BankCompletionCard({
               className={`inline-flex min-h-[44px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm font-semibold transition active:scale-[0.99] disabled:opacity-60 ${
                 !nextTarget
                   ? "border-transparent bg-slate-900 text-white hover:bg-slate-800"
-                  : "border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700"
+                  : "border-slate-200 bg-white/95 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700"
               }`}
             >
               {busyAction === "replay" ? (
@@ -460,12 +590,18 @@ export function BankCompletionCard({
                 stopSpeaking();
                 router.push("/");
               }}
-              className="inline-flex min-h-[44px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 active:scale-[0.99] disabled:opacity-60"
+              className="inline-flex min-h-[44px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/85 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-white active:scale-[0.99] disabled:opacity-60"
             >
               <Home className="h-4 w-4 shrink-0" />
-              <span>{isEn ? "Try Another Module" : "去练其他模块"}</span>
+              <span>{isEn ? "Study Other Modules" : "学习其它模块"}</span>
             </button>
           </div>
+
+          {shareToast && (
+            <p className="rounded-xl border border-emerald-200 bg-emerald-50/95 px-3.5 py-2 text-center text-xs font-medium text-emerald-800">
+              {shareToast}
+            </p>
+          )}
 
           {(reviewSlot || onIncludeMastered) && (
             <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5 border-t border-slate-100 pt-3">
@@ -483,6 +619,7 @@ export function BankCompletionCard({
           )}
         </div>
       </div>
+      <PosterPreviewModal preview={posterPreview} isEn={isEn} onClose={closePosterPreview} />
     </div>
   );
 }
@@ -514,20 +651,50 @@ export function GrandStageCelebrationOverlay({
     setGaokaoScopeGrade,
   } = useLearning();
 
-  const [busyAction, setBusyAction] = useState<"replay" | "levelup" | null>(null);
+  const [busyAction, setBusyAction] = useState<"replay" | "levelup" | "share" | null>(null);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+  const [posterPreview, setPosterPreview] = useState<{
+    url: string;
+    filename: string;
+    isMobile: boolean;
+  } | null>(null);
   const isEn = uiLang === "en";
+
+  const closePosterPreview = () => {
+    setPosterPreview((prev) => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  };
 
   useEffect(() => {
     if (!open) {
       setBusyAction(null);
+      setShareToast(null);
+      setPosterPreview((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return null;
+      });
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        if (posterPreview) {
+          closePosterPreview();
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, posterPreview]);
+
+  useEffect(() => {
+    if (!shareToast) return;
+    const t = window.setTimeout(() => setShareToast(null), 4500);
+    return () => window.clearTimeout(t);
+  }, [shareToast]);
 
   if (!open) return null;
 
@@ -535,6 +702,52 @@ export function GrandStageCelebrationOverlay({
   const grandScopeLabel = getGrandScopeLabel(stage, activeGradeLevel, uiLang);
   const justFinishedLabel = getModuleShortLabel(module, uiLang);
   const nextTarget = getNextLevelTarget(stage, activeGradeLevel);
+
+  const handleGrandShare = async () => {
+    if (busyAction) return;
+    setBusyAction("share");
+    setShareToast(null);
+    try {
+      const res = await captureAndShareCelebration({
+        variant: "grand",
+        module,
+        stage,
+        activeGradeLevel,
+        totalCount: 0,
+        username: user?.username,
+        lang: uiLang,
+      });
+      if (res.status === "shared") {
+        setShareToast(
+          isEn
+            ? "Share sheet opened! Choose WeChat or Save Image."
+            : "已调起系统分享，可直接发送到微信或保存相册！"
+        );
+      } else if (res.status === "preview") {
+        setPosterPreview((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url);
+          return { url: res.previewUrl, filename: res.filename, isMobile: res.isMobile };
+        });
+      } else if (res.status === "downloaded") {
+        URL.revokeObjectURL(res.previewUrl);
+        setShareToast(
+          res.copiedToClipboard
+            ? isEn
+              ? "Grand Mastery poster saved & copied to clipboard! Paste into WeChat to share."
+              : "已保存高清大满贯喜报图并复制到剪贴板，打开微信粘贴即可直接发送！"
+            : isEn
+            ? "Grand Mastery poster saved to your device!"
+            : "已保存高清大满贯喜报图到设备，可直接发到微信分享！"
+        );
+      } else if (res.status === "error") {
+        setShareToast(
+          isEn ? "Could not generate image. Please try again." : "生成截图失败，请稍后重试。"
+        );
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const grandHeadline = isEn
     ? cleanName
@@ -579,8 +792,11 @@ export function GrandStageCelebrationOverlay({
       aria-labelledby="grand-celebration-title"
       className="fixed inset-0 z-[70] flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain bg-gradient-to-br from-amber-50 via-rose-50/90 to-indigo-50 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]"
     >
-      {/* 全屏漫天彩屑层 */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+      {/* 全屏漫天绚丽五彩烟花 + 飘落彩屑 */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
+        <FireworksCanvas mode="fullscreen" />
+      </div>
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         {GRAND_CONFETTI.map((piece, idx) => (
           <span
             key={idx}
@@ -617,7 +833,7 @@ export function GrandStageCelebrationOverlay({
       </div>
 
       {/* 全屏居中主体内容 */}
-      <div className="celebration-pop relative z-10 mx-auto my-auto flex w-full max-w-2xl flex-col items-center py-3 text-center sm:py-6 [@media(max-height:560px)]:py-2">
+      <div className="celebration-pop relative z-20 mx-auto my-auto flex w-full max-w-2xl flex-col items-center py-3 text-center sm:py-6 [@media(max-height:560px)]:py-2">
         {/* 皇冠主徽章 */}
         <div className="relative mb-3 flex h-20 w-20 items-center justify-center sm:mb-4 sm:h-24 sm:w-24 [@media(max-height:560px)]:mb-2 [@media(max-height:560px)]:h-16 [@media(max-height:560px)]:w-16">
           <span
@@ -699,29 +915,43 @@ export function GrandStageCelebrationOverlay({
             </button>
           )}
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => void handleGrandShare()}
+              className="inline-flex min-h-[46px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-2xl border border-emerald-300 bg-emerald-50/95 px-3 py-2.5 text-sm font-semibold text-emerald-800 shadow-sm transition hover:bg-emerald-100 active:scale-[0.99] disabled:opacity-60"
+            >
+              {busyAction === "share" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Share2 className="h-4 w-4 shrink-0" />
+              )}
+              <span>{isEn ? "Share Poster" : "截图并分享"}</span>
+            </button>
+
             <button
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleReplayAllClick()}
-              className="inline-flex min-h-[46px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-2xl border border-amber-300 bg-white px-4 py-2.5 text-sm font-semibold text-amber-800 shadow-sm transition hover:bg-amber-50 active:scale-[0.99] disabled:opacity-60"
+              className="inline-flex min-h-[46px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-2xl border border-amber-300 bg-white px-3 py-2.5 text-sm font-semibold text-amber-800 shadow-sm transition hover:bg-amber-50 active:scale-[0.99] disabled:opacity-60"
             >
               {busyAction === "replay" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <RotateCcw className="h-4 w-4 shrink-0" />
               )}
-              <span>{isEn ? "Replay All 5 Banks" : "全科重刷 · 再来一遍"}</span>
+              <span>{isEn ? "Replay All 5" : "再来一遍"}</span>
             </button>
 
             <button
               type="button"
               disabled={busyAction !== null}
               onClick={onClose}
-              className="inline-flex min-h-[46px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 active:scale-[0.99] disabled:opacity-60"
+              className="inline-flex min-h-[46px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 active:scale-[0.99] disabled:opacity-60"
             >
               <ArrowLeft className="h-4 w-4 shrink-0" />
-              <span>{isEn ? "Back to Page" : "返回当前页面"}</span>
+              <span>{isEn ? "Back" : "返回页面"}</span>
             </button>
 
             <button
@@ -732,14 +962,21 @@ export function GrandStageCelebrationOverlay({
                 onClose();
                 router.push("/");
               }}
-              className="inline-flex min-h-[46px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white/85 px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-white active:scale-[0.99] disabled:opacity-60"
+              className="inline-flex min-h-[46px] w-full touch-manipulation items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white/85 px-3 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-white active:scale-[0.99] disabled:opacity-60"
             >
               <Home className="h-4 w-4 shrink-0" />
-              <span>{isEn ? "Back to Dashboard" : "回到学习首页"}</span>
+              <span>{isEn ? "Dashboard" : "回到首页"}</span>
             </button>
           </div>
+
+          {shareToast && (
+            <p className="rounded-2xl border border-emerald-200 bg-emerald-50/95 px-4 py-2.5 text-center text-xs font-semibold text-emerald-800 shadow-sm">
+              {shareToast}
+            </p>
+          )}
         </div>
       </div>
+      <PosterPreviewModal preview={posterPreview} isEn={isEn} onClose={closePosterPreview} />
     </div>
   );
 }

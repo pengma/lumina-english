@@ -146,24 +146,6 @@
   }
 }
 
-@keyframes celebrationRayBurst {
-  0% {
-    opacity: 0;
-    transform: rotate(var(--ray-angle, 0deg)) translateX(18px) scaleX(0.35);
-  }
-  28% {
-    opacity: 0.95;
-  }
-  72% {
-    opacity: 0.85;
-    transform: rotate(var(--ray-angle, 0deg)) translateX(min(var(--ray-dist, 108px), 38vw)) scaleX(1.15);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(var(--ray-angle, 0deg)) translateX(calc(min(var(--ray-dist, 108px), 38vw) + 22px)) scaleX(0.45);
-  }
-}
-
 @keyframes celebrationHaloPulse {
   0%,
   100% {
@@ -214,13 +196,6 @@
   animation: celebrationBadgeIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.celebration-ray {
-  transform-origin: left center;
-  animation-name: celebrationRayBurst;
-  animation-timing-function: cubic-bezier(0.16, 0.84, 0.44, 1);
-  animation-iteration-count: infinite;
-}
-
 .celebration-halo {
   background: conic-gradient(
     from 0deg,
@@ -250,7 +225,6 @@
   .celebration-twinkle,
   .celebration-confetti,
   .celebration-badge-in,
-  .celebration-ray,
   .celebration-halo,
   .celebration-title-gradient {
     animation: none !important;
