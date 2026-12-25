@@ -88,7 +88,7 @@ export function StageOnboardingGate() {
   };
 
   return (
-    <div className="min-h-dvh w-full overflow-y-auto bg-gradient-to-br from-slate-50 via-indigo-50/45 to-emerald-50/35 px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-10">
+    <div className="min-h-dvh w-full overflow-y-auto bg-gradient-to-br from-slate-50 via-indigo-50/45 to-emerald-50/35 pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] sm:pt-[max(2.5rem,env(safe-area-inset-top))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]">
       <div className="mx-auto flex w-full max-w-3xl flex-col">
         {/* Top bar */}
         <div className="mb-5 flex items-center justify-between gap-3 sm:mb-7">

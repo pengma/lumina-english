@@ -90,6 +90,36 @@ function invalidatePrefetchedModuleBatches(mod: PrefetchMod, userId?: string | n
   }
 }
 
+function hasStaleLocalMastery(
+  mod: PrefetchMod,
+  stage: LearningStage,
+  maxGrade: number | undefined,
+  localMasteredIds: string[],
+  prefetchedMasteredIds: string[]
+): boolean {
+  if (localMasteredIds.length === 0) return false;
+  const prefetchedSet = new Set(prefetchedMasteredIds);
+  const isGradeStage = stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao";
+  const gradeParam = isGradeStage && typeof maxGrade === "number" ? String(maxGrade) : "";
+  const cacheKey = `${mod}:${stage}:${gradeParam || "all"}`;
+  const poolHit = poolMetaCache.get(cacheKey);
+  if (!poolHit) return false;
+  const poolIdSet = new Set(
+    Array.isArray(poolHit.data.ids)
+      ? poolHit.data.ids
+      : Array.isArray(poolHit.data.items)
+      ? poolHit.data.items.map((it) => it.id)
+      : []
+  );
+  if (poolIdSet.size === 0) return false;
+  for (const id of localMasteredIds) {
+    if (poolIdSet.has(id) && !prefetchedSet.has(id)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function clearClientMasteryCaches(): void {
   cloudMasteryCache.clear();
   cloudVocabMasteryCache.clear();
@@ -405,7 +435,14 @@ export async function fetchVocabPoolForPractice(params: {
       if (prefetched && prefetched.source === "supabase") {
         const localSetCheck = new Set(params.localMasteredIds);
         const hasConflict =
-          !params.includeMastered && prefetched.words.some((w) => localSetCheck.has(w.id));
+          (!params.includeMastered && prefetched.words.some((w) => localSetCheck.has(w.id))) ||
+          hasStaleLocalMastery(
+            "vocab",
+            params.stage,
+            isXiaoxueFiltered ? params.maxGrade : undefined,
+            params.localMasteredIds,
+            prefetched.masteredIds
+          );
         if (!hasConflict) {
           return prefetched;
         }
@@ -1064,7 +1101,14 @@ export async function fetchReadingPoolForPractice(params: {
       if (prefetched && prefetched.source === "supabase") {
         const localSetCheck = new Set(params.localMasteredIds);
         const hasConflict =
-          !params.includeMastered && prefetched.passages.some((p) => localSetCheck.has(p.id));
+          (!params.includeMastered && prefetched.passages.some((p) => localSetCheck.has(p.id))) ||
+          hasStaleLocalMastery(
+            "reading",
+            params.stage,
+            isXiaoxueFiltered ? params.maxGrade : undefined,
+            params.localMasteredIds,
+            prefetched.masteredIds
+          );
         if (!hasConflict) {
           return prefetched;
         }
@@ -1447,7 +1491,14 @@ export async function fetchGrammarPoolForPractice(params: {
       if (prefetched && prefetched.source === "supabase") {
         const localSetCheck = new Set(params.localMasteredIds);
         const hasConflict =
-          !params.includeMastered && prefetched.questions.some((q) => localSetCheck.has(q.id));
+          (!params.includeMastered && prefetched.questions.some((q) => localSetCheck.has(q.id))) ||
+          hasStaleLocalMastery(
+            "grammar",
+            params.stage,
+            isXiaoxueFiltered ? params.maxGrade : undefined,
+            params.localMasteredIds,
+            prefetched.masteredIds
+          );
         if (!hasConflict) {
           return prefetched;
         }
@@ -1632,7 +1683,14 @@ export async function fetchListeningPoolForPractice(params: {
       if (prefetched && (prefetched.source === "supabase" || prefetched.items.length > 0)) {
         const localSetCheck = new Set(params.localMasteredIds);
         const hasConflict =
-          !params.includeMastered && prefetched.items.some((d) => localSetCheck.has(d.id));
+          (!params.includeMastered && prefetched.items.some((d) => localSetCheck.has(d.id))) ||
+          hasStaleLocalMastery(
+            "listening",
+            params.stage,
+            isXiaoxueFiltered ? params.maxGrade : undefined,
+            params.localMasteredIds,
+            prefetched.masteredIds
+          );
         if (!hasConflict) {
           return prefetched;
         }
@@ -1774,41 +1832,29 @@ export async function fetchCloudVocabMasteredIds(
   stage?: LearningStage,
   maxGrade?: number
 ): Promise<string[]> {
-  const supabase = createClient();
-  if (!supabase) return [];
   try {
-    if (stage) {
-      // 优先使用单次关联查询，避免多轮分片串行请求
-      let joinedQuery = supabase
-        .from("user_vocab_progress")
-        .select("word_id, vocab_words!inner(stage, grade_level)")
-        .eq("user_id", userId)
-        .eq("state", "review")
-        .eq("vocab_words.stage", stage)
-        .limit(10000);
-      if ((stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && typeof maxGrade === "number") {
-        joinedQuery = joinedQuery.eq("vocab_words.grade_level", maxGrade);
-      }
-      const joinedRes = await joinedQuery;
-      if (!joinedRes.error && joinedRes.data) {
-        return joinedRes.data.map((r) => String(r.word_id));
-      }
+    // 优先走分页安全的全量词库掌握缓存 + 24h 本地池 ID 交集：
+    // 1) 避免 Supabase PostgREST 默认 1000 条截断导致已掌握超过 1000 词时永远无法 100% 通关
+    // 2) 复用首页预热缓存，命中时 0ms 完成校验
+    const [allMasteredIds, stagePoolIds] = await Promise.all([
+      getAllCloudVocabMasteredIds(userId),
+      stage ? fetchCachedPoolMetaIds("vocab", stage, maxGrade) : Promise.resolve<string[] | null>(null),
+    ]);
+
+    if (!stage) return allMasteredIds;
+    if (allMasteredIds.length === 0) return [];
+
+    if (stagePoolIds && stagePoolIds.length > 0) {
+      const stageIdSet = new Set(stagePoolIds);
+      return allMasteredIds.filter((id) => stageIdSet.has(id));
     }
 
-    const { data, error } = await supabase
-      .from("user_vocab_progress")
-      .select("word_id")
-      .eq("user_id", userId)
-      .eq("state", "review")
-      .limit(10000);
-    if (error || !data || data.length === 0) return [];
-    const rawIds = data.map((r) => String(r.word_id));
-    if (!stage) return rawIds;
-
-    // 兜底：若关联查询不可用，使用 Promise.all 并发分片查询替代串行循环
+    // 兜底：若 pool-meta 不可用（例如 SSR 或接口短暂异常），并发分片查询过滤
+    const supabase = createClient();
+    if (!supabase) return [];
     const chunkPromises = [];
-    for (let i = 0; i < rawIds.length; i += 300) {
-      const chunk = rawIds.slice(i, i + 300);
+    for (let i = 0; i < allMasteredIds.length; i += 300) {
+      const chunk = allMasteredIds.slice(i, i + 300);
       let q = supabase.from("vocab_words").select("id").in("id", chunk).eq("stage", stage);
       if ((stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") && typeof maxGrade === "number") {
         q = q.eq("grade_level", maxGrade);

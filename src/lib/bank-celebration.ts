@@ -5,10 +5,12 @@ import {
 } from "@/data/speaking-ielts";
 import { JUNIOR_ROLEPLAY_DIALOGUES } from "@/data/speaking-junior-dialogues";
 import { HIGH_ROLEPLAY_DIALOGUES } from "@/data/speaking-high-dialogues";
+import { LISTENING_DIALOGUES } from "@/data/modules";
 import type { UiLanguage } from "@/lib/i18n";
-import { getMasteredIds, resetMasteredIds } from "@/lib/mastery";
+import { getMasteredIds, removeMasteredIds, resetMasteredIds } from "@/lib/mastery";
 import {
   clearCloudMasteredIds,
+  clearCloudMasteredItemIds,
   fetchCachedPoolMetaIds,
   fetchCloudMasteredIds,
   fetchCloudVocabMasteredIds,
@@ -439,6 +441,24 @@ function isAllIdsCovered(requiredIds: string[], masteredIds: string[]): boolean 
   return true;
 }
 
+function getLocalListeningIdsForScope(stage: LearningStage, activeGradeLevel?: number): string[] {
+  const isGradeFiltered =
+    (stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") &&
+    typeof activeGradeLevel === "number";
+  return LISTENING_DIALOGUES.filter(
+    (d) =>
+      d.stage === stage &&
+      (!isGradeFiltered ||
+        (d.gradeLevel !== undefined
+          ? d.gradeLevel === activeGradeLevel!
+          : stage === "xiaoxue"
+          ? activeGradeLevel === 3
+          : stage === "zhongkao"
+          ? activeGradeLevel === 9
+          : true))
+  ).map((d) => d.id);
+}
+
 /**
  * 检查当前阶段（或当前指定年级范围）下五大题库（单词、语法、阅读、听力、口语）是否已全部 100% 通关。
  * 优先使用本地缓存 + 24h 池元数据，零多余流量；若本地某模块记录不足且已登录，再轻量补查云端。
@@ -493,7 +513,11 @@ export async function checkAllFiveBanksMastered(params: {
     const checks = await Promise.all(
       poolModules.map(async (mod) => {
         if (mod === justCompletedModule) return true;
-        const poolIds = await fetchCachedPoolMetaIds(mod, stage, activeGradeLevel);
+        const remotePoolIds = await fetchCachedPoolMetaIds(mod, stage, activeGradeLevel);
+        const poolIds =
+          mod === "listening"
+            ? Array.from(new Set([...remotePoolIds, ...getLocalListeningIdsForScope(stage, activeGradeLevel)]))
+            : remotePoolIds;
         if (poolIds.length === 0) return false;
 
         let localMastered = getMasteredIds(mod, userId, stage);
@@ -523,25 +547,29 @@ export async function resetAllFiveBanksForStage(
   stage: LearningStage,
   activeGradeLevel?: number
 ): Promise<void> {
-  const vocabLocalIds = getMasteredIds("vocab", userId, stage);
-  resetMasteredIds("vocab", userId, stage);
-  resetMasteredIds("grammar", userId, stage);
-  resetMasteredIds("reading", userId, stage);
-  resetMasteredIds("listening", userId, stage);
-  resetMasteredIds("speaking_cue", userId, stage);
-  resetMasteredIds("speaking_shadow", userId, stage);
+  const isGradeScoped =
+    (stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao") &&
+    typeof activeGradeLevel === "number";
+
   clearBankCelebrated(userId, stage, activeGradeLevel);
 
-  // 同步清理本阶段各模块当日会话快照，避免全科重刷后切到其他模块读到旧的 100% 空队列缓存
+  // 同步清理对应范围各模块当日会话快照，避免重刷后切到其他模块读到旧的 100% 空队列缓存
   if (typeof window !== "undefined") {
     try {
       const uid = userId || "guest";
-      const sessionPrefixes = [
-        `lumina_vocab_session_${uid}_${stage}`,
-        `lumina_grammar_session_${uid}_${stage}`,
-        `lumina_reading_session_${uid}_${stage}`,
-        `lumina_listening_session_${uid}_${stage}`,
-      ];
+      const sessionPrefixes = isGradeScoped
+        ? [
+            `lumina_vocab_session_${uid}_${stage}_g${activeGradeLevel}`,
+            `lumina_grammar_session_${uid}_${stage}_g${activeGradeLevel}_`,
+            `lumina_reading_session_${uid}_${stage}_${activeGradeLevel}`,
+            `lumina_listening_session_${uid}_${stage}_${activeGradeLevel}`,
+          ]
+        : [
+            `lumina_vocab_session_${uid}_${stage}`,
+            `lumina_grammar_session_${uid}_${stage}`,
+            `lumina_reading_session_${uid}_${stage}`,
+            `lumina_listening_session_${uid}_${stage}`,
+          ];
       for (let i = window.localStorage.length - 1; i >= 0; i--) {
         const key = window.localStorage.key(i);
         if (key && sessionPrefixes.some((prefix) => key.startsWith(prefix))) {
@@ -552,6 +580,59 @@ export async function resetAllFiveBanksForStage(
       // ignore storage errors
     }
   }
+
+  // 若当前是在单个年级范围（如初一/九年级）触发全科重刷，只清除该年级的题目记录，绝不误删同学段其他年级历史进度
+  if (isGradeScoped) {
+    const [vocabIds, grammarIds, readingIds, listeningRemoteIds] = await Promise.all([
+      fetchCachedPoolMetaIds("vocab", stage, activeGradeLevel),
+      fetchCachedPoolMetaIds("grammar", stage, activeGradeLevel),
+      fetchCachedPoolMetaIds("reading", stage, activeGradeLevel),
+      fetchCachedPoolMetaIds("listening", stage, activeGradeLevel),
+    ]);
+    const listeningIds = Array.from(
+      new Set([...listeningRemoteIds, ...getLocalListeningIdsForScope(stage, activeGradeLevel)])
+    );
+    const speakingIds = getSpeakingBankIds(stage, activeGradeLevel);
+
+    if (vocabIds.length > 0) removeMasteredIds("vocab", vocabIds, userId, stage);
+    if (grammarIds.length > 0) removeMasteredIds("grammar", grammarIds, userId, stage);
+    if (readingIds.length > 0) removeMasteredIds("reading", readingIds, userId, stage);
+    if (listeningIds.length > 0) removeMasteredIds("listening", listeningIds, userId, stage);
+    if (speakingIds.cueIds.length > 0) removeMasteredIds("speaking_cue", speakingIds.cueIds, userId, stage);
+    if (speakingIds.shadowIds.length > 0) {
+      removeMasteredIds("speaking_shadow", speakingIds.shadowIds, userId, stage);
+    }
+
+    if (userId) {
+      await Promise.all([
+        vocabIds.length > 0 ? resetStageVocabProgress(userId, vocabIds) : Promise.resolve(),
+        grammarIds.length > 0
+          ? clearCloudMasteredItemIds(userId, "grammar", stage, grammarIds)
+          : Promise.resolve(),
+        readingIds.length > 0
+          ? clearCloudMasteredItemIds(userId, "reading", stage, readingIds)
+          : Promise.resolve(),
+        listeningIds.length > 0
+          ? clearCloudMasteredItemIds(userId, "listening", stage, listeningIds)
+          : Promise.resolve(),
+        speakingIds.cueIds.length > 0
+          ? clearCloudMasteredItemIds(userId, "speaking_cue", stage, speakingIds.cueIds)
+          : Promise.resolve(),
+        speakingIds.shadowIds.length > 0
+          ? clearCloudMasteredItemIds(userId, "speaking_shadow", stage, speakingIds.shadowIds)
+          : Promise.resolve(),
+      ]);
+    }
+    return;
+  }
+
+  const vocabLocalIds = getMasteredIds("vocab", userId, stage);
+  resetMasteredIds("vocab", userId, stage);
+  resetMasteredIds("grammar", userId, stage);
+  resetMasteredIds("reading", userId, stage);
+  resetMasteredIds("listening", userId, stage);
+  resetMasteredIds("speaking_cue", userId, stage);
+  resetMasteredIds("speaking_shadow", userId, stage);
 
   if (userId) {
     const cloudVocabIds = await fetchCloudVocabMasteredIds(userId, stage, activeGradeLevel);

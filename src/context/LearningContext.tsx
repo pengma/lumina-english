@@ -535,6 +535,8 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         const switchedAccount = Boolean(userRef.current?.id && userRef.current.id !== u.id);
         if (switchedAccount) {
           clearClientMasteryCaches();
+          lastLocalTodayMutationAtRef.current = 0;
+          lastLocalWordsMutationAtRef.current = 0;
         }
 
         const displayUsername =
@@ -602,12 +604,19 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           if (isValidLearningStage(bootSnapshot.remoteStage)) {
             setSyncedRemoteStage(bootSnapshot.remoteStage);
           }
-        } else if (switchedAccount) {
-          todayProgressRef.current = { ...EMPTY_TODAY };
-          setTodayProgress({ ...EMPTY_TODAY });
-          setStreakDays(0);
-          setRecentFullDates([]);
-          setHeatmap14Days(buildEmptyHeatmap14Days());
+        } else if (switchedAccount || hydratedUserIdRef.current !== u.id) {
+          // 无本地快照的账号首次登录（如共用 iPad 退出访客态后切换新孩子登录），先清空访客演示数据，防止串联污染
+          if (lastLocalWordsMutationAtRef.current < syncStartAt) {
+            savedWordsRef.current = [];
+            setSavedWords([]);
+          }
+          if (lastLocalTodayMutationAtRef.current < syncStartAt) {
+            todayProgressRef.current = { ...EMPTY_TODAY };
+            setTodayProgress({ ...EMPTY_TODAY });
+            setStreakDays(0);
+            setRecentFullDates([]);
+            setHeatmap14Days(buildEmptyHeatmap14Days());
+          }
         }
 
         if (todayStartedOwnerRef.current === ownerKey) {
@@ -665,26 +674,32 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         }
         if (remoteStats) {
           const todayLocallyMutated = lastLocalTodayMutationAtRef.current >= syncStartAt;
-          const finalToday = todayLocallyMutated
-            ? mergeDailyProgress(todayProgressRef.current, remoteStats.today)
-            : remoteStats.today;
-          todayProgressRef.current = finalToday;
-          setTodayProgress(finalToday);
-          setStreakDays(remoteStats.streakDays);
-          setRecentFullDates(remoteStats.recentFullDates);
-          const todayCnt = Object.values(finalToday).filter(Boolean).length;
-          const finalHeatmap = todayLocallyMutated
-            ? remoteStats.heatmap14Days.map((d) =>
-                d.date === todayStr ? { ...d, count: Math.max(d.count, todayCnt) } : d
-              )
-            : remoteStats.heatmap14Days;
-          setHeatmap14Days(finalHeatmap);
-
-          snapshotPatch.todayDate = todayStr;
-          snapshotPatch.today = finalToday;
-          snapshotPatch.streakDays = remoteStats.streakDays;
-          snapshotPatch.recentFullDates = remoteStats.recentFullDates;
-          snapshotPatch.heatmap14Days = finalHeatmap;
+          if (todayLocallyMutated) {
+            // 后台拉取期间本地已有最新打卡变更（含勾选或取消勾选、刚凑满 5 项触发全勤+1），
+            // 绝不用更早发起的云端旧结果回滚今日进度与连续天数，仅合并前 13 天历史热力图
+            const localToday = todayProgressRef.current;
+            const todayCnt = Object.values(localToday).filter(Boolean).length;
+            const mergedHeatmap = remoteStats.heatmap14Days.map((d) =>
+              d.date === todayStr ? { ...d, count: todayCnt } : d
+            );
+            setHeatmap14Days(mergedHeatmap);
+            snapshotPatch.todayDate = todayStr;
+            snapshotPatch.today = localToday;
+            snapshotPatch.streakDays = streakDaysRef.current;
+            snapshotPatch.recentFullDates = recentFullDatesRef.current;
+            snapshotPatch.heatmap14Days = mergedHeatmap;
+          } else {
+            todayProgressRef.current = remoteStats.today;
+            setTodayProgress(remoteStats.today);
+            setStreakDays(remoteStats.streakDays);
+            setRecentFullDates(remoteStats.recentFullDates);
+            setHeatmap14Days(remoteStats.heatmap14Days);
+            snapshotPatch.todayDate = todayStr;
+            snapshotPatch.today = remoteStats.today;
+            snapshotPatch.streakDays = remoteStats.streakDays;
+            snapshotPatch.recentFullDates = remoteStats.recentFullDates;
+            snapshotPatch.heatmap14Days = remoteStats.heatmap14Days;
+          }
         }
 
         setSyncedRemoteStage(remoteStage);
@@ -708,6 +723,8 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         setAuthLoading(false);
       } else {
         clearClientMasteryCaches();
+        lastLocalTodayMutationAtRef.current = 0;
+        lastLocalWordsMutationAtRef.current = 0;
         hydratedUserIdRef.current = null;
         setUser(null);
         setSyncedRemoteStage(null);
@@ -1125,6 +1142,8 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
       await supabase.auth.signOut();
     }
     clearClientMasteryCaches();
+    lastLocalTodayMutationAtRef.current = 0;
+    lastLocalWordsMutationAtRef.current = 0;
     hydratedUserIdRef.current = null;
     manualUiLangChangeUserRef.current = null;
     manualStageChangeUserRef.current = null;

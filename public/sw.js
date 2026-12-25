@@ -6,7 +6,7 @@ const ASSET_CACHE = "lumina-assets-v1";
 const PAGE_CACHE = "lumina-pages-v1";
 const ALLOWED_CACHES = new Set([STATIC_CACHE, ASSET_CACHE, PAGE_CACHE]);
 
-const MAX_STATIC_ENTRIES = 160;
+const MAX_STATIC_ENTRIES = 260;
 const NAV_NETWORK_TIMEOUT_MS = 2500;
 
 const CACHEABLE_PAGES = new Set([
@@ -89,16 +89,20 @@ self.addEventListener("fetch", (event) => {
         const cached = await cache.match(request);
         if (cached) return cached;
 
-        const res = await fetch(request);
-        if (res && res.ok && res.status === 200 && res.type === "basic") {
-          event.waitUntil(
-            cache
-              .put(request, res.clone())
-              .then(() => trimCache(STATIC_CACHE, MAX_STATIC_ENTRIES))
-              .catch(() => {})
-          );
+        try {
+          const res = await fetch(request);
+          if (res && res.ok && res.status === 200 && res.type === "basic") {
+            event.waitUntil(
+              cache
+                .put(request, res.clone())
+                .then(() => trimCache(STATIC_CACHE, MAX_STATIC_ENTRIES))
+                .catch(() => {})
+            );
+          }
+          return res;
+        } catch {
+          return Response.error();
         }
-        return res;
       })()
     );
     return;
@@ -166,8 +170,12 @@ self.addEventListener("fetch", (event) => {
           return new Response("Offline", { status: 503, statusText: "Offline" });
         }
 
+        const healthyNetworkPromise = networkPromise.then((res) =>
+          res && (res.ok || (res.status >= 300 && res.status < 400)) ? res : null
+        );
+
         const winner = await Promise.race([
-          networkPromise,
+          healthyNetworkPromise,
           new Promise((resolve) => setTimeout(() => resolve("__TIMEOUT__"), NAV_NETWORK_TIMEOUT_MS)),
         ]);
 

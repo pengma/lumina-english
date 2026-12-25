@@ -140,7 +140,7 @@ export function DailyCompletedReview({
             </div>
 
             {/* Body */}
-            <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+            <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5 sm:pb-5">
               {count === 0 ? (
                 <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/70 px-4 py-10 text-center">
                   <ClipboardCheck className="mx-auto mb-2 h-8 w-8 text-gray-300" />

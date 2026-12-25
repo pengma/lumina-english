@@ -866,7 +866,7 @@ export default function AdminPage() {
       {/* 二次确认弹框 */}
       {confirmTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/35 px-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-gray-900/35 pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur-[1px]"
           onClick={() => !resettingId && setConfirmTarget(null)}
         >
           <div

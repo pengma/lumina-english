@@ -125,13 +125,33 @@ export default function DashboardPage() {
 
   const activeGrammarCategory = getGrammarCategory(stage);
 
-  // 首页空闲 400ms 后后台静默预热题库 ID 池 + 云端已掌握进度 + 未完成模块的首批随机题目，点击模块直接秒开
+  // 首页空闲 400ms 后后台静默预热题库 ID 池 + 云端已掌握进度 + 今日尚未开练的模块首批随机题目，点击模块直接秒开
   useEffect(() => {
     if (!stageHydrated) return;
     const uid = user?.id;
+    const uidKey = uid || "guest";
+    const isGradeStage = stage === "xiaoxue" || stage === "zhongkao" || stage === "gaokao";
+    const todayDate = (() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    })();
+
+    const hasTodaySessionCache = (storageKey: string): boolean => {
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw) as { date?: string; stage?: string; finished?: boolean };
+        return parsed.date === todayDate && parsed.stage === stage && !parsed.finished;
+      } catch {
+        return false;
+      }
+    };
+
     const timer = window.setTimeout(() => {
       const batches: PrewarmBatchPlan = {};
-      if (!vocabDone) {
+      const gradeSuffix = isGradeStage ? `_g${activeGradeLevel ?? "all"}` : "";
+
+      if (!vocabDone && !hasTodaySessionCache(`lumina_vocab_session_${uidKey}_${stage}${gradeSuffix}`)) {
         const vp = getModulePrefs("vocab", 30, uid);
         const vTarget = [20, 30, 50, 80, 100].includes(vp.dailyTarget) ? vp.dailyTarget : 30;
         batches.vocab = {
@@ -140,17 +160,26 @@ export default function DashboardPage() {
           localMasteredIds: getMasteredIds("vocab", uid, stage),
         };
       }
-      if (!grammarDone) {
+      const grammarCat = activeGrammarCategory || "全部类型";
+      if (
+        !grammarDone &&
+        !hasTodaySessionCache(
+          `lumina_grammar_session_${uidKey}_${stage}${gradeSuffix}_${encodeURIComponent(grammarCat)}`
+        )
+      ) {
         const gp = getModulePrefs("grammar", 10, uid);
         const gTarget = [10, 20, 30].includes(gp.dailyTarget) ? gp.dailyTarget : 10;
         batches.grammar = {
           dailyTarget: gTarget,
           includeMastered: gp.includeMastered,
-          category: activeGrammarCategory || "全部类型",
+          category: grammarCat,
           localMasteredIds: getMasteredIds("grammar", uid, stage),
         };
       }
-      if (!readingDone) {
+      if (
+        !readingDone &&
+        !hasTodaySessionCache(`lumina_reading_session_${uidKey}_${stage}_${activeGradeLevel ?? "all"}`)
+      ) {
         const rp = getModulePrefs("reading", 3, uid);
         const rTarget = [3, 5, 7].includes(rp.dailyTarget) ? rp.dailyTarget : 3;
         batches.reading = {
@@ -159,7 +188,10 @@ export default function DashboardPage() {
           localMasteredIds: getMasteredIds("reading", uid, stage),
         };
       }
-      if (!listeningDone) {
+      if (
+        !listeningDone &&
+        !hasTodaySessionCache(`lumina_listening_session_${uidKey}_${stage}_${activeGradeLevel ?? "all"}`)
+      ) {
         const lp = getModulePrefs("listening", 5, uid);
         const lTarget = [5, 7, 9].includes(lp.dailyTarget) ? lp.dailyTarget : 5;
         batches.listening = {
