@@ -312,6 +312,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const todayStartedOwnerRef = useRef<string>("");
   const lastPushedStartedKeyRef = useRef<string>("");
   const lastVisibilitySyncRef = useRef<number>(0);
+  const lastActiveDateRef = useRef<string>(getTodayKey());
   const syncSeqRef = useRef<number>(0);
   const lastAuthSyncUserIdRef = useRef<string | null | undefined>(undefined);
   const lastAuthSyncAtRef = useRef<number>(0);
@@ -552,6 +553,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         });
 
         const todayStr = getTodayKey();
+        lastActiveDateRef.current = todayStr;
         const ownerKey = `${u.id}:${todayStr}`;
         let confirmedOnDevice = false;
         let localStarted: DailyProgressState = { ...EMPTY_TODAY };
@@ -812,9 +814,23 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     const handleVisibilityChange = () => {
       if (document.visibilityState !== "visible") return;
       const currentUser = userRef.current;
+      const todayNow = getTodayKey();
+      const dayChanged = todayNow !== lastActiveDateRef.current;
+
+      // PWA 挂后台过夜后回到前台：立即翻日归零昨日状态并滚动热力图，避免离线时继续显示昨天的打卡绿勾
+      if (dayChanged) {
+        lastActiveDateRef.current = todayNow;
+        todayProgressRef.current = { ...EMPTY_TODAY };
+        setTodayProgress({ ...EMPTY_TODAY });
+        todayStartedRef.current = { ...EMPTY_TODAY };
+        todayStartedOwnerRef.current = `${currentUser ? currentUser.id : "guest"}:${todayNow}`;
+        setTodayStarted({ ...EMPTY_TODAY });
+        setHeatmap14Days((prev) => alignHeatmapToToday(prev));
+      }
+
       if (!currentUser?.id) return;
       const now = Date.now();
-      if (now - lastVisibilitySyncRef.current < 15000) return;
+      if (!dayChanged && now - lastVisibilitySyncRef.current < 15000) return;
       lastVisibilitySyncRef.current = now;
       const uid = currentUser.id;
       Promise.all([supabase.auth.getUser(), fetchUserStudyStats(uid)])

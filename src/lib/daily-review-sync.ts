@@ -659,13 +659,12 @@ async function backfillFromCloud(
         });
       }
     } else if (module === "speaking") {
-      const trackStage: LearningStage = stage === "ielts" ? "ielts" : "zhongkao";
       const { data: mRows } = await supabase
         .from("user_item_mastery")
         .select("module, item_id, mastered_at")
         .eq("user_id", userId)
         .in("module", ["speaking_cue", "speaking_shadow"])
-        .in("stage", Array.from(new Set([stage, trackStage])))
+        .eq("stage", stage)
         .gte("mastered_at", startIso)
         .limit(100);
 

@@ -469,7 +469,7 @@ export async function renderCelebrationPosterBlob(
     cursorY += 16;
   }
 
-  // 8. 走心祝福语卡片
+  // 8. 走心祝福语卡片（根据剩余安全高度自动微调字号与行高，防止超长用户名/英文大满贯压到底部品牌栏）
   const msgText = isGrand
     ? isEn
       ? `${cleanName ? `${cleanName}, y` : "Y"}ou are truly amazing! Every single bank — Vocabulary, Grammar, Reading, Listening, and Speaking — is now 100% mastered! Thank you to the persistent, brave you who kept learning and never gave up.`
@@ -482,15 +482,47 @@ export async function renderCelebrationPosterBlob(
     ? "Thank you to the unstoppable you who kept learning and never gave up."
     : copy.quoteEn;
 
+  const footerY = cardY + cardH - 54;
+  const maxBoxBottom = footerY - 36;
+  const availableBoxH = Math.max(200, maxBoxBottom - cursorY);
+
   const boxX = cardX + 52;
   const boxW = cardW - 104;
-  ctx.font = `500 30px ${sansFont}`;
-  const msgLines = wrapTextLines(ctx, msgText, boxW - 72);
-  ctx.font = `italic 25px ${serifFont}`;
-  const quoteLines = wrapTextLines(ctx, `“${quoteEn}”`, boxW - 72);
 
-  const boxH = 56 + msgLines.length * 46 + 26 + quoteLines.length * 38 + 38;
-  drawRoundedRect(ctx, boxX, cursorY, boxW, boxH, 30);
+  let msgFontSize = 30;
+  let msgLineH = 46;
+  let quoteFontSize = 25;
+  let quoteLineH = 38;
+  let boxPadTop = 52;
+  let boxPadBottom = 34;
+  let gapBeforeQuote = 22;
+
+  let msgLines: string[] = [];
+  let quoteLines: string[] = [];
+  let boxH = 0;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    ctx.font = `500 ${msgFontSize}px ${sansFont}`;
+    msgLines = wrapTextLines(ctx, msgText, boxW - 72);
+    ctx.font = `italic ${quoteFontSize}px ${serifFont}`;
+    quoteLines = wrapTextLines(ctx, `“${quoteEn}”`, boxW - 72);
+    boxH =
+      boxPadTop +
+      msgLines.length * msgLineH +
+      gapBeforeQuote +
+      quoteLines.length * quoteLineH +
+      boxPadBottom;
+    if (boxH <= availableBoxH) break;
+    msgFontSize = Math.max(22, msgFontSize - 2);
+    msgLineH = Math.max(33, msgLineH - 3);
+    quoteFontSize = Math.max(20, quoteFontSize - 1.5);
+    quoteLineH = Math.max(29, quoteLineH - 2.5);
+    boxPadTop = Math.max(36, boxPadTop - 4);
+    boxPadBottom = Math.max(22, boxPadBottom - 3);
+    gapBeforeQuote = Math.max(14, gapBeforeQuote - 2);
+  }
+
+  drawRoundedRect(ctx, boxX, cursorY, boxW, Math.min(boxH, availableBoxH), 30);
   ctx.fillStyle = theme.bgTop;
   ctx.fill();
   ctx.strokeStyle = theme.cardBorder;
@@ -498,20 +530,21 @@ export async function renderCelebrationPosterBlob(
   ctx.stroke();
 
   ctx.textAlign = "left";
-  ctx.font = `500 30px ${sansFont}`;
+  ctx.font = `500 ${msgFontSize}px ${sansFont}`;
   ctx.fillStyle = "#1e293b";
-  let ty = cursorY + 56;
+  let ty = cursorY + boxPadTop;
   for (const line of msgLines) {
     ctx.fillText(line, boxX + 36, ty);
-    ty += 46;
+    ty += msgLineH;
   }
 
-  ty += 16;
-  ctx.font = `italic 25px ${serifFont}`;
+  ty += Math.max(8, gapBeforeQuote - 6);
+  ctx.font = `italic ${quoteFontSize}px ${serifFont}`;
   ctx.fillStyle = "#4338ca";
   for (const line of quoteLines) {
+    if (ty > cursorY + availableBoxH - 12) break;
     ctx.fillText(line, boxX + 36, ty);
-    ty += 38;
+    ty += quoteLineH;
   }
 
   // 9. 底部品牌与荣耀日期印章
@@ -520,7 +553,6 @@ export async function renderCelebrationPosterBlob(
     now.getDate()
   ).padStart(2, "0")}`;
 
-  const footerY = cardY + cardH - 54;
   ctx.textAlign = "left";
   ctx.font = `700 28px ${sansFont}`;
   ctx.fillStyle = "#312e81";

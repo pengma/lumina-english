@@ -1003,19 +1003,22 @@ function buildTtsUrl(
 
 const ttsInFlight = new Map<string, Promise<{ blobUrl: string; provider: string } | null>>();
 
+const TTS_FETCH_TIMEOUT_MS = 15000;
+
 function fetchTtsAudioDeduplicated(
   url: string,
   cacheKey: string,
-  overwriteCache: boolean,
-  signal?: AbortSignal
+  overwriteCache: boolean
 ): Promise<{ blobUrl: string; provider: string } | null> {
   const existing = ttsInFlight.get(cacheKey);
   if (existing && !overwriteCache) return existing;
 
   let reqPromise: Promise<{ blobUrl: string; provider: string } | null> | null = null;
   reqPromise = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TTS_FETCH_TIMEOUT_MS);
     try {
-      const res = await fetch(url, signal ? { signal } : undefined);
+      const res = await fetch(url, { signal: controller.signal });
       if (!res.ok) return null;
       const provider = res.headers.get("X-TTS-Provider") || "";
       const blob = await res.blob();
@@ -1026,6 +1029,7 @@ function fetchTtsAudioDeduplicated(
     } catch {
       return null;
     } finally {
+      clearTimeout(timer);
       if (ttsInFlight.get(cacheKey) === reqPromise) {
         ttsInFlight.delete(cacheKey);
       }
@@ -1310,19 +1314,16 @@ export function speakEnglish(
       }
 
       setSpeechLoading(true);
-      const controller = new AbortController();
-      activeAbort = controller;
-      const timeout = setTimeout(() => controller.abort(), 16000);
+      const reqPromise = fetchTtsAudioDeduplicated(url, cacheKey, Boolean(effectiveProvider));
 
-      const inflight = ttsInFlight.get(cacheKey);
-      const reqPromise = inflight
-        ? inflight
-        : fetchTtsAudioDeduplicated(url, cacheKey, Boolean(effectiveProvider), controller.signal);
+      let timeoutId: ReturnType<typeof setTimeout> | null = null;
+      const timeoutGuard = new Promise<null>((resolve) => {
+        timeoutId = setTimeout(() => resolve(null), 16000);
+      });
 
-      reqPromise
+      Promise.race([reqPromise, timeoutGuard])
         .then((res) => {
-          clearTimeout(timeout);
-          if (activeAbort === controller) activeAbort = null;
+          if (timeoutId) clearTimeout(timeoutId);
           if (gen !== playbackGeneration) return;
           if (!res) {
             setSpeechLoading(false);
@@ -1343,8 +1344,7 @@ export function speakEnglish(
           playBlobUrl(blobUrl, provider, false);
         })
         .catch(() => {
-          clearTimeout(timeout);
-          if (activeAbort === controller) activeAbort = null;
+          if (timeoutId) clearTimeout(timeoutId);
           if (gen === playbackGeneration) {
             setSpeechLoading(false);
             speakWithBrowserTTS(chunkText, accent, gen, { ...options, onEnd: advanceOrFinish });

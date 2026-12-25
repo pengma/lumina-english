@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { FireworksCanvas } from "@/components/FireworksCanvas";
 import {
@@ -333,6 +333,8 @@ export function BankCompletionCard({
     filename: string;
     isMobile: boolean;
   } | null>(null);
+  const posterPreviewUrlRef = useRef<string | null>(null);
+  posterPreviewUrlRef.current = posterPreview?.url ?? null;
   const isEn = uiLang === "en";
 
   const closePosterPreview = () => {
@@ -349,10 +351,10 @@ export function BankCompletionCard({
 
   useEffect(() => {
     return () => {
-      setPosterPreview((prev) => {
-        if (prev?.url) URL.revokeObjectURL(prev.url);
-        return null;
-      });
+      if (posterPreviewUrlRef.current) {
+        URL.revokeObjectURL(posterPreviewUrlRef.current);
+        posterPreviewUrlRef.current = null;
+      }
     };
   }, []);
 
@@ -658,6 +660,8 @@ export function GrandStageCelebrationOverlay({
     filename: string;
     isMobile: boolean;
   } | null>(null);
+  const grandPreviewUrlRef = useRef<string | null>(null);
+  grandPreviewUrlRef.current = posterPreview?.url ?? null;
   const isEn = uiLang === "en";
 
   const closePosterPreview = () => {
@@ -666,6 +670,15 @@ export function GrandStageCelebrationOverlay({
       return null;
     });
   };
+
+  useEffect(() => {
+    return () => {
+      if (grandPreviewUrlRef.current) {
+        URL.revokeObjectURL(grandPreviewUrlRef.current);
+        grandPreviewUrlRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) {

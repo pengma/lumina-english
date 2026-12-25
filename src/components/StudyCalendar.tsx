@@ -26,22 +26,55 @@ function formatYmd(year: number, monthZero: number, day: number): string {
   return `${year}-${String(monthZero + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+function getTodayDateParts(): { year: number; month: number; todayStr: string } {
+  const d = new Date();
+  return {
+    year: d.getFullYear(),
+    month: d.getMonth(),
+    todayStr: formatYmd(d.getFullYear(), d.getMonth(), d.getDate()),
+  };
+}
+
 export function StudyCalendar() {
   const { user, uiLang, vocabDone, grammarDone, readingDone, listeningDone, speakingDone, frozenDates } =
     useLearning();
   const frozenSet = useMemo(() => new Set(frozenDates), [frozenDates]);
   const isEn = uiLang === "en";
-  const now = useMemo(() => new Date(), []);
-  const todayStr = formatYmd(now.getFullYear(), now.getMonth(), now.getDate());
+  const [todayInfo, setTodayInfo] = useState(() => getTodayDateParts());
+  const { year: todayYear, month: todayMonth, todayStr } = todayInfo;
 
-  const [viewYear, setViewYear] = useState(now.getFullYear());
-  const [viewMonth, setViewMonth] = useState(now.getMonth());
+  const [viewYear, setViewYear] = useState(todayYear);
+  const [viewMonth, setViewMonth] = useState(todayMonth);
   const [monthLogs, setMonthLogs] = useState<Record<string, number>>({});
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const liveTodayCount = [vocabDone, grammarDone, readingDone, listeningDone, speakingDone].filter(
     Boolean
   ).length;
+
+  // PWA 独立窗口挂后台跨午夜唤醒时，自动翻日更新“今日”高亮与可选日期
+  useEffect(() => {
+    const syncToday = () => {
+      const next = getTodayDateParts();
+      setTodayInfo((prev) => {
+        if (prev.todayStr === next.todayStr) return prev;
+        if (viewYear === prev.year && viewMonth === prev.month) {
+          setViewYear(next.year);
+          setViewMonth(next.month);
+        }
+        return next;
+      });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") syncToday();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const timer = window.setInterval(syncToday, 60_000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(timer);
+    };
+  }, [viewYear, viewMonth]);
 
   useEffect(() => {
     let active = true;
@@ -55,16 +88,16 @@ export function StudyCalendar() {
     return () => {
       active = false;
     };
-  }, [user, viewYear, viewMonth, liveTodayCount]);
+  }, [user, viewYear, viewMonth, todayStr]);
 
-  // 合并当天的实时内存完成度，无需刷新页面即可看到最新打卡状态
+  // 合并当天的实时内存完成度（含勾选与取消勾选），无需刷新页面即可精准同步
   const mergedLogs = useMemo(() => {
     const next = { ...monthLogs };
-    if (viewYear === now.getFullYear() && viewMonth === now.getMonth()) {
-      next[todayStr] = Math.max(next[todayStr] ?? 0, liveTodayCount);
+    if (viewYear === todayYear && viewMonth === todayMonth) {
+      next[todayStr] = liveTodayCount;
     }
     return next;
-  }, [monthLogs, viewYear, viewMonth, now, todayStr, liveTodayCount]);
+  }, [monthLogs, viewYear, viewMonth, todayYear, todayMonth, todayStr, liveTodayCount]);
 
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   // getDay(): 0(周日)..6(周六) -> 转换为周一为首列 (0..6)
@@ -101,8 +134,10 @@ export function StudyCalendar() {
   };
 
   const goToday = () => {
-    setViewYear(now.getFullYear());
-    setViewMonth(now.getMonth());
+    const fresh = getTodayDateParts();
+    setTodayInfo(fresh);
+    setViewYear(fresh.year);
+    setViewMonth(fresh.month);
   };
 
   const weekdays = isEn ? WEEKDAYS_EN : WEEKDAYS_ZH;

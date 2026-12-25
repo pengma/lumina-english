@@ -289,15 +289,22 @@ export function scoreShadowingMatch(
   missedWords: string[];
 } {
   const targetWords = tokenizeWords(target);
-  const spokenSet = new Set(tokenizeWords(spoken));
+  const spokenWords = tokenizeWords(spoken);
   if (targetWords.length === 0) {
     return { score: 0, matchedCount: 0, totalCount: 0, missedWords: [] };
+  }
+  // 使用词频多重集合匹配：目标句里重复出现的词必须读出对应次数才计分，避免仅读一次高频词就重复得分
+  const spokenCounts = new Map<string, number>();
+  for (const sw of spokenWords) {
+    spokenCounts.set(sw, (spokenCounts.get(sw) ?? 0) + 1);
   }
   const missedWords: string[] = [];
   let matchedCount = 0;
   for (const w of targetWords) {
-    if (spokenSet.has(w)) {
+    const remaining = spokenCounts.get(w) ?? 0;
+    if (remaining > 0) {
       matchedCount++;
+      spokenCounts.set(w, remaining - 1);
     } else if (!missedWords.includes(w)) {
       missedWords.push(w);
     }

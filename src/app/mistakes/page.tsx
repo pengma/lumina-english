@@ -18,13 +18,29 @@ function cleanOptionText(opt: string): string {
 }
 
 export default function MistakesPage() {
-  const { user, uiLang } = useLearning();
+  const { user, uiLang, stage } = useLearning();
   const isEn = uiLang === "en";
+  const stageMeta = getStageMeta(stage, uiLang);
   const [items, setItems] = useState<WrongQuestionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterModule, setFilterModule] = useState<"all" | "grammar" | "reading">("all");
   const [onlyUnresolved, setOnlyUnresolved] = useState(true);
+  const [onlyCurrentStage, setOnlyCurrentStage] = useState(false);
   const [retryChoices, setRetryChoices] = useState<Record<string, number>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const t = window.setTimeout(() => setConfirmDeleteId(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [confirmDeleteId]);
+
+  useEffect(() => {
+    if (!actionError) return;
+    const t = window.setTimeout(() => setActionError(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [actionError]);
 
   useEffect(() => {
     let active = true;
@@ -48,25 +64,58 @@ export default function MistakesPage() {
   const filtered = useMemo(() => {
     return items.filter((it) => {
       if (filterModule !== "all" && it.module !== filterModule) return false;
+      if (onlyCurrentStage && it.stage !== stage) return false;
       if (onlyUnresolved && it.resolved) return false;
       return true;
     });
-  }, [items, filterModule, onlyUnresolved]);
+  }, [items, filterModule, onlyCurrentStage, stage, onlyUnresolved]);
 
   const unresolvedCount = items.filter((i) => !i.resolved).length;
   const letters = ["A", "B", "C", "D"];
 
   const toggleResolve = async (rec: WrongQuestionRecord) => {
     if (!user) return;
-    const nextVal = !rec.resolved;
+    const prevVal = rec.resolved;
+    const nextVal = !prevVal;
+    setActionError(null);
     setItems((prev) => prev.map((it) => (it.id === rec.id ? { ...it, resolved: nextVal } : it)));
-    await setWrongQuestionResolved(user.id, rec.id, nextVal);
+    const ok = await setWrongQuestionResolved(user.id, rec.id, nextVal);
+    if (!ok) {
+      setItems((prev) => prev.map((it) => (it.id === rec.id ? { ...it, resolved: prevVal } : it)));
+      setActionError(
+        isEn
+          ? "Sync failed — please check your network and try again."
+          : "云端同步失败，已恢复原状态，请检查网络后重试。"
+      );
+    }
   };
 
   const handleDelete = async (id: string) => {
     if (!user) return;
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      return;
+    }
+    setConfirmDeleteId(null);
+    setActionError(null);
+    const removedIndex = items.findIndex((it) => it.id === id);
+    const removedRecord = removedIndex >= 0 ? items[removedIndex] : null;
     setItems((prev) => prev.filter((it) => it.id !== id));
-    await deleteWrongQuestion(user.id, id);
+    const ok = await deleteWrongQuestion(user.id, id);
+    if (!ok && removedRecord) {
+      setItems((prev) => {
+        if (prev.some((it) => it.id === removedRecord.id)) return prev;
+        const next = [...prev];
+        const idx = removedIndex >= 0 && removedIndex <= next.length ? removedIndex : 0;
+        next.splice(idx, 0, removedRecord);
+        return next;
+      });
+      setActionError(
+        isEn
+          ? "Failed to remove — please check your network and try again."
+          : "移除失败，已恢复该错题，请检查网络后重试。"
+      );
+    }
   };
 
   return (
@@ -112,16 +161,38 @@ export default function MistakesPage() {
           ))}
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-gray-600">
-          <input
-            type="checkbox"
-            checked={onlyUnresolved}
-            onChange={() => setOnlyUnresolved((v) => !v)}
-            className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
-          />
-          <span>{isEn ? "Unresolved only" : "仅显示未攻克"}</span>
-        </label>
+        <div className="flex flex-wrap items-center gap-3.5">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-gray-600">
+            <input
+              type="checkbox"
+              checked={onlyCurrentStage}
+              onChange={() => setOnlyCurrentStage((v) => !v)}
+              className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
+            />
+            <span>
+              {isEn
+                ? `${stageMeta?.label ?? stage} only`
+                : `仅看当前学段（${stageMeta?.label ?? stage}）`}
+            </span>
+          </label>
+
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-gray-600">
+            <input
+              type="checkbox"
+              checked={onlyUnresolved}
+              onChange={() => setOnlyUnresolved((v) => !v)}
+              className="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600"
+            />
+            <span>{isEn ? "Unresolved only" : "仅显示未攻克"}</span>
+          </label>
+        </div>
       </div>
+
+      {actionError && (
+        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+          {actionError}
+        </div>
+      )}
 
       {loading ? (
         <div className="rounded-2xl border border-gray-200 bg-white py-16 text-center text-sm text-gray-400">
@@ -277,10 +348,20 @@ export default function MistakesPage() {
                   </button>
                   <button
                     onClick={() => handleDelete(rec.id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-500 hover:border-rose-400 hover:text-rose-600"
+                    className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs transition ${
+                      confirmDeleteId === rec.id
+                        ? "border-rose-500 bg-rose-600 font-semibold text-white hover:bg-rose-700"
+                        : "border-gray-200 text-gray-500 hover:border-rose-400 hover:text-rose-600"
+                    }`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    {isEn ? "Remove" : "移除"}
+                    {confirmDeleteId === rec.id
+                      ? isEn
+                        ? "Confirm Remove?"
+                        : "再点确认移除"
+                      : isEn
+                      ? "Remove"
+                      : "移除"}
                   </button>
                 </div>
               </div>
