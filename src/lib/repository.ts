@@ -26,9 +26,37 @@ interface CachedPoolMeta {
 }
 
 const CLIENT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const MASTERY_CACHE_TTL_MS = 5 * 60 * 1000;
+const PREFETCH_BATCH_TTL_MS = 10 * 60 * 1000;
+const PREWARM_THROTTLE_MS = 3 * 60 * 1000;
 const POOL_META_LS_PREFIX = "lumina_pool_meta_v1:";
 const SUMMARY_LS_PREFIX = "lumina_dash_summary_v1:";
 const poolMetaCache = new Map<string, { data: CachedPoolMeta; expiresAt: number }>();
+const poolMetaInflight = new Map<string, Promise<CachedPoolMeta | null>>();
+const cloudMasteryCache = new Map<string, { ids: Set<string>; expiresAt: number }>();
+const cloudVocabMasteryCache = new Map<string, { ids: Set<string>; expiresAt: number }>();
+const cloudMasteryStageInflight = new Map<string, Promise<void>>();
+const cloudVocabInflight = new Map<string, Promise<string[]>>();
+const prewarmedStageKeys = new Map<string, number>();
+
+type PrefetchMod = "vocab" | "grammar" | "reading" | "listening";
+interface PrefetchedBatchEntry {
+  mod: PrefetchMod;
+  userId: string;
+  stage: LearningStage;
+  expiresAt: number;
+  promise: Promise<unknown>;
+}
+const prefetchedPracticeBatches = new Map<string, PrefetchedBatchEntry>();
+
+const ALL_CLOUD_MASTERY_MODULES: CloudMasteryModule[] = [
+  "grammar",
+  "reading",
+  "listening",
+  "speaking_cue",
+  "speaking_shadow",
+];
+
 const dashboardSummaryCache = new Map<
   LearningStage,
   {
@@ -36,6 +64,135 @@ const dashboardSummaryCache = new Map<
     expiresAt: number;
   }
 >();
+
+function buildPrefetchBatchKey(params: {
+  mod: PrefetchMod;
+  userId?: string | null;
+  stage: LearningStage;
+  maxGrade?: number;
+  dailyTarget: number;
+  includeMastered: boolean;
+  category?: string;
+}): string {
+  const uid = params.userId || "guest";
+  const gradeTag = typeof params.maxGrade === "number" ? String(params.maxGrade) : "all";
+  const catTag = params.mod === "grammar" ? params.category || "全部类型" : "";
+  return `${params.mod}:${uid}:${params.stage}:${gradeTag}:${params.dailyTarget}:${params.includeMastered ? "1" : "0"}:${catTag}`;
+}
+
+function invalidatePrefetchedModuleBatches(mod: PrefetchMod, userId?: string | null, stage?: LearningStage): void {
+  const uid = userId || "guest";
+  for (const [key, entry] of prefetchedPracticeBatches.entries()) {
+    if (entry.mod !== mod) continue;
+    if (userId && entry.userId !== uid) continue;
+    if (stage && entry.stage !== stage) continue;
+    prefetchedPracticeBatches.delete(key);
+  }
+}
+
+export function clearClientMasteryCaches(): void {
+  cloudMasteryCache.clear();
+  cloudVocabMasteryCache.clear();
+  cloudMasteryStageInflight.clear();
+  cloudVocabInflight.clear();
+  prewarmedStageKeys.clear();
+  prefetchedPracticeBatches.clear();
+}
+
+async function getAllCloudVocabMasteredIds(userId: string): Promise<string[]> {
+  const hit = cloudVocabMasteryCache.get(userId);
+  if (hit && hit.expiresAt > Date.now()) {
+    return Array.from(hit.ids);
+  }
+  const existing = cloudVocabInflight.get(userId);
+  if (existing) return existing;
+
+  const supabase = createClient();
+  if (!supabase) return [];
+
+  const req = (async () => {
+    try {
+      const ids = new Set<string>();
+      const pageSize = 1000;
+      for (let offset = 0; offset < 10000; offset += pageSize) {
+        const { data, error } = await supabase
+          .from("user_vocab_progress")
+          .select("word_id")
+          .eq("user_id", userId)
+          .eq("state", "review")
+          .range(offset, offset + pageSize - 1);
+        if (error || !data) {
+          return Array.from(ids);
+        }
+        for (const r of data) ids.add(String(r.word_id));
+        if (data.length < pageSize) break;
+      }
+      cloudVocabMasteryCache.set(userId, {
+        ids,
+        expiresAt: Date.now() + MASTERY_CACHE_TTL_MS,
+      });
+      return Array.from(ids);
+    } catch {
+      return [];
+    } finally {
+      cloudVocabInflight.delete(userId);
+    }
+  })();
+
+  cloudVocabInflight.set(userId, req);
+  return req;
+}
+
+async function fetchAllStageCloudMastery(userId: string, stage: LearningStage): Promise<void> {
+  const inflightKey = `${userId}:${stage}`;
+  const existing = cloudMasteryStageInflight.get(inflightKey);
+  if (existing) return existing;
+
+  const supabase = createClient();
+  if (!supabase) return;
+
+  const req = (async () => {
+    try {
+      const buckets = new Map<CloudMasteryModule, Set<string>>();
+      for (const m of ALL_CLOUD_MASTERY_MODULES) {
+        buckets.set(m, new Set<string>());
+      }
+      const pageSize = 1000;
+      let hadError = false;
+      for (let offset = 0; offset < 10000; offset += pageSize) {
+        const { data, error } = await supabase
+          .from("user_item_mastery")
+          .select("module, item_id")
+          .eq("user_id", userId)
+          .eq("stage", stage)
+          .range(offset, offset + pageSize - 1);
+        if (error || !data) {
+          hadError = true;
+          break;
+        }
+        for (const row of data) {
+          const mod = row.module as CloudMasteryModule;
+          const bucket = buckets.get(mod);
+          if (bucket) bucket.add(String(row.item_id));
+        }
+        if (data.length < pageSize) break;
+      }
+      if (!hadError) {
+        const expiresAt = Date.now() + MASTERY_CACHE_TTL_MS;
+        for (const [mod, set] of buckets.entries()) {
+          cloudMasteryCache.set(`${userId}:${mod}:${stage}`, { ids: set, expiresAt });
+        }
+      }
+    } catch {
+      // ignore transient network errors
+    } finally {
+      cloudMasteryStageInflight.delete(inflightKey);
+    }
+  })();
+
+  cloudMasteryStageInflight.set(inflightKey, req);
+  return req;
+}
 
 function readLocalCache<T>(storageKey: string): T | null {
   if (typeof window === "undefined") return null;
@@ -82,21 +239,31 @@ async function fetchCachedPoolMeta(
     poolMetaCache.set(cacheKey, { data: persisted, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
     return persisted;
   }
-  try {
-    const qs = new URLSearchParams({ module: mod, stage });
-    if (gradeParam) qs.set("maxGrade", gradeParam);
-    const res = await fetch(`/api/content/pool-meta?${qs.toString()}`);
-    if (!res.ok) return null;
-    const data = (await res.json()) as CachedPoolMeta;
-    if (data.source === "supabase") {
-      poolMetaCache.set(cacheKey, { data, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
-      writeLocalCache(`${POOL_META_LS_PREFIX}${cacheKey}`, data, CLIENT_CACHE_TTL_MS);
-      return data;
+  const inflight = poolMetaInflight.get(cacheKey);
+  if (inflight) return inflight;
+
+  const req = (async () => {
+    try {
+      const qs = new URLSearchParams({ module: mod, stage });
+      if (gradeParam) qs.set("maxGrade", gradeParam);
+      const res = await fetch(`/api/content/pool-meta?${qs.toString()}`);
+      if (!res.ok) return null;
+      const data = (await res.json()) as CachedPoolMeta;
+      if (data.source === "supabase") {
+        poolMetaCache.set(cacheKey, { data, expiresAt: Date.now() + CLIENT_CACHE_TTL_MS });
+        writeLocalCache(`${POOL_META_LS_PREFIX}${cacheKey}`, data, CLIENT_CACHE_TTL_MS);
+        return data;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      poolMetaInflight.delete(cacheKey);
     }
-    return null;
-  } catch {
-    return null;
-  }
+  })();
+
+  poolMetaInflight.set(cacheKey, req);
+  return req;
 }
 
 export async function fetchCachedPoolMetaIds(
@@ -206,18 +373,49 @@ export async function fetchVocabPoolForPractice(params: {
   localMasteredIds: string[];
   excludeIds?: string[];
   userId?: string | null;
+  skipPrefetchConsume?: boolean;
 }): Promise<{
   words: VocabWord[];
   totalCount: number;
   masteredIds: string[];
   source: DataSource;
 }> {
-  const supabase = createClient();
-  const localSet = new Set(params.localMasteredIds);
-  const excludeSet = new Set(params.excludeIds ?? []);
   const isXiaoxueFiltered =
     (params.stage === "xiaoxue" || params.stage === "zhongkao" || params.stage === "gaokao") &&
     typeof params.maxGrade === "number";
+
+  if (!params.skipPrefetchConsume && (!params.excludeIds || params.excludeIds.length === 0)) {
+    const prefetchKey = buildPrefetchBatchKey({
+      mod: "vocab",
+      userId: params.userId,
+      stage: params.stage,
+      maxGrade: isXiaoxueFiltered ? params.maxGrade : undefined,
+      dailyTarget: params.dailyTarget,
+      includeMastered: params.includeMastered,
+    });
+    const entry = prefetchedPracticeBatches.get(prefetchKey);
+    if (entry && entry.expiresAt > Date.now()) {
+      prefetchedPracticeBatches.delete(prefetchKey);
+      const prefetched = (await entry.promise) as {
+        words: VocabWord[];
+        totalCount: number;
+        masteredIds: string[];
+        source: DataSource;
+      } | null;
+      if (prefetched && prefetched.source === "supabase") {
+        const localSetCheck = new Set(params.localMasteredIds);
+        const hasConflict =
+          !params.includeMastered && prefetched.words.some((w) => localSetCheck.has(w.id));
+        if (!hasConflict) {
+          return prefetched;
+        }
+      }
+    }
+  }
+
+  const supabase = createClient();
+  const localSet = new Set(params.localMasteredIds);
+  const excludeSet = new Set(params.excludeIds ?? []);
 
   const filterLocal = () => {
     const stageSeed = SEED_VOCAB.filter((w) => w.stage === params.stage);
@@ -244,16 +442,9 @@ export async function fetchVocabPoolForPractice(params: {
 
   try {
     // 优先走同源服务端缓存的词库 ID 池，并行拉取用户云端已掌握词条，消除跨海多轮翻页 RTT
-    const [cachedMeta, progRes] = await Promise.all([
+    const [cachedMeta, cloudVocabIds] = await Promise.all([
       fetchCachedPoolMeta("vocab", params.stage, isXiaoxueFiltered ? params.maxGrade : undefined),
-      params.userId
-        ? supabase
-            .from("user_vocab_progress")
-            .select("word_id")
-            .eq("user_id", params.userId)
-            .eq("state", "review")
-            .limit(10000)
-        : Promise.resolve({ data: [] as { word_id: string }[], error: null }),
+      params.userId ? getAllCloudVocabMasteredIds(params.userId) : Promise.resolve([]),
     ]);
 
     let allStageIds: string[] = cachedMeta?.ids ?? [];
@@ -295,9 +486,7 @@ export async function fetchVocabPoolForPractice(params: {
     }
 
     const masteredSet = new Set<string>(localSet);
-    if (progRes.data) {
-      for (const p of progRes.data) masteredSet.add(p.word_id);
-    }
+    for (const wid of cloudVocabIds) masteredSet.add(wid);
 
     const stageIdSet = new Set(allStageIds);
     const masteredIds = Array.from(masteredSet).filter((id) => stageIdSet.has(id));
@@ -349,6 +538,11 @@ export async function fetchVocabPoolForPractice(params: {
 }
 
 export async function resetStageVocabProgress(userId: string, wordIds: string[]): Promise<void> {
+  const cachedVocab = cloudVocabMasteryCache.get(userId);
+  if (cachedVocab) {
+    for (const id of wordIds) cachedVocab.ids.delete(String(id));
+  }
+  invalidatePrefetchedModuleBatches("vocab", userId);
   const supabase = createClient();
   if (!supabase || wordIds.length === 0) return;
   try {
@@ -401,6 +595,18 @@ export async function saveVocabReviewProgress(params: {
       { onConflict: "user_id,word_id" }
     );
 
+    if (!error) {
+      const cachedVocab = cloudVocabMasteryCache.get(params.userId);
+      if (cachedVocab) {
+        if (params.rating === "again") {
+          cachedVocab.ids.delete(params.wordId);
+        } else {
+          cachedVocab.ids.add(params.wordId);
+        }
+      }
+      invalidatePrefetchedModuleBatches("vocab", params.userId);
+    }
+
     return !error;
   } catch {
     return false;
@@ -413,6 +619,11 @@ export async function saveVocabReviewProgress(params: {
 export async function upsertCloudVocabMasteredIds(userId: string, wordIds: string[]): Promise<void> {
   const validIds = Array.from(new Set(wordIds.filter((id) => UUID_REGEX.test(id))));
   if (validIds.length === 0) return;
+  const cachedVocab = cloudVocabMasteryCache.get(userId);
+  if (cachedVocab) {
+    for (const id of validIds) cachedVocab.ids.add(id);
+  }
+  invalidatePrefetchedModuleBatches("vocab", userId);
   const supabase = createClient();
   if (!supabase) return;
   try {
@@ -821,17 +1032,48 @@ export async function fetchReadingPoolForPractice(params: {
   includeMastered: boolean;
   localMasteredIds: string[];
   userId?: string | null;
+  skipPrefetchConsume?: boolean;
 }): Promise<{
   passages: ReadingPassage[];
   totalCount: number;
   masteredIds: string[];
   source: DataSource;
 }> {
-  const supabase = createClient();
-  const localSet = new Set(params.localMasteredIds);
   const isXiaoxueFiltered =
     (params.stage === "xiaoxue" || params.stage === "zhongkao" || params.stage === "gaokao") &&
     typeof params.maxGrade === "number";
+
+  if (!params.skipPrefetchConsume) {
+    const prefetchKey = buildPrefetchBatchKey({
+      mod: "reading",
+      userId: params.userId,
+      stage: params.stage,
+      maxGrade: isXiaoxueFiltered ? params.maxGrade : undefined,
+      dailyTarget: params.dailyTarget,
+      includeMastered: params.includeMastered,
+    });
+    const entry = prefetchedPracticeBatches.get(prefetchKey);
+    if (entry && entry.expiresAt > Date.now()) {
+      prefetchedPracticeBatches.delete(prefetchKey);
+      const prefetched = (await entry.promise) as {
+        passages: ReadingPassage[];
+        totalCount: number;
+        masteredIds: string[];
+        source: DataSource;
+      } | null;
+      if (prefetched && prefetched.source === "supabase") {
+        const localSetCheck = new Set(params.localMasteredIds);
+        const hasConflict =
+          !params.includeMastered && prefetched.passages.some((p) => localSetCheck.has(p.id));
+        if (!hasConflict) {
+          return prefetched;
+        }
+      }
+    }
+  }
+
+  const supabase = createClient();
+  const localSet = new Set(params.localMasteredIds);
 
   if (!supabase) {
     const all = [SEED_READING_PASSAGE];
@@ -1164,6 +1406,7 @@ export async function fetchGrammarPoolForPractice(params: {
   includeMastered: boolean;
   localMasteredIds: string[];
   userId?: string | null;
+  skipPrefetchConsume?: boolean;
 }): Promise<{
   questions: GrammarQuestion[];
   totalCount: number;
@@ -1174,11 +1417,46 @@ export async function fetchGrammarPoolForPractice(params: {
   categoryMasteredCount: number;
   source: DataSource;
 }> {
-  const supabase = createClient();
-  const localSet = new Set(params.localMasteredIds);
   const isXiaoxueFiltered =
     (params.stage === "xiaoxue" || params.stage === "zhongkao" || params.stage === "gaokao") &&
     typeof params.maxGrade === "number";
+
+  if (!params.skipPrefetchConsume) {
+    const prefetchKey = buildPrefetchBatchKey({
+      mod: "grammar",
+      userId: params.userId,
+      stage: params.stage,
+      maxGrade: isXiaoxueFiltered ? params.maxGrade : undefined,
+      dailyTarget: params.dailyTarget,
+      includeMastered: params.includeMastered,
+      category: params.category,
+    });
+    const entry = prefetchedPracticeBatches.get(prefetchKey);
+    if (entry && entry.expiresAt > Date.now()) {
+      prefetchedPracticeBatches.delete(prefetchKey);
+      const prefetched = (await entry.promise) as {
+        questions: GrammarQuestion[];
+        totalCount: number;
+        categoryTotalCount: number;
+        categoryItemIds: string[];
+        categories: string[];
+        masteredIds: string[];
+        categoryMasteredCount: number;
+        source: DataSource;
+      } | null;
+      if (prefetched && prefetched.source === "supabase") {
+        const localSetCheck = new Set(params.localMasteredIds);
+        const hasConflict =
+          !params.includeMastered && prefetched.questions.some((q) => localSetCheck.has(q.id));
+        if (!hasConflict) {
+          return prefetched;
+        }
+      }
+    }
+  }
+
+  const supabase = createClient();
+  const localSet = new Set(params.localMasteredIds);
 
   const fallbackAll = GRAMMAR_QUESTIONS.filter(
     (q) => q.stage === params.stage && (!isXiaoxueFiltered || (q.gradeLevel ?? 3) === params.maxGrade!)
@@ -1322,17 +1600,48 @@ export async function fetchListeningPoolForPractice(params: {
   includeMastered: boolean;
   localMasteredIds: string[];
   userId?: string | null;
+  skipPrefetchConsume?: boolean;
 }): Promise<{
   items: ListeningItem[];
   totalCount: number;
   masteredIds: string[];
   source: DataSource;
 }> {
-  const supabase = createClient();
-  const localSet = new Set(params.localMasteredIds);
   const isXiaoxueFiltered =
     (params.stage === "xiaoxue" || params.stage === "zhongkao" || params.stage === "gaokao") &&
     typeof params.maxGrade === "number";
+
+  if (!params.skipPrefetchConsume) {
+    const prefetchKey = buildPrefetchBatchKey({
+      mod: "listening",
+      userId: params.userId,
+      stage: params.stage,
+      maxGrade: isXiaoxueFiltered ? params.maxGrade : undefined,
+      dailyTarget: params.dailyTarget,
+      includeMastered: params.includeMastered,
+    });
+    const entry = prefetchedPracticeBatches.get(prefetchKey);
+    if (entry && entry.expiresAt > Date.now()) {
+      prefetchedPracticeBatches.delete(prefetchKey);
+      const prefetched = (await entry.promise) as {
+        items: ListeningItem[];
+        totalCount: number;
+        masteredIds: string[];
+        source: DataSource;
+      } | null;
+      if (prefetched && (prefetched.source === "supabase" || prefetched.items.length > 0)) {
+        const localSetCheck = new Set(params.localMasteredIds);
+        const hasConflict =
+          !params.includeMastered && prefetched.items.some((d) => localSetCheck.has(d.id));
+        if (!hasConflict) {
+          return prefetched;
+        }
+      }
+    }
+  }
+
+  const supabase = createClient();
+  const localSet = new Set(params.localMasteredIds);
   const fallbackAll = LISTENING_DIALOGUES.filter(
     (d) =>
       d.stage === params.stage &&
@@ -1524,6 +1833,16 @@ export async function fetchCloudMasteredIds(
   module: CloudMasteryModule,
   stage: LearningStage
 ): Promise<string[]> {
+  const cacheKey = `${userId}:${module}:${stage}`;
+  const hit = cloudMasteryCache.get(cacheKey);
+  if (hit && hit.expiresAt > Date.now()) {
+    return Array.from(hit.ids);
+  }
+  await fetchAllStageCloudMastery(userId, stage);
+  const after = cloudMasteryCache.get(cacheKey);
+  if (after) {
+    return Array.from(after.ids);
+  }
   const supabase = createClient();
   if (!supabase) return [];
   try {
@@ -1547,6 +1866,13 @@ export async function upsertCloudMasteredIds(
   stage: LearningStage,
   itemIds: string[]
 ): Promise<void> {
+  const cached = cloudMasteryCache.get(`${userId}:${module}:${stage}`);
+  if (cached) {
+    for (const id of itemIds) cached.ids.add(String(id));
+  }
+  if (module === "grammar" || module === "reading" || module === "listening") {
+    invalidatePrefetchedModuleBatches(module, userId, stage);
+  }
   const supabase = createClient();
   if (!supabase || itemIds.length === 0) return;
   try {
@@ -1575,6 +1901,13 @@ export async function clearCloudMasteredItemIds(
   stage: LearningStage,
   itemIds: string[]
 ): Promise<void> {
+  const cached = cloudMasteryCache.get(`${userId}:${module}:${stage}`);
+  if (cached) {
+    for (const id of itemIds) cached.ids.delete(String(id));
+  }
+  if (module === "grammar" || module === "reading" || module === "listening") {
+    invalidatePrefetchedModuleBatches(module, userId, stage);
+  }
   const supabase = createClient();
   if (!supabase || itemIds.length === 0) return;
   try {
@@ -1598,6 +1931,13 @@ export async function clearCloudMasteredIds(
   module: CloudMasteryModule,
   stage: LearningStage
 ): Promise<void> {
+  const cached = cloudMasteryCache.get(`${userId}:${module}:${stage}`);
+  if (cached) {
+    cached.ids.clear();
+  }
+  if (module === "grammar" || module === "reading" || module === "listening") {
+    invalidatePrefetchedModuleBatches(module, userId, stage);
+  }
   const supabase = createClient();
   if (!supabase) return;
   try {
@@ -1800,5 +2140,175 @@ export async function updateUserAuthPreferences(data: Record<string, unknown>): 
     return !error;
   } catch {
     return false;
+  }
+}
+
+export interface PrewarmBatchPlan {
+  vocab?: { dailyTarget: number; includeMastered: boolean; localMasteredIds: string[] };
+  grammar?: { dailyTarget: number; includeMastered: boolean; category: string; localMasteredIds: string[] };
+  reading?: { dailyTarget: number; includeMastered: boolean; localMasteredIds: string[] };
+  listening?: { dailyTarget: number; includeMastered: boolean; localMasteredIds: string[] };
+}
+
+/**
+ * 在首页空闲时后台静默预热：
+ * 1) 预热 4 个题库的 ID 池（24h 本地缓存，命中即 0ms）+ 1 次合并拉取本学段云端已掌握进度
+ * 2) 提前抽好今日未完成模块的第一批题目放入一次性内存缓冲，点进模块直接 0ms 秒出题
+ */
+export async function prewarmStagePools(params: {
+  userId?: string | null;
+  stage: LearningStage;
+  maxGrade?: number;
+  batches?: PrewarmBatchPlan;
+}): Promise<void> {
+  if (typeof window === "undefined") return;
+  const uid = params.userId || "guest";
+  const isGradeStage =
+    params.stage === "xiaoxue" || params.stage === "zhongkao" || params.stage === "gaokao";
+  const effectiveGrade = isGradeStage && typeof params.maxGrade === "number" ? params.maxGrade : undefined;
+  const throttleKey = `${uid}:${params.stage}:${effectiveGrade ?? "all"}`;
+  const lastPrewarmAt = prewarmedStageKeys.get(throttleKey) ?? 0;
+
+  try {
+    if (Date.now() - lastPrewarmAt >= PREWARM_THROTTLE_MS) {
+      prewarmedStageKeys.set(throttleKey, Date.now());
+      const warmupTasks: Promise<unknown>[] = [
+        fetchCachedPoolMeta("vocab", params.stage, effectiveGrade),
+        fetchCachedPoolMeta("grammar", params.stage, effectiveGrade),
+        fetchCachedPoolMeta("reading", params.stage, effectiveGrade),
+        fetchCachedPoolMeta("listening", params.stage, effectiveGrade),
+      ];
+      if (params.userId) {
+        warmupTasks.push(
+          fetchAllStageCloudMastery(params.userId, params.stage),
+          getAllCloudVocabMasteredIds(params.userId)
+        );
+      }
+      await Promise.allSettled(warmupTasks);
+    }
+
+    const plan = params.batches;
+    if (!plan) return;
+
+    const now = Date.now();
+    const batchTasks: Promise<unknown>[] = [];
+
+    const scheduleBatch = (
+      mod: PrefetchMod,
+      key: string,
+      runner: () => Promise<unknown>
+    ) => {
+      const existing = prefetchedPracticeBatches.get(key);
+      if (existing && existing.expiresAt > now) return;
+      const promise = runner().catch(() => null);
+      prefetchedPracticeBatches.set(key, {
+        mod,
+        userId: uid,
+        stage: params.stage,
+        expiresAt: now + PREFETCH_BATCH_TTL_MS,
+        promise,
+      });
+      batchTasks.push(promise);
+    };
+
+    if (plan.vocab) {
+      const p = plan.vocab;
+      const key = buildPrefetchBatchKey({
+        mod: "vocab",
+        userId: params.userId,
+        stage: params.stage,
+        maxGrade: effectiveGrade,
+        dailyTarget: p.dailyTarget,
+        includeMastered: p.includeMastered,
+      });
+      scheduleBatch("vocab", key, () =>
+        fetchVocabPoolForPractice({
+          stage: params.stage,
+          maxGrade: effectiveGrade,
+          dailyTarget: p.dailyTarget,
+          includeMastered: p.includeMastered,
+          localMasteredIds: p.localMasteredIds,
+          userId: params.userId,
+          skipPrefetchConsume: true,
+        })
+      );
+    }
+
+    if (plan.grammar) {
+      const p = plan.grammar;
+      const key = buildPrefetchBatchKey({
+        mod: "grammar",
+        userId: params.userId,
+        stage: params.stage,
+        maxGrade: effectiveGrade,
+        dailyTarget: p.dailyTarget,
+        includeMastered: p.includeMastered,
+        category: p.category,
+      });
+      scheduleBatch("grammar", key, () =>
+        fetchGrammarPoolForPractice({
+          stage: params.stage,
+          maxGrade: effectiveGrade,
+          category: p.category,
+          dailyTarget: p.dailyTarget,
+          includeMastered: p.includeMastered,
+          localMasteredIds: p.localMasteredIds,
+          userId: params.userId,
+          skipPrefetchConsume: true,
+        })
+      );
+    }
+
+    if (plan.reading) {
+      const p = plan.reading;
+      const key = buildPrefetchBatchKey({
+        mod: "reading",
+        userId: params.userId,
+        stage: params.stage,
+        maxGrade: effectiveGrade,
+        dailyTarget: p.dailyTarget,
+        includeMastered: p.includeMastered,
+      });
+      scheduleBatch("reading", key, () =>
+        fetchReadingPoolForPractice({
+          stage: params.stage,
+          maxGrade: effectiveGrade,
+          dailyTarget: p.dailyTarget,
+          includeMastered: p.includeMastered,
+          localMasteredIds: p.localMasteredIds,
+          userId: params.userId,
+          skipPrefetchConsume: true,
+        })
+      );
+    }
+
+    if (plan.listening) {
+      const p = plan.listening;
+      const key = buildPrefetchBatchKey({
+        mod: "listening",
+        userId: params.userId,
+        stage: params.stage,
+        maxGrade: effectiveGrade,
+        dailyTarget: p.dailyTarget,
+        includeMastered: p.includeMastered,
+      });
+      scheduleBatch("listening", key, () =>
+        fetchListeningPoolForPractice({
+          stage: params.stage,
+          maxGrade: effectiveGrade,
+          dailyTarget: p.dailyTarget,
+          includeMastered: p.includeMastered,
+          localMasteredIds: p.localMasteredIds,
+          userId: params.userId,
+          skipPrefetchConsume: true,
+        })
+      );
+    }
+
+    if (batchTasks.length > 0) {
+      await Promise.allSettled(batchTasks);
+    }
+  } catch {
+    // ignore background prewarm errors
   }
 }

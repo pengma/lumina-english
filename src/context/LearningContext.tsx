@@ -31,6 +31,7 @@ import {
 } from "@/lib/motivation";
 import {
   buildEmptyHeatmap14Days,
+  clearClientMasteryCaches,
   deleteUserSavedWord,
   fetchUserSavedWords,
   fetchUserStage,
@@ -144,7 +145,62 @@ const LOCAL_GRAMMAR_CAT_KEY = "lumina_grammar_cat_v1";
 const LOCAL_SPEAKING_GRADE_KEY = "lumina_speaking_junior_grade_v1";
 const LOCAL_UI_LANG_KEY = "lumina_ui_lang_v1";
 const LOCAL_MOTIVATION_KEY = "lumina_motivation_v1";
+const LOCAL_BOOT_SNAPSHOT_PREFIX = "lumina_boot_snapshot_v1_";
 const LearningContext = createContext<LearningContextValue | null>(null);
+
+interface LocalBootSnapshot {
+  savedWords?: SavedWord[];
+  todayDate?: string;
+  today?: DailyProgressState;
+  streakDays?: number;
+  recentFullDates?: string[];
+  heatmap14Days?: HeatmapDay[];
+  remoteStage?: LearningStage | null;
+  updatedAt?: number;
+}
+
+function readBootSnapshot(userId: string): LocalBootSnapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(`${LOCAL_BOOT_SNAPSHOT_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LocalBootSnapshot;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeBootSnapshot(userId: string, patch: Partial<LocalBootSnapshot>): void {
+  if (typeof window === "undefined") return;
+  try {
+    const existing = readBootSnapshot(userId) ?? {};
+    const merged: LocalBootSnapshot = {
+      ...existing,
+      ...patch,
+      updatedAt: Date.now(),
+    };
+    localStorage.setItem(`${LOCAL_BOOT_SNAPSHOT_PREFIX}${userId}`, JSON.stringify(merged));
+  } catch {
+    // ignore quota / private mode errors
+  }
+}
+
+function alignHeatmapToToday(cached: HeatmapDay[] | undefined): HeatmapDay[] {
+  const base = buildEmptyHeatmap14Days();
+  if (!Array.isArray(cached) || cached.length === 0) return base;
+  const countByDate = new Map<string, number>();
+  for (const d of cached) {
+    if (d && typeof d.date === "string" && typeof d.count === "number") {
+      countByDate.set(d.date, d.count);
+    }
+  }
+  return base.map((d) => ({
+    date: d.date,
+    count: countByDate.get(d.date) ?? 0,
+  }));
+}
 
 const EMPTY_TODAY: DailyProgressState = {
   vocab: false,
@@ -256,13 +312,24 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
   const todayStartedOwnerRef = useRef<string>("");
   const lastPushedStartedKeyRef = useRef<string>("");
   const lastVisibilitySyncRef = useRef<number>(0);
+  const syncSeqRef = useRef<number>(0);
+  const lastAuthSyncUserIdRef = useRef<string | null | undefined>(undefined);
+  const lastAuthSyncAtRef = useRef<number>(0);
+  const lastLocalTodayMutationAtRef = useRef<number>(0);
+  const lastLocalWordsMutationAtRef = useRef<number>(0);
   const [streakDays, setStreakDays] = useState(0);
+  const streakDaysRef = useRef(0);
+  streakDaysRef.current = streakDays;
   const [recentFullDates, setRecentFullDates] = useState<string[]>([]);
+  const recentFullDatesRef = useRef<string[]>([]);
+  recentFullDatesRef.current = recentFullDates;
   const [motivationMeta, setMotivationMeta] = useState<MotivationMetadata>({});
   const motivationMetaRef = useRef<MotivationMetadata>({});
   const [dismissedAutoProtectDate, setDismissedAutoProtectDate] = useState<string | null>(null);
   const [victoryReportOpen, setVictoryReportOpen] = useState(false);
   const [heatmap14Days, setHeatmap14Days] = useState<HeatmapDay[]>(() => buildEmptyHeatmap14Days());
+  const heatmap14DaysRef = useRef<HeatmapDay[]>(heatmap14Days);
+  heatmap14DaysRef.current = heatmap14Days;
 
   useEffect(() => {
     const supabase = createClient();
@@ -326,33 +393,150 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
 
     let active = true;
 
+    type AuthMetaPayload = {
+      username?: string;
+      must_change_password?: boolean;
+      ui_lang?: unknown;
+      xiaoxue_grade?: unknown;
+      xiaoxue_scope_grade?: unknown;
+      zhongkao_grade?: unknown;
+      zhongkao_scope_grade?: unknown;
+      gaokao_grade?: unknown;
+      gaokao_scope_grade?: unknown;
+      speaking_junior_grade?: unknown;
+      grammar_category_by_stage?: unknown;
+      daily_started_state?: unknown;
+      lumina_motivation?: unknown;
+    };
+
+    const applyUserMetadata = (uid: string, meta: AuthMetaPayload | undefined) => {
+      if (!active || !meta) return;
+      if (meta.lumina_motivation !== undefined) {
+        const parsedMotivation = sanitizeMotivationMetadata(meta.lumina_motivation);
+        motivationMetaRef.current = parsedMotivation;
+        setMotivationMeta(parsedMotivation);
+        try {
+          localStorage.setItem(`${LOCAL_MOTIVATION_KEY}_${uid}`, JSON.stringify(parsedMotivation));
+        } catch {
+          // ignore
+        }
+      }
+      if (meta.ui_lang !== undefined && manualUiLangChangeUserRef.current !== uid) {
+        const nextLang = normalizeUiLanguage(meta.ui_lang, "zh");
+        setUiLangState(nextLang);
+        try {
+          localStorage.setItem(`${LOCAL_UI_LANG_KEY}_${uid}`, nextLang);
+        } catch {
+          // ignore
+        }
+      }
+      if (meta.xiaoxue_grade !== undefined && manualGradeChangeUserRef.current !== uid) {
+        const g = normalizeXiaoxueGrade(meta.xiaoxue_grade, 3);
+        setXiaoxueGradeState(g);
+        try {
+          localStorage.setItem(`lumina_xiaoxue_grade_${uid}`, String(g));
+        } catch {
+          // ignore
+        }
+      }
+      if (meta.xiaoxue_scope_grade !== undefined && manualScopeChangeUserRef.current !== uid) {
+        const sc = normalizeXiaoxueScopeGrade(meta.xiaoxue_scope_grade, "all");
+        setXiaoxueScopeGradeState(sc);
+        try {
+          localStorage.setItem(`lumina_xiaoxue_scope_${uid}`, String(sc));
+        } catch {
+          // ignore
+        }
+      }
+      if (meta.zhongkao_grade !== undefined && manualZhongkaoGradeChangeUserRef.current !== uid) {
+        const jg = normalizeJuniorGrade(meta.zhongkao_grade, 7);
+        setZhongkaoGradeState(jg);
+        try {
+          localStorage.setItem(`lumina_zhongkao_grade_${uid}`, String(jg));
+        } catch {
+          // ignore
+        }
+      }
+      if (meta.zhongkao_scope_grade !== undefined && manualZhongkaoScopeChangeUserRef.current !== uid) {
+        const jsc = normalizeJuniorScopeGrade(meta.zhongkao_scope_grade, "all");
+        setZhongkaoScopeGradeState(jsc);
+        try {
+          localStorage.setItem(`lumina_zhongkao_scope_${uid}`, String(jsc));
+        } catch {
+          // ignore
+        }
+        if (manualSpeakingGradeChangeUserRef.current !== uid) {
+          setSpeakingJuniorGradeState(jsc === "all" ? "all" : (`g${jsc}` as SpeakingJuniorGrade));
+        }
+      }
+      if (meta.gaokao_grade !== undefined && manualGaokaoGradeChangeUserRef.current !== uid) {
+        const hg = normalizeHighGrade(meta.gaokao_grade, 10);
+        setGaokaoGradeState(hg);
+        try {
+          localStorage.setItem(`lumina_gaokao_grade_${uid}`, String(hg));
+        } catch {
+          // ignore
+        }
+      }
+      if (meta.gaokao_scope_grade !== undefined && manualGaokaoScopeChangeUserRef.current !== uid) {
+        const hsc = normalizeHighScopeGrade(meta.gaokao_scope_grade, "all");
+        setGaokaoScopeGradeState(hsc);
+        try {
+          localStorage.setItem(`lumina_gaokao_scope_${uid}`, String(hsc));
+        } catch {
+          // ignore
+        }
+      }
+      if (
+        meta.speaking_junior_grade !== undefined &&
+        manualSpeakingGradeChangeUserRef.current !== uid
+      ) {
+        const sg = normalizeSpeakingJuniorGrade(meta.speaking_junior_grade);
+        setSpeakingJuniorGradeState(sg);
+        try {
+          localStorage.setItem(`${LOCAL_SPEAKING_GRADE_KEY}_${uid}`, sg);
+        } catch {
+          // ignore
+        }
+      }
+      if (
+        meta.grammar_category_by_stage &&
+        typeof meta.grammar_category_by_stage === "object" &&
+        !Array.isArray(meta.grammar_category_by_stage) &&
+        manualGrammarCatChangeUserRef.current !== uid
+      ) {
+        const map: Record<string, string> = {};
+        for (const [k, v] of Object.entries(meta.grammar_category_by_stage as Record<string, unknown>)) {
+          if (typeof v === "string" && v.trim()) map[k] = v;
+        }
+        grammarCategoryByStageRef.current = map;
+        setGrammarCategoryByStage(map);
+        try {
+          localStorage.setItem(`${LOCAL_GRAMMAR_CAT_KEY}_${uid}`, JSON.stringify(map));
+        } catch {
+          // ignore
+        }
+      }
+    };
+
     const syncUser = async (
       u: {
         id: string;
         email?: string;
         app_metadata?: Record<string, unknown>;
-        user_metadata?: {
-          username?: string;
-          must_change_password?: boolean;
-          ui_lang?: unknown;
-          xiaoxue_grade?: unknown;
-          xiaoxue_scope_grade?: unknown;
-          zhongkao_grade?: unknown;
-          zhongkao_scope_grade?: unknown;
-          gaokao_grade?: unknown;
-          gaokao_scope_grade?: unknown;
-          speaking_junior_grade?: unknown;
-          grammar_category_by_stage?: unknown;
-          daily_started_state?: unknown;
-          lumina_motivation?: unknown;
-        };
+        user_metadata?: AuthMetaPayload;
       } | null
     ) => {
       if (!active) return;
+      const syncSeq = ++syncSeqRef.current;
+      const syncStartAt = Date.now();
+
       if (u) {
-        if (hydratedUserIdRef.current !== u.id) {
-          setStageHydrated(false);
+        const switchedAccount = Boolean(userRef.current?.id && userRef.current.id !== u.id);
+        if (switchedAccount) {
+          clearClientMasteryCaches();
         }
+
         const displayUsername =
           u.user_metadata?.username || (u.email ? u.email.split("@")[0] : uiLangRef.current === "en" ? "Student" : "同学");
         const isAdmin =
@@ -383,9 +567,49 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           if (rawStarted) {
             localStarted = parseDatedStartedState(JSON.parse(rawStarted), todayStr);
           }
+          const rawMot = localStorage.getItem(`${LOCAL_MOTIVATION_KEY}_${u.id}`);
+          if (rawMot) {
+            const parsedMot = sanitizeMotivationMetadata(JSON.parse(rawMot));
+            motivationMetaRef.current = parsedMot;
+            setMotivationMeta(parsedMot);
+          }
         } catch {
           localStarted = { ...EMPTY_TODAY };
         }
+
+        // 秒开核心：先用该账号的本地快照同步还原首屏数据（跨天自动清零今日打卡，不误用昨天进度）
+        const bootSnapshot = readBootSnapshot(u.id);
+        if (bootSnapshot) {
+          if (Array.isArray(bootSnapshot.savedWords) && lastLocalWordsMutationAtRef.current < syncStartAt) {
+            savedWordsRef.current = bootSnapshot.savedWords;
+            setSavedWords(bootSnapshot.savedWords);
+          }
+          if (lastLocalTodayMutationAtRef.current < syncStartAt) {
+            const snapToday =
+              bootSnapshot.todayDate === todayStr && bootSnapshot.today
+                ? normalizeDailyProgressState(bootSnapshot.today)
+                : { ...EMPTY_TODAY };
+            todayProgressRef.current = snapToday;
+            setTodayProgress(snapToday);
+          }
+          if (typeof bootSnapshot.streakDays === "number") {
+            setStreakDays(bootSnapshot.streakDays);
+          }
+          if (Array.isArray(bootSnapshot.recentFullDates)) {
+            setRecentFullDates(bootSnapshot.recentFullDates);
+          }
+          setHeatmap14Days(alignHeatmapToToday(bootSnapshot.heatmap14Days));
+          if (isValidLearningStage(bootSnapshot.remoteStage)) {
+            setSyncedRemoteStage(bootSnapshot.remoteStage);
+          }
+        } else if (switchedAccount) {
+          todayProgressRef.current = { ...EMPTY_TODAY };
+          setTodayProgress({ ...EMPTY_TODAY });
+          setStreakDays(0);
+          setRecentFullDates([]);
+          setHeatmap14Days(buildEmptyHeatmap14Days());
+        }
+
         if (todayStartedOwnerRef.current === ownerKey) {
           localStarted = mergeDailyProgress(localStarted, todayStartedRef.current);
         }
@@ -412,23 +636,61 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
+        applyUserMetadata(u.id, u.user_metadata);
+
+        // 本机已选过学段的老用户：直接放行首屏渲染（<50ms 秒开），云端数据在后台静默校验更新
+        if (confirmedOnDevice) {
+          hydratedUserIdRef.current = u.id;
+          setNeedsStageSelection(false);
+          setStageHydrated(true);
+          setAuthLoading(false);
+        } else if (hydratedUserIdRef.current !== u.id) {
+          setStageHydrated(false);
+        }
+
         const [remoteWords, remoteStats, remoteStage] = await Promise.all([
           fetchUserSavedWords(u.id),
           fetchUserStudyStats(u.id),
           fetchUserStage(u.id),
         ]);
 
-        if (active && remoteWords) setSavedWords(remoteWords);
-        if (active && remoteStats) {
-          todayProgressRef.current = remoteStats.today;
-          setTodayProgress(remoteStats.today);
+        if (!active || syncSeq !== syncSeqRef.current) return;
+
+        const snapshotPatch: Partial<LocalBootSnapshot> = {};
+
+        if (remoteWords && lastLocalWordsMutationAtRef.current < syncStartAt) {
+          savedWordsRef.current = remoteWords;
+          setSavedWords(remoteWords);
+          snapshotPatch.savedWords = remoteWords;
+        }
+        if (remoteStats) {
+          const todayLocallyMutated = lastLocalTodayMutationAtRef.current >= syncStartAt;
+          const finalToday = todayLocallyMutated
+            ? mergeDailyProgress(todayProgressRef.current, remoteStats.today)
+            : remoteStats.today;
+          todayProgressRef.current = finalToday;
+          setTodayProgress(finalToday);
           setStreakDays(remoteStats.streakDays);
           setRecentFullDates(remoteStats.recentFullDates);
-          setHeatmap14Days(remoteStats.heatmap14Days);
+          const todayCnt = Object.values(finalToday).filter(Boolean).length;
+          const finalHeatmap = todayLocallyMutated
+            ? remoteStats.heatmap14Days.map((d) =>
+                d.date === todayStr ? { ...d, count: Math.max(d.count, todayCnt) } : d
+              )
+            : remoteStats.heatmap14Days;
+          setHeatmap14Days(finalHeatmap);
+
+          snapshotPatch.todayDate = todayStr;
+          snapshotPatch.today = finalToday;
+          snapshotPatch.streakDays = remoteStats.streakDays;
+          snapshotPatch.recentFullDates = remoteStats.recentFullDates;
+          snapshotPatch.heatmap14Days = finalHeatmap;
         }
-        if (active) {
-          setSyncedRemoteStage(remoteStage);
-          if (remoteStage && manualStageChangeUserRef.current !== u.id) {
+
+        setSyncedRemoteStage(remoteStage);
+        if (remoteStage) {
+          snapshotPatch.remoteStage = remoteStage;
+          if (manualStageChangeUserRef.current !== u.id) {
             setStageState(remoteStage);
             try {
               localStorage.setItem(`${LOCAL_STAGE_KEY}_${u.id}`, remoteStage);
@@ -436,118 +698,16 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
               // ignore
             }
           }
-          hydratedUserIdRef.current = u.id;
-          setNeedsStageSelection(!confirmedOnDevice);
-          setStageHydrated(true);
         }
-        if (active && u.user_metadata) {
-          const meta = u.user_metadata;
-          const parsedMotivation = sanitizeMotivationMetadata(meta.lumina_motivation);
-          motivationMetaRef.current = parsedMotivation;
-          setMotivationMeta(parsedMotivation);
-          try {
-            localStorage.setItem(`${LOCAL_MOTIVATION_KEY}_${u.id}`, JSON.stringify(parsedMotivation));
-          } catch {
-            // ignore
-          }
-          if (meta.ui_lang !== undefined && manualUiLangChangeUserRef.current !== u.id) {
-            const nextLang = normalizeUiLanguage(meta.ui_lang, "zh");
-            setUiLangState(nextLang);
-            try {
-              localStorage.setItem(`${LOCAL_UI_LANG_KEY}_${u.id}`, nextLang);
-            } catch {
-              // ignore
-            }
-          }
-          if (meta.xiaoxue_grade !== undefined && manualGradeChangeUserRef.current !== u.id) {
-            const g = normalizeXiaoxueGrade(meta.xiaoxue_grade, 3);
-            setXiaoxueGradeState(g);
-            try {
-              localStorage.setItem(`lumina_xiaoxue_grade_${u.id}`, String(g));
-            } catch {
-              // ignore
-            }
-          }
-          if (meta.xiaoxue_scope_grade !== undefined && manualScopeChangeUserRef.current !== u.id) {
-            const sc = normalizeXiaoxueScopeGrade(meta.xiaoxue_scope_grade, "all");
-            setXiaoxueScopeGradeState(sc);
-            try {
-              localStorage.setItem(`lumina_xiaoxue_scope_${u.id}`, String(sc));
-            } catch {
-              // ignore
-            }
-          }
-          if (meta.zhongkao_grade !== undefined && manualZhongkaoGradeChangeUserRef.current !== u.id) {
-            const jg = normalizeJuniorGrade(meta.zhongkao_grade, 7);
-            setZhongkaoGradeState(jg);
-            try {
-              localStorage.setItem(`lumina_zhongkao_grade_${u.id}`, String(jg));
-            } catch {
-              // ignore
-            }
-          }
-          if (meta.zhongkao_scope_grade !== undefined && manualZhongkaoScopeChangeUserRef.current !== u.id) {
-            const jsc = normalizeJuniorScopeGrade(meta.zhongkao_scope_grade, "all");
-            setZhongkaoScopeGradeState(jsc);
-            try {
-              localStorage.setItem(`lumina_zhongkao_scope_${u.id}`, String(jsc));
-            } catch {
-              // ignore
-            }
-            if (manualSpeakingGradeChangeUserRef.current !== u.id) {
-              setSpeakingJuniorGradeState(jsc === "all" ? "all" : (`g${jsc}` as SpeakingJuniorGrade));
-            }
-          }
-          if (meta.gaokao_grade !== undefined && manualGaokaoGradeChangeUserRef.current !== u.id) {
-            const hg = normalizeHighGrade(meta.gaokao_grade, 10);
-            setGaokaoGradeState(hg);
-            try {
-              localStorage.setItem(`lumina_gaokao_grade_${u.id}`, String(hg));
-            } catch {
-              // ignore
-            }
-          }
-          if (meta.gaokao_scope_grade !== undefined && manualGaokaoScopeChangeUserRef.current !== u.id) {
-            const hsc = normalizeHighScopeGrade(meta.gaokao_scope_grade, "all");
-            setGaokaoScopeGradeState(hsc);
-            try {
-              localStorage.setItem(`lumina_gaokao_scope_${u.id}`, String(hsc));
-            } catch {
-              // ignore
-            }
-          }
-          if (
-            meta.speaking_junior_grade !== undefined &&
-            manualSpeakingGradeChangeUserRef.current !== u.id
-          ) {
-            const sg = normalizeSpeakingJuniorGrade(meta.speaking_junior_grade);
-            setSpeakingJuniorGradeState(sg);
-            try {
-              localStorage.setItem(`${LOCAL_SPEAKING_GRADE_KEY}_${u.id}`, sg);
-            } catch {
-              // ignore
-            }
-          }
-          if (
-            meta.grammar_category_by_stage &&
-            typeof meta.grammar_category_by_stage === "object" &&
-            !Array.isArray(meta.grammar_category_by_stage) &&
-            manualGrammarCatChangeUserRef.current !== u.id
-          ) {
-            const map: Record<string, string> = {};
-            for (const [k, v] of Object.entries(meta.grammar_category_by_stage as Record<string, unknown>)) {
-              if (typeof v === "string" && v.trim()) map[k] = v;
-            }
-            grammarCategoryByStageRef.current = map;
-            setGrammarCategoryByStage(map);
-            try {
-              localStorage.setItem(`${LOCAL_GRAMMAR_CAT_KEY}_${u.id}`, JSON.stringify(map));
-            } catch {
-              // ignore
-            }
-          }
+        if (Object.keys(snapshotPatch).length > 0) {
+          writeBootSnapshot(u.id, snapshotPatch);
         }
+        hydratedUserIdRef.current = u.id;
+        setNeedsStageSelection(!confirmedOnDevice);
+        setStageHydrated(true);
+        setAuthLoading(false);
       } else {
+        clearClientMasteryCaches();
         hydratedUserIdRef.current = null;
         setUser(null);
         setSyncedRemoteStage(null);
@@ -565,16 +725,71 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         setDismissedAutoProtectDate(null);
         setHeatmap14Days(buildEmptyHeatmap14Days());
         loadGuestState();
+        setAuthLoading(false);
       }
-      if (active) setAuthLoading(false);
     };
 
-    supabase.auth.getUser().then(({ data }) => {
-      syncUser(data.user ?? null);
+    // 1. 先从本地 Session 秒速启动（0ms，不等待海外 auth 校验），再后台静默校验 token 与同步最新 metadata
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const sessionUser = data.session?.user ?? null;
+      lastAuthSyncUserIdRef.current = sessionUser?.id ?? null;
+      lastAuthSyncAtRef.current = Date.now();
+      void syncUser(sessionUser);
+
+      if (sessionUser) {
+        supabase.auth
+          .getUser()
+          .then(({ data: verified, error }) => {
+            if (!active) return;
+            // 仅在服务端明确返回 401/403 鉴权失效时退出登录；离线/网络波动保持本地可用
+            if (error && typeof error.status === "number" && (error.status === 401 || error.status === 403)) {
+              clearClientMasteryCaches();
+              void supabase.auth.signOut().catch(() => {});
+              void syncUser(null);
+              return;
+            }
+            const freshUser = verified.user;
+            if (freshUser && freshUser.id === sessionUser.id && userRef.current?.id === sessionUser.id) {
+              const displayUsername =
+                freshUser.user_metadata?.username ||
+                (freshUser.email ? freshUser.email.split("@")[0] : uiLangRef.current === "en" ? "Student" : "同学");
+              const isAdmin =
+                Boolean(freshUser.email) &&
+                freshUser.email!.toLowerCase() === usernameToInternalEmail(ADMIN_USERNAME).toLowerCase();
+              setUser({
+                id: freshUser.id,
+                username: displayUsername,
+                isAdmin,
+                mustChangePassword: Boolean(freshUser.app_metadata?.must_change_password),
+              });
+              applyUserMetadata(freshUser.id, freshUser.user_metadata as AuthMetaPayload | undefined);
+            }
+          })
+          .catch(() => {
+            // ignore transient offline errors
+          });
+      }
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      syncUser(session?.user ?? null);
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      const nextUser = session?.user ?? null;
+      const nextId = nextUser?.id ?? null;
+      if (
+        event === "INITIAL_SESSION" &&
+        lastAuthSyncUserIdRef.current === nextId &&
+        Date.now() - lastAuthSyncAtRef.current < 5000
+      ) {
+        return;
+      }
+      if (event === "SIGNED_OUT") {
+        clearClientMasteryCaches();
+      } else if (lastAuthSyncUserIdRef.current && nextId && lastAuthSyncUserIdRef.current !== nextId) {
+        clearClientMasteryCaches();
+      }
+      lastAuthSyncUserIdRef.current = nextId;
+      lastAuthSyncAtRef.current = Date.now();
+      void syncUser(nextUser);
     });
 
     const handleVisibilityChange = () => {
@@ -594,6 +809,13 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
             setStreakDays(remoteStats.streakDays);
             setRecentFullDates(remoteStats.recentFullDates);
             setHeatmap14Days(remoteStats.heatmap14Days);
+            writeBootSnapshot(uid, {
+              todayDate: getTodayKey(),
+              today: remoteStats.today,
+              streakDays: remoteStats.streakDays,
+              recentFullDates: remoteStats.recentFullDates,
+              heatmap14Days: remoteStats.heatmap14Days,
+            });
           }
           const freshUser = authRes.data.user;
           if (freshUser && freshUser.id === uid) {
@@ -674,16 +896,24 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     const cnt = Object.values(next).filter(Boolean).length;
     const todayStr = getTodayKey();
 
+    lastLocalTodayMutationAtRef.current = Date.now();
     todayProgressRef.current = next;
     setTodayProgress(next);
 
-    setHeatmap14Days((hPrev) =>
-      hPrev.map((d) => (d.date === todayStr ? { ...d, count: cnt } : d))
+    const nextHeatmap = heatmap14DaysRef.current.map((d) =>
+      d.date === todayStr ? { ...d, count: cnt } : d
     );
+    setHeatmap14Days(nextHeatmap);
 
+    let nextStreak = streakDaysRef.current;
+    let nextFullDates = recentFullDatesRef.current;
     if (prevCnt < 5 && cnt === 5) {
-      setStreakDays((s) => s + 1);
-      setRecentFullDates((prevDates) => (prevDates.includes(todayStr) ? prevDates : [...prevDates, todayStr]));
+      nextStreak = streakDaysRef.current + 1;
+      setStreakDays(nextStreak);
+      nextFullDates = recentFullDatesRef.current.includes(todayStr)
+        ? recentFullDatesRef.current
+        : [...recentFullDatesRef.current, todayStr];
+      setRecentFullDates(nextFullDates);
       try {
         const uidTag = currentUser?.id || "guest";
         const shownKey = `lumina_victory_shown_${uidTag}_${todayStr}`;
@@ -695,14 +925,24 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
         setVictoryReportOpen(true);
       }
     } else if (prevCnt === 5 && cnt < 5) {
-      setStreakDays((s) => Math.max(0, s - 1));
-      setRecentFullDates((prevDates) => prevDates.filter((d) => d !== todayStr));
+      nextStreak = Math.max(0, streakDaysRef.current - 1);
+      setStreakDays(nextStreak);
+      nextFullDates = recentFullDatesRef.current.filter((d) => d !== todayStr);
+      setRecentFullDates(nextFullDates);
     }
 
     if (currentUser) {
+      writeBootSnapshot(currentUser.id, {
+        todayDate: todayStr,
+        today: next,
+        streakDays: nextStreak,
+        recentFullDates: nextFullDates,
+        heatmap14Days: nextHeatmap,
+      });
       upsertModuleCompletion(currentUser.id, next).then((res) => {
         if (typeof res.streakDays === "number") {
           setStreakDays(res.streakDays);
+          writeBootSnapshot(currentUser.id, { streakDays: res.streakDays });
         }
       });
     } else {
@@ -731,11 +971,13 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     const currentList = savedWordsRef.current;
     if (!targetKey || currentList.some((w) => w.word.trim().toLowerCase() === targetKey)) return false;
     const next = [item, ...currentList];
+    lastLocalWordsMutationAtRef.current = Date.now();
     savedWordsRef.current = next;
     setSavedWords(next);
 
     const currentUser = userRef.current;
     if (currentUser) {
+      writeBootSnapshot(currentUser.id, { savedWords: next });
       void upsertUserSavedWord(currentUser.id, item);
     } else {
       try {
@@ -749,10 +991,12 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
 
   const removeSavedWord = useCallback((word: string) => {
     const next = savedWordsRef.current.filter((w) => w.word !== word);
+    lastLocalWordsMutationAtRef.current = Date.now();
     savedWordsRef.current = next;
     setSavedWords(next);
     const currentUser = userRef.current;
     if (currentUser) {
+      writeBootSnapshot(currentUser.id, { savedWords: next });
       void deleteUserSavedWord(currentUser.id, word);
     } else {
       try {
@@ -880,6 +1124,7 @@ export function LearningProvider({ children }: { children: React.ReactNode }) {
     if (supabase) {
       await supabase.auth.signOut();
     }
+    clearClientMasteryCaches();
     hydratedUserIdRef.current = null;
     manualUiLangChangeUserRef.current = null;
     manualStageChangeUserRef.current = null;

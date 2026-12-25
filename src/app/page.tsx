@@ -25,7 +25,14 @@ import { useLearning } from "@/context/LearningContext";
 import { SEED_READING_PASSAGE, SEED_VOCAB } from "@/data/seed";
 import { formatGrammarCategory, getStageMeta } from "@/lib/i18n";
 import { getRewardProgress } from "@/lib/motivation";
-import { fetchDashboardSummary, fetchWrongQuestions, type WrongQuestionRecord } from "@/lib/repository";
+import { getMasteredIds, getModulePrefs } from "@/lib/mastery";
+import {
+  fetchDashboardSummary,
+  fetchWrongQuestions,
+  prewarmStagePools,
+  type PrewarmBatchPlan,
+  type WrongQuestionRecord,
+} from "@/lib/repository";
 import { analyzeWeakSpots } from "@/lib/weak-spots";
 import { getOralGrowthSnapshot, type OralGrowthSnapshot } from "@/lib/oral-metrics";
 import { StudyCalendar } from "@/components/StudyCalendar";
@@ -44,6 +51,9 @@ export default function DashboardPage() {
     user,
     uiLang,
     stage,
+    stageHydrated,
+    activeGradeLevel,
+    getGrammarCategory,
     vocabDone,
     grammarDone,
     readingDone,
@@ -112,6 +122,63 @@ export default function DashboardPage() {
       active = false;
     };
   }, [stage, user?.id]);
+
+  const activeGrammarCategory = getGrammarCategory(stage);
+
+  // 首页空闲 400ms 后后台静默预热题库 ID 池 + 云端已掌握进度 + 未完成模块的首批随机题目，点击模块直接秒开
+  useEffect(() => {
+    if (!stageHydrated) return;
+    const uid = user?.id;
+    const timer = window.setTimeout(() => {
+      const batches: PrewarmBatchPlan = {};
+      if (!vocabDone) {
+        const vp = getModulePrefs("vocab", 30, uid);
+        const vTarget = [20, 30, 50, 80, 100].includes(vp.dailyTarget) ? vp.dailyTarget : 30;
+        batches.vocab = {
+          dailyTarget: vTarget,
+          includeMastered: vp.includeMastered,
+          localMasteredIds: getMasteredIds("vocab", uid, stage),
+        };
+      }
+      if (!grammarDone) {
+        const gp = getModulePrefs("grammar", 10, uid);
+        const gTarget = [10, 20, 30].includes(gp.dailyTarget) ? gp.dailyTarget : 10;
+        batches.grammar = {
+          dailyTarget: gTarget,
+          includeMastered: gp.includeMastered,
+          category: activeGrammarCategory || "全部类型",
+          localMasteredIds: getMasteredIds("grammar", uid, stage),
+        };
+      }
+      if (!readingDone) {
+        const rp = getModulePrefs("reading", 3, uid);
+        const rTarget = [3, 5, 7].includes(rp.dailyTarget) ? rp.dailyTarget : 3;
+        batches.reading = {
+          dailyTarget: rTarget,
+          includeMastered: rp.includeMastered,
+          localMasteredIds: getMasteredIds("reading", uid, stage),
+        };
+      }
+      if (!listeningDone) {
+        const lp = getModulePrefs("listening", 5, uid);
+        const lTarget = [5, 7, 9].includes(lp.dailyTarget) ? lp.dailyTarget : 5;
+        batches.listening = {
+          dailyTarget: lTarget,
+          includeMastered: lp.includeMastered,
+          localMasteredIds: getMasteredIds("listening", uid, stage),
+        };
+      }
+
+      void prewarmStagePools({
+        userId: uid,
+        stage,
+        maxGrade: activeGradeLevel,
+        batches,
+      });
+    }, 400);
+
+    return () => window.clearTimeout(timer);
+  }, [stageHydrated, user?.id, stage, activeGradeLevel, activeGrammarCategory, vocabDone, grammarDone, readingDone, listeningDone]);
 
   const weakSpots = analyzeWeakSpots(wrongRecords, stage);
 

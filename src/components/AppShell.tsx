@@ -533,7 +533,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       className="flex h-dvh w-full max-w-full overflow-hidden bg-slate-50 text-slate-900"
     >
       {/* Desktop / iPad Sidebar */}
-      <aside className="hidden w-48 shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r border-slate-200/80 bg-slate-100/75 py-4 pr-2.5 pl-[max(0.625rem,env(safe-area-inset-left))] md:flex lg:w-56 lg:px-3 lg:py-5 xl:w-60 xl:px-3.5">
+      <aside className="hidden w-48 shrink-0 flex-col overflow-y-auto overscroll-y-contain border-r border-slate-200/80 bg-slate-100/75 pt-[max(1rem,env(safe-area-inset-top))] pr-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(0.625rem,env(safe-area-inset-left))] md:flex lg:w-56 lg:pt-[max(1.25rem,env(safe-area-inset-top))] lg:pr-3 lg:pb-[max(1.25rem,env(safe-area-inset-bottom))] lg:pl-[max(0.75rem,env(safe-area-inset-left))] xl:w-60 xl:pr-3.5 xl:pl-[max(0.875rem,env(safe-area-inset-left))]">
         <div className="mb-5 flex items-center gap-2.5 px-2">
           <div className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-indigo-600 to-violet-600 font-serif text-base font-bold text-white shadow-sm shadow-indigo-500/25">
             L
